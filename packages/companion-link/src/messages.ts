@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { OPack } from '@apple-protocols/core/encoding';
 import { MediaControlCommand } from './const';
 import { MessageType } from './frame';
@@ -23,18 +24,24 @@ function event(identifier: string, content: Record<string, unknown> = {}): OPack
 
 /** The `_systemInfo` request of the startup: the identity, model and services of this controller. */
 export function systemInfo(pairingId: Buffer, name: string, model: string = 'iPhone16,2', sourceVersion: string = '715.2'): OPackMessage {
+    // The device id and the Bluetooth address come from the pairing id: the same on every connection
+    // of one controller, so the Apple TV sees no new remote each time, and different between
+    // controllers. A device delivers its events to one connection per device id, so two controllers
+    // that share an id take each other's events.
+    const digest = createHash('sha256').update(pairingId).digest('hex');
+    const deviceId = digest.slice(0, 12);
+    const bluetoothAddress = (digest.slice(12, 24).match(/../g) ?? []).join(':').toUpperCase();
+
     return requestBtHP('_systemInfo', {
         // _bf: build flags, _cf: capability flags, _clFl: Companion Link flags
         _bf: 0,
         _cf: 512,
         _clFl: 128,
-        // Fixed identifiers, because random ones make the Apple TV see a new remote on every connection.
-        // todo: persist them per controller.
         // _i: device id (MAC-like), _pubID: public Bluetooth MAC address,
         // _sf: supported features bitmask, _lP: local port, _dC: device category
-        _i: 'b561af32aea6',
+        _i: deviceId,
         _idsID: pairingId.toString(),
-        _pubID: 'DA:6D:1E:D8:A0:4F',
+        _pubID: bluetoothAddress,
         _sf: 1099511628032,
         _sv: sourceVersion,
         model,

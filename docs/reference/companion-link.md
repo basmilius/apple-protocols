@@ -107,7 +107,7 @@ Events: `attentionStateChanged: [AttentionState]`, `mediaControlFlagsChanged: [f
 | `LaunchableApp` | `{bundleId: string; name: string}` |
 | `UserAccount` | `{accountId: string; name: string}` |
 | `MediaCapabilities` | Booleans `play`, `pause`, `nextTrack`, `previousTrack`, `fastForward`, `rewind`, `volume`, `skipForward`, `skipBackward` |
-| `TextInputState` | `{isActive; documentText; isSecure; keyboardType; autocorrection; autocapitalization}` |
+| `TextInputState` | `{isActive; documentText; title; prompt; isSecure; keyboardType; autocorrection; autocapitalization}`. `title` and `prompt` are the strings of the field's document traits, or null |
 | `SwipeDirection` | `'up' \| 'down' \| 'left' \| 'right'` |
 | `GameControllerState` | Analog values from 0 to 1: `dpadUp`, `dpadDown`, `dpadLeft`, `dpadRight`, `buttonA`, `buttonB`, `buttonX`, `buttonY`, `leftShoulder`, `leftTrigger`, `rightShoulder`, `rightTrigger`. Thumbsticks `leftThumbstick` and `rightThumbstick`. Booleans `buttonHome`, `buttonMenu`, `buttonOptions`. All optional; a missing analog value counts as released, a missing Home, Menu or Options button as unchanged |
 | `GameControllerThumbstick` | `{x: number; y: number; pressed?: boolean}`. `x` runs from -1 (left) to 1 (right), `y` from -1 (down) to 1 (up) |

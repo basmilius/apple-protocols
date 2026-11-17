@@ -320,6 +320,8 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | Member | Description |
 | --- | --- |
 | `press(key: RemoteKey, options: PressOptions = {}): Promise<void>` | Presses a key; throws `UnavailableError` when no connected protocol knows it |
+| `keyDown(key: RemoteKey): Promise<void>` | Presses a key down and keeps it down until `keyUp()`. Companion Link only; throws `UnavailableError` without it or for a key it does not know |
+| `keyUp(key: RemoteKey): Promise<void>` | Releases a key that `keyDown()` pressed |
 
 ### SystemControl
 
@@ -339,11 +341,11 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 
 | Member | Description |
 | --- | --- |
-| `state: TextState` | The text input state, from Companion Link or else AirPlay |
+| `state: TextState` | The text input state, from Companion Link or else AirPlay. The field traits come from the AirPlay keyboard message when it reports them |
 | `set(text: string): Promise<void>` | Replaces the text of the focused field |
 | `append(text: string): Promise<void>` | |
 | `clear(): Promise<void>` | |
-| event `change: [state: TextState]` | |
+| event `change: [state: TextState]` | Fires when the state differs from the last one announced |
 
 ### TouchControl
 
@@ -351,6 +353,7 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | --- | --- |
 | `tap(holdMs?: number): Promise<void>` | Selects what has focus; held when `holdMs` is given |
 | `swipe(direction: SwipeDirection, durationMs?: number): Promise<void>` | 200 ms when omitted |
+| `send(sample: TouchSample): void` | Sends one touch sample, for a gesture of your own. Throws `RangeError` for an unknown phase or a position that is not a number, `UnavailableError` without Companion Link |
 
 ### VolumeControl
 
@@ -416,10 +419,14 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | `PressMode` | `'tap' \| 'double' \| 'hold'` |
 | `PressOptions` | `{mode?: PressMode; holdMs?: number}` |
 | `PowerState` | `'unknown' \| 'asleep' \| 'screensaver' \| 'awake' \| 'idle'` |
-| `TextState` | `{active: boolean; text: string; secure: boolean; keyboardType: number; autocorrection: boolean; autocapitalization: boolean}` |
+| `TextState` | `{active: boolean; text: string; title: string \| null; prompt: string \| null; secure: boolean; keyboardType: KeyboardType; returnKeyType: ReturnKeyType; autocorrection: boolean; autocapitalization: boolean}` |
+| `KeyboardType` | `'default' \| 'asciiCapable' \| 'numbersAndPunctuation' \| 'url' \| 'numberPad' \| 'phonePad' \| 'namePhonePad' \| 'emailAddress' \| 'decimalPad' \| 'twitter' \| 'webSearch' \| 'alphabet' \| 'passcodePad'` |
+| `ReturnKeyType` | `'default' \| 'go' \| 'google' \| 'join' \| 'next' \| 'route' \| 'search' \| 'send' \| 'yahoo' \| 'done' \| 'emergencyCall' \| 'continue'` |
 | `App` | `{bundleId: string; name: string}` |
 | `Account` | `{id: string; name: string}` |
 | `SwipeDirection` | `'up' \| 'down' \| 'left' \| 'right'` |
+| `TouchPhase` | `'began' \| 'moved' \| 'stationary' \| 'ended' \| 'cancelled'` |
+| `TouchSample` | `{phase: TouchPhase; x: number; y: number; finger?: number}`. `x` runs from 0 (left) to 1 (right), `y` from 0 (top) to 1 (bottom); values outside are clamped. `finger` starts at 1, 1 when omitted |
 | `GamepadState` | `{dpadUp?; dpadDown?; dpadLeft?; dpadRight?; buttonA?; buttonB?; buttonX?; buttonY?; leftShoulder?; leftTrigger?; rightShoulder?; rightTrigger?: number; leftThumbstick?, rightThumbstick?: GamepadThumbstick; buttonHome?, buttonMenu?, buttonOptions?: boolean}`. Buttons and triggers run from 0 (released) to 1 |
 | `GamepadThumbstick` | `{x: number; y: number; pressed?: boolean}`. `x` runs from -1 (left) to 1 (right), `y` from -1 (down) to 1 (up). `pressed` is the click of the stick |
 | `Artwork` | `{url: string \| null; data: Uint8Array \| null; mimeType: string; identifier: string \| null; width: number; height: number}` |

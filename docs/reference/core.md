@@ -92,7 +92,7 @@ The subpath exports namespaces and two types. Acronyms stay in capitals: `AES`, 
 | `DAAP` | `encodeTag()`, `encodeContainer()`, `encodeTagWithSize()`, `encodePlaybackStatus()`, `encodeTrackMetadata()`, `decode()`, `decodeTag()`, `decodeToObject()`, `decodeTrackMetadata()`, `ContentCode`, `TagType` and their types |
 | `NTP` | `now(): bigint`, `parts(ntp: bigint): [number, number]`, `encode(fields)`, `decode(buffer)`, type `PacketFields` |
 | `NSKeyedArchiver` | `decode(archive)`, `decodeAsArray(archive)` |
-| `RTI` | `decodeSession(data)`, `encodeOperation(sessionUUID, text, clear)`, type `TextInputSession` |
+| `RTI` | `decodeSession(data)`, `encodeOperation(sessionUUID, text, clear)`, type `TextInputSession` (`uuid`, `documentText`, `title`, `prompt`, `isSecure`, `keyboardType`, `autocorrection`, `autocapitalization`) |
 
 ## @apple-protocols/core/pairing
 

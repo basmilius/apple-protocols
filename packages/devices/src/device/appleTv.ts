@@ -29,6 +29,7 @@ export class AppleTV extends AppleDevice<AppleTVCapability> {
 
     readonly #gamepad: GamepadController;
     readonly #power: PowerController;
+    readonly #text: TextController;
 
     constructor(target: DeviceTarget, options: AppleTVOptions = {}) {
         super(target, options, 'appleTv', true);
@@ -44,8 +45,11 @@ export class AppleTV extends AppleDevice<AppleTVCapability> {
         this.gamepad = this.#gamepad;
         this.power = this.#power;
         this.system = new SystemController(companionLink);
-        this.text = new TextController(this.mediaRemoteState, mediaRemote, this.companionLinkState, companionLink);
+        this.#text = new TextController(this.mediaRemoteState, mediaRemote, this.companionLinkState, companionLink);
+        this.text = this.#text;
         this.touch = new TouchController(companionLink);
+
+        this.on('status', () => this.#text.sync());
     }
 
     protected override reset(): void {

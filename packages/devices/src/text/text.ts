@@ -154,6 +154,14 @@ export class TextController extends EventEmitter<TextEventMap> implements TextCo
         }
     }
 
+    /**
+     * Announces the state when a protocol connected or ended. The state reads the Companion Link
+     * session, which is not there yet while its startup reports the focused field.
+     */
+    sync(): void {
+        this.#announce();
+    }
+
     /** Both protocols report the same field, so only a state that differs from the last one counts. */
     #announce(): void {
         const state = this.state;

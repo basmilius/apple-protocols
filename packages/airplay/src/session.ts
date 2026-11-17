@@ -44,10 +44,10 @@ export type AudioLink = {
 
 type AudioLinkOptions = StreamAudioOptions & AudioStreamOptions;
 
-/** Package-internal: how the multiplexer reaches into a session without a public method for it. */
+/** Package-internal: how a group stream reaches into a session without a public method for it. */
 const audioLinks = new WeakMap<AirPlaySession, (options: AudioLinkOptions) => Promise<AudioLink>>();
 
-/** Opens an audio connection for a caller that drives the {@link AudioStream} itself, such as the multiplexer. */
+/** Opens an audio connection for a caller that drives the {@link AudioStream} itself, such as a group stream. */
 export function openAudioLink(session: AirPlaySession, options: AudioLinkOptions): Promise<AudioLink> {
     return audioLinks.get(session)(options);
 }

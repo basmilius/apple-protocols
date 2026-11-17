@@ -15,8 +15,8 @@ import { streamWithTiming } from './pacing';
 import type { AudioSource } from './source';
 import { AudioSourceSession } from './sourceSession';
 
-/** Latency in frames (0.25 seconds at 44,100 Hz), for silence padding at the end of the stream. */
-const LATENCY_FRAMES = 11025;
+/** Latency in frames (0.25 seconds at 44,100 Hz) that every stream of a group announces. */
+export const GROUP_LATENCY = 11025;
 
 /** Maximum number of packets to keep in the retransmission backlog. */
 const PACKET_BACKLOG_SIZE = 1000;
@@ -45,6 +45,25 @@ export type AudioStreamTarget = {
 export type AudioStreamOptions = {
     /** Previous frames to include as RFC 2198 redundancy. Defaults to 0, which disables redundancy. */
     readonly redundancyCount?: number;
+};
+
+/**
+ * One local moment on every clock a stream can announce: RTP time `rtp` plays at `ntp` on the
+ * wall clock and at `ptpLocalNs` on the local PTP clock. Streams that share an anchor describe
+ * the same moment to their receivers, whatever clock each receiver follows.
+ */
+export type AudioAnchor = {
+    readonly rtp: number;
+    readonly ntp: bigint;
+    readonly ptpLocalNs: bigint;
+};
+
+/** Where a stream of a group starts: the RTP time for its FLUSH and the latency the group announces. */
+export type AudioStreamJoin = {
+    /** Read right before FLUSH, after a PTP stream settled, so a late stream joins at the running position. */
+    rtpTime(): number;
+
+    readonly latency: number;
 };
 
 /** Counters of an active audio stream, for feedback and adaptive redundancy. */
@@ -134,7 +153,12 @@ export type AudioStreamContext = {
 
 const USE_ENCRYPTION = true;
 
-/** Converts an RTP timestamp to NTP against the wall-clock anchor taken at stream start, for multiroom sync. */
+/** Takes an anchor for RTP time `rtp` at this moment. */
+export function takeAnchor(rtp: number): AudioAnchor {
+    return {rtp, ntp: NTP.now(), ptpLocalNs: ptpNowNs()};
+}
+
+/** Converts an RTP timestamp to NTP against the wall-clock anchor of the stream or its group. */
 function rtpToNtp(rtpTimestamp: number, sampleRate: number, anchorRtp: number, anchorNtp: bigint): bigint {
     let elapsedSamples: number;
 
@@ -152,7 +176,7 @@ function rtpToNtp(rtpTimestamp: number, sampleRate: number, anchorRtp: number, a
     return anchorNtp + elapsedNtp;
 }
 
-/** Converts an RTP timestamp to nanoseconds on the local PTP clock against the anchor taken at stream start. */
+/** Converts an RTP timestamp to nanoseconds on the local PTP clock against the anchor of the stream or its group. */
 function rtpToPtp(rtpTimestamp: number, sampleRate: number, anchorRtp: number, anchorNs: bigint): bigint {
     const elapsedSamples = (rtpTimestamp - anchorRtp) >>> 0;
 
@@ -190,14 +214,8 @@ export class AudioStream {
     #negotiatedBytesPerChannel: number = AUDIO_BYTES_PER_CHANNEL;
     #negotiatedSampleRate: number = AUDIO_SAMPLE_RATE;
 
-    /** RTP timestamp of the NTP anchor. */
-    #anchorRtp: number = 0;
-
-    /** NTP timestamp of the anchor, for RTP to NTP conversion. */
-    #anchorNtp: bigint = 0n;
-
-    /** Local PTP clock in nanoseconds at the anchor, for RTP to PTP conversion. */
-    #anchorPtp: bigint = 0n;
+    /** Maps RTP time to the clock in the sync packets; set by {@link prepare} or {@link sync}. */
+    #anchor?: AudioAnchor;
 
     /** Previous frames kept for RFC 2198 redundancy. */
     #previousFrames: Buffer[] = [];
@@ -381,10 +399,11 @@ export class AudioStream {
     }
 
     /**
-     * Connects the UDP data socket, creates the stream context, sends FLUSH
-     * and starts RTCP sync.
+     * Connects the UDP data socket, creates the stream context, sends FLUSH and starts RTCP sync
+     * against an anchor of its own. With `join` the stream starts at the group's RTP time and
+     * latency instead, and its sync waits for the group's anchor in {@link sync}.
      */
-    async prepare(remoteAddress: string): Promise<AudioStreamContext> {
+    async prepare(remoteAddress: string, join?: AudioStreamJoin): Promise<AudioStreamContext> {
         if (!this.#controlSocket || !this.#sharedKey || !this.#dataPort) {
             throw new SetupError('Audio stream not setup.');
         }
@@ -431,13 +450,13 @@ export class AudioStream {
 
         this.#latencyManager = new LatencyManager(this.#negotiatedSampleRate);
 
-        const latency = this.#latencyManager.getLatency();
-        const initialRtpTime = 0;
+        const latency = join?.latency ?? this.#latencyManager.getLatency();
+        const initialRtpTime = join ? join.rtpTime() >>> 0 : 0;
 
         // Receivers sync playback through this anchor of RTP to wall-clock NTP.
-        this.#anchorRtp = initialRtpTime;
-        this.#anchorNtp = NTP.now();
-        this.#anchorPtp = ptpNowNs();
+        if (!join) {
+            this.#anchor = takeAnchor(initialRtpTime);
+        }
 
         const ctx: AudioStreamContext = {
             sampleRate: this.#negotiatedSampleRate,
@@ -471,26 +490,37 @@ export class AudioStream {
         this.#context.logger.debug('[audio]', `RTP start: seq=${ctx.rtpSeq}, time=${ctx.rtpTime}, ssrc=${this.#ssrc}`);
 
         this.#packetBacklog.clear();
-        this.#startSync();
+
+        if (!join) {
+            this.#startSync();
+        }
 
         return ctx;
     }
 
+    /** Starts RTCP sync against the anchor of the group; for a stream prepared with `join`. */
+    sync(anchor: AudioAnchor): void {
+        this.#anchor = anchor;
+        this.#startSync();
+    }
+
     /**
-     * Sends frames that were already read as one RTP packet. {@link AudioMultiplexer}
-     * reads each packet once and sends it to every stream.
+     * Sends frames that were already read as one RTP packet at the group's RTP time, so every
+     * stream of a group carries the same timestamps.
      *
      * @param frames - Raw PCM frame data.
-     * @param firstPacket - Sets the RTP marker bit.
+     * @param marker - Sets the RTP marker bit, on the first packet of a stream.
      * @returns Number of frames sent.
      * @throws SetupError if the stream has not been prepared.
      */
-    async sendFrameData(frames: Buffer, firstPacket: boolean): Promise<number> {
+    async sendFrameData(frames: Buffer, rtpTime: number, marker: boolean): Promise<number> {
         if (!this.#streamContext) {
             throw new SetupError('Audio stream not prepared.');
         }
 
-        return this.#sendFrameBuffer(frames, firstPacket, this.#streamContext);
+        this.#streamContext.headTs = rtpTime >>> 0;
+
+        return this.#sendFrameBuffer(frames, marker, this.#streamContext);
     }
 
     /** Pads with silence for the negotiated latency before TEARDOWN so the receiver can finish buffered audio. */
@@ -522,6 +552,11 @@ export class AudioStream {
             }
         }
 
+        await this.teardown();
+    }
+
+    /** Stops the RTCP sync packets and sends TEARDOWN, without padding. */
+    async teardown(): Promise<void> {
         this.#stopSync();
 
         this.#context.logger.debug('[audio]', 'Sending TEARDOWN...');
@@ -564,11 +599,7 @@ export class AudioStream {
 
             this.#context.logger.info('[audio]', `Audio stream finished, sent ${packetCount} packets`);
 
-            this.#stopSync();
-
-            this.#context.logger.debug('[audio]', 'Sending TEARDOWN...');
-            await this.#control.teardown(`/${this.#control.sessionId}`);
-            this.#context.logger.debug('[audio]', 'TEARDOWN complete');
+            await this.teardown();
         } finally {
             // close() does not wait for the source to stop, so a source that hangs on stop cannot hold
             // up the teardown. A caller that needs the stop awaits it itself.
@@ -781,7 +812,7 @@ export class AudioStream {
         let firstPacket = true;
 
         const sendSync = () => {
-            if (!this.#controlSocket || !this.#streamContext || !this.#remoteControlPort) {
+            if (!this.#controlSocket || !this.#streamContext || !this.#remoteControlPort || !this.#anchor) {
                 return;
             }
 
@@ -803,7 +834,7 @@ export class AudioStream {
 
     /** RTCP type 0xD4, 20 bytes: the RTP timestamp, the NTP time of the head and the head's RTP timestamp. */
     #ntpTimeAnnounce(ctx: AudioStreamContext, firstPacket: boolean): Buffer {
-        const currentTime = rtpToNtp(ctx.headTs, ctx.sampleRate, this.#anchorRtp, this.#anchorNtp);
+        const currentTime = rtpToNtp(ctx.headTs, ctx.sampleRate, this.#anchor.rtp, this.#anchor.ntp);
         const [currentSec, currentFrac] = NTP.parts(currentTime);
 
         const packet = Buffer.allocUnsafe(20);
@@ -825,7 +856,7 @@ export class AudioStream {
      */
     #ptpTimeAnnounce(ctx: AudioStreamContext, firstPacket: boolean): Buffer {
         const timeline = this.#ptp.timeline;
-        const localTime = rtpToPtp(ctx.headTs, ctx.sampleRate, this.#anchorRtp, this.#anchorPtp);
+        const localTime = rtpToPtp(ctx.headTs, ctx.sampleRate, this.#anchor.rtp, this.#anchor.ptpLocalNs);
 
         const packet = Buffer.alloc(28);
 

@@ -45,6 +45,16 @@ export {
     AudioPlayback
 } from './audio/playback';
 
+export {
+    GroupAudioPlayback,
+    streamAudioGroup,
+    type GroupAudioEventMap,
+    type GroupAudioMember,
+    type GroupAudioMemberOptions,
+    type GroupAudioMemberState,
+    type GroupAudioOptions
+} from './audio/group';
+
 export type {
     AudioStreamStats
 } from './audio/stream';

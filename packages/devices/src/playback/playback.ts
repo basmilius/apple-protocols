@@ -1,7 +1,7 @@
 import { type MediaRemote, SendCommandError } from '@apple-protocols/airplay/mrp';
 import { CommandRefusedError, UnavailableError } from '../errors';
 import { REPEAT_TO_PROTO, SHUFFLE_TO_PROTO } from '../nowPlaying/snapshot';
-import type { RepeatMode, ShuffleMode } from '../types';
+import type { RepeatMode, ShuffleMode, SleepTimer } from '../types';
 
 /**
  * Playback commands for the now-playing app, sent as MRP SEND_COMMAND.
@@ -46,7 +46,25 @@ export interface PlaybackControl {
      * @param rate - The speed, where 1 is normal.
      */
     setRate(rate: number): Promise<void>;
+
+    /**
+     * Has the now-playing app pause later. Not every app takes it; `nowPlaying.supports('sleepTimer')`
+     * tells whether this one lists the command.
+     *
+     * @param timer - Seconds from now, or the end of the chapter or of the item.
+     */
+    setSleepTimer(timer: SleepTimer): Promise<void>;
+
+    cancelSleepTimer(): Promise<void>;
 }
+
+/** The stop modes of the SetSleepTimer command. */
+const SLEEP_TIMER_STOP_MODES = {
+    cancel: 0,
+    seconds: 1,
+    endOfChapter: 2,
+    endOfItem: 3
+} as const;
 
 export class PlaybackController implements PlaybackControl {
     readonly #remote: () => MediaRemote | undefined;
@@ -101,6 +119,24 @@ export class PlaybackController implements PlaybackControl {
 
     async setRate(rate: number): Promise<void> {
         await this.#send(commands => commands.changePlaybackRate(rate));
+    }
+
+    async setSleepTimer(timer: SleepTimer): Promise<void> {
+        if (typeof timer === 'number') {
+            if (!(timer > 0)) {
+                throw new RangeError('A sleep timer needs a positive number of seconds.');
+            }
+
+            await this.#send(commands => commands.setSleepTimer(timer, SLEEP_TIMER_STOP_MODES.seconds));
+
+            return;
+        }
+
+        await this.#send(commands => commands.setSleepTimer(0, SLEEP_TIMER_STOP_MODES[timer]));
+    }
+
+    async cancelSleepTimer(): Promise<void> {
+        await this.#send(commands => commands.setSleepTimer(0, SLEEP_TIMER_STOP_MODES.cancel));
     }
 
     /** Runs a command and turns a refusal into a {@link CommandRefusedError} with string reasons. */

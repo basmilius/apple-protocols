@@ -104,7 +104,12 @@ register('device', 'playback.seek', {args: [number(0)]});
 register('device', 'playback.setRate', {args: [number(0, 4)]});
 register('device', 'playback.setShuffle', {args: [oneOf('off', 'albums', 'songs')]});
 register('device', 'playback.setRepeat', {args: [oneOf('off', 'one', 'all')]});
+register('device', 'playback.setSleepTimer', {args: [value => number(1, 86400)(value) || oneOf('endOfChapter', 'endOfItem')(value)]});
+register('device', 'playback.cancelSleepTimer', {args: []});
 register('device', 'nowPlaying.lyrics', {args: []});
+register('device', 'nowPlaying.supports', {args: [oneOf('play', 'pause', 'togglePlayPause', 'stop', 'next', 'previous', 'skipForward', 'skipBackward', 'seek', 'repeat', 'shuffle', 'rate', 'sleepTimer')]});
+register('device', 'system.getCaptionMode', {args: []});
+register('device', 'system.setCaptionMode', {args: [oneOf('automatic', 'alwaysOn', 'forcedOnly')]});
 
 for (const name of ['wake', 'sleep']) {
     register('device', `power.${name}`, {args: []});

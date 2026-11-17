@@ -92,9 +92,11 @@ export {
 } from './stream';
 
 export {
+    CaptionSetting,
     HidCommand,
     MediaControlCommand,
     MediaControlFlag,
+    type CaptionSettingKey,
     type HidCommandKey,
     type MediaControlCommandKey
 } from './const';

@@ -165,6 +165,12 @@ export type RepeatMode = 'off' | 'one' | 'all';
 export type ShuffleMode = 'off' | 'albums' | 'songs';
 export type MediaKind = 'audio' | 'video' | 'unknown';
 
+/** The caption mode of an Apple TV; `forcedOnly` shows only the subtitles a video forces. */
+export type CaptionMode = 'automatic' | 'alwaysOn' | 'forcedOnly';
+
+/** When a sleep timer pauses playback: after a number of seconds, at the end of the chapter, or at the end of the item. */
+export type SleepTimer = number | 'endOfChapter' | 'endOfItem';
+
 export type NowPlayingSeries = {
     readonly name: string;
     readonly season: number;
@@ -183,7 +189,18 @@ export type NowPlaying = {
     readonly trackArtist: string;
 
     readonly album: string;
+    readonly albumArtist: string;
+    readonly composer: string;
     readonly genre: string;
+
+    /** The track number on its disc, 0 when unknown. */
+    readonly trackNumber: number;
+
+    /** The disc number in its album, 0 when unknown. */
+    readonly discNumber: number;
+
+    /** Whether the app marks the item as explicit. */
+    readonly isExplicit: boolean;
 
     /** The duration in seconds, 0 when unknown. */
     readonly duration: number;
@@ -219,7 +236,8 @@ export type NowPlayingCommand =
     | 'seek'
     | 'repeat'
     | 'shuffle'
-    | 'rate';
+    | 'rate'
+    | 'sleepTimer';
 
 export type Lyrics = {
     readonly identifier: string;

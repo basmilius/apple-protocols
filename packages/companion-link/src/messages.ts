@@ -159,15 +159,14 @@ export function mediaSkipBySeconds(seconds: number): OPackMessage {
     return request('_mcc', {_mcc: MediaControlCommand.SkipBy, _skpS: OPack.float(seconds)});
 }
 
-/** The device replies with `_mcs`: 1 automatic, 2 always on, 3 forced only. */
+/** The device replies with a {@link CaptionSetting} value in `_mcs`. */
 export function mediaCaptionSettingGet(): OPackMessage {
     return request('_mcc', {_mcc: MediaControlCommand.GetCaptionSettings});
 }
 
-/** Captions always on when `enabled` is true, forced subtitles only when false. */
-export function mediaCaptionSettingSet(enabled: boolean): OPackMessage {
-    // `_mcs` also takes 1 (automatic) and 4 (toggle between always on and forced only).
-    return request('_mcc', {_mcc: MediaControlCommand.SetCaptionSettings, _mcs: enabled ? 2 : 3});
+/** @param setting - A {@link CaptionSetting} value. */
+export function mediaCaptionSettingSet(setting: number): OPackMessage {
+    return request('_mcc', {_mcc: MediaControlCommand.SetCaptionSettings, _mcs: setting});
 }
 
 export function launchApp(bundleId: string): OPackMessage {

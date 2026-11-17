@@ -134,6 +134,14 @@ function SystemSection({call, connected}: Context) {
         <Section title="System" icon={ICONS.system}>
             <ControlRow label="Captions" icon={Captions}>
                 <CommandButton label="Toggle" tooltip="system.toggleCaptions" run={() => call('device', 'system.toggleCaptions')} disabled={!connected}/>
+                <CommandButton label="Read" tooltip="system.getCaptionMode" run={() => call('device', 'system.getCaptionMode')} disabled={!connected}/>
+            </ControlRow>
+            <ControlRow label="Caption mode" icon={Captions}>
+                <ButtonGroup>
+                    <CommandButton label="Automatic" tooltip="system.setCaptionMode('automatic')" run={() => call('device', 'system.setCaptionMode', ['automatic'])} disabled={!connected}/>
+                    <CommandButton label="Always on" tooltip="system.setCaptionMode('alwaysOn')" run={() => call('device', 'system.setCaptionMode', ['alwaysOn'])} disabled={!connected}/>
+                    <CommandButton label="Forced only" tooltip="system.setCaptionMode('forcedOnly')" run={() => call('device', 'system.setCaptionMode', ['forcedOnly'])} disabled={!connected}/>
+                </ButtonGroup>
             </ControlRow>
             <ControlRow label="Appearance" icon={SunMoon}>
                 <ButtonGroup>

@@ -1,5 +1,7 @@
+import { CommandError } from '@apple-protocols/core';
 import { Plist } from '@apple-protocols/core/encoding';
 import type { Channel } from './channel';
+import { CaptionSetting, type CaptionSettingKey } from './const';
 import * as Messages from './messages';
 
 /** System settings, Siri and the Up Next queue. */
@@ -14,13 +16,26 @@ export class System {
         await this.#channel.exchange(Messages.toggleCaptions());
     }
 
-    /** The caption settings, over `_mcc`. */
-    async getCaptionSetting(): Promise<object> {
-        return await this.#channel.exchange(Messages.mediaCaptionSettingGet());
+    /**
+     * The caption mode, over `_mcc`.
+     *
+     * @returns A {@link CaptionSetting} value.
+     * @throws {CommandError} When the reply holds no mode.
+     */
+    async getCaptionSetting(): Promise<number> {
+        const reply = await this.#channel.exchange(Messages.mediaCaptionSettingGet());
+        const setting = reply._c?._mcs;
+
+        if (typeof setting !== 'number' && typeof setting !== 'bigint') {
+            throw new CommandError('The device sent no caption setting.');
+        }
+
+        return Number(setting);
     }
 
-    async setCaptionSetting(enabled: boolean): Promise<object> {
-        return await this.#channel.exchange(Messages.mediaCaptionSettingSet(enabled));
+    /** Sets the caption mode over `_mcc`; `Toggle` flips between always on and forced only. */
+    async setCaptionSetting(setting: CaptionSettingKey): Promise<void> {
+        await this.#channel.exchange(Messages.mediaCaptionSettingSet(CaptionSetting[setting]));
     }
 
     /** Light appearance when true, dark when false. */

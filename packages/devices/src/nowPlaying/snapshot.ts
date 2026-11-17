@@ -36,7 +36,8 @@ export const COMMANDS: Record<NowPlayingCommand, Proto.Command> = {
     seek: Proto.Command.SeekToPlaybackPosition,
     repeat: Proto.Command.ChangeRepeatMode,
     shuffle: Proto.Command.ChangeShuffleMode,
-    rate: Proto.Command.ChangePlaybackRate
+    rate: Proto.Command.ChangePlaybackRate,
+    sleepTimer: Proto.Command.SetSleepTimer
 };
 
 export const REPEAT_TO_PROTO: Record<RepeatMode, Proto.RepeatMode_Enum> = {
@@ -75,7 +76,12 @@ export function toNowPlaying(client: Client | null): NowPlaying | null {
         artist: client.artist,
         trackArtist: metadata?.trackArtistName ?? '',
         album: client.album,
+        albumArtist: metadata?.albumArtistName ?? '',
+        composer: metadata?.composer ?? '',
         genre: client.genre,
+        trackNumber: metadata?.trackNumber ?? 0,
+        discNumber: metadata?.discNumber ?? 0,
+        isExplicit: metadata?.isExplicitItem ?? false,
         duration: client.duration,
         rate: client.playbackRate,
         repeat: REPEAT_MODES[client.repeatMode] ?? 'off',

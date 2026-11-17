@@ -48,6 +48,17 @@ export const MediaControlCommand = {
     SetCaptionSettings: 13
 } as const;
 
+/**
+ * Caption modes of the `_mcs` key in the caption commands of `_mcc`. `Toggle` only goes out, and
+ * flips between always on and forced only, as the captions button of a remote does.
+ */
+export const CaptionSetting = {
+    Automatic: 1,
+    AlwaysOn: 2,
+    ForcedOnly: 3,
+    Toggle: 4
+} as const;
+
 /** Bit flags of the media controls the Apple TV supports right now, from the media control status. */
 export const MediaControlFlag = {
     Play: 0x0001,
@@ -61,6 +72,7 @@ export const MediaControlFlag = {
     SkipBackward: 0x0400
 } as const;
 
+export type CaptionSettingKey = keyof typeof CaptionSetting;
 export type HidCommandKey = keyof typeof HidCommand;
 export type MediaControlCommandKey = keyof typeof MediaControlCommand;
 

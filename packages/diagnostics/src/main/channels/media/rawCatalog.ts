@@ -1,5 +1,5 @@
 import { Messages, Proto } from '@apple-protocols/airplay/mrp';
-import { type CompanionLinkSession, FrameType, type GameControllerState } from '@apple-protocols/companion-link';
+import { CaptionSetting, type CaptionSettingKey, type CompanionLinkSession, FrameType, type GameControllerState } from '@apple-protocols/companion-link';
 import { Plist } from '@apple-protocols/core/encoding';
 import type { RawBuilderInfo, RawMessageRequest, RawParam, RawParamOption, RawTransport } from '@shared/contract';
 
@@ -50,6 +50,11 @@ function stringList(name: string, label: string, defaultValue: readonly string[]
 
 function choice(name: string, label: string, source: object, defaultValue: number): RawParam {
     return {name, label, type: 'enum', options: optionsOf(source), defaultValue};
+}
+
+/** The key of a caption setting value, `AlwaysOn` for a value the package does not name. */
+function captionSettingOf(value: number): CaptionSettingKey {
+    return (Object.keys(CaptionSetting) as CaptionSettingKey[]).find(key => CaptionSetting[key] === value) ?? 'AlwaysOn';
 }
 
 /** The named values of a generated protobuf enum, which TypeScript keeps as a reverse map. */
@@ -211,6 +216,7 @@ const DATA_STREAM_ENTRIES: readonly RawEntry[] = [
     dataStream('playbackSessionMigrateBegin', 'playbackSessionMigrateBegin', 'Playback', 'Opens a playback session migration. Nothing in the SDK calls it.', [], () => Messages.playbackSessionMigrateBegin()),
     dataStream('playbackSessionMigrateEnd', 'playbackSessionMigrateEnd', 'Playback', 'Closes a playback session migration. Nothing in the SDK calls it.', [], () => Messages.playbackSessionMigrateEnd()),
     dataStream('getVolume', 'getVolume', 'Volume', 'Reads the volume of one output device.', [string('outputDeviceUID', 'Output device UID')], args => Messages.getVolume(asString(args, 'outputDeviceUID'))),
+    dataStream('getVolumeControlCapabilities', 'getVolumeControlCapabilities', 'Volume', 'Asks whether and how the volume of one output device can change.', [string('outputDeviceUID', 'Output device UID')], args => Messages.getVolumeControlCapabilities(asString(args, 'outputDeviceUID'))),
     dataStream('getVolumeMuted', 'getVolumeMuted', 'Volume', 'Reads the mute state of one output device. Nothing in the SDK calls it.', [string('outputDeviceUID', 'Output device UID')], args => Messages.getVolumeMuted(asString(args, 'outputDeviceUID'))),
     dataStream('setVolume', 'setVolume', 'Volume', 'Sets the volume of one output device, 0 to 1.', [string('outputDeviceUID', 'Output device UID'), number('volume', 'Volume (0 to 1)', 0.3)], args => Messages.setVolume(asString(args, 'outputDeviceUID'), asNumber(args, 'volume'))),
     dataStream('setVolumeMuted', 'setVolumeMuted', 'Volume', 'Mutes or unmutes one output device.', [string('outputDeviceUID', 'Output device UID'), boolean('isMuted', 'Muted', true)], args => Messages.setVolumeMuted(asString(args, 'outputDeviceUID'), asBoolean(args, 'isMuted'))),
@@ -248,8 +254,8 @@ const COMPANION_LINK_ENTRIES: readonly RawEntry[] = [
     companionLink('cl.skipBy', 'media.skipBy', 'Media', 'Skips forward, or backward for a negative number of seconds.', [number('seconds', 'Seconds', 10, 'Negative skips backward.')], (target, args) => target.media.skipBy(asNumber(args, 'seconds', 10))),
     companionLink('cl.fetchTopShelfItems', 'apps.topShelf', 'Media', 'Reads the top shelf items the Apple TV is showing.', [], target => target.apps.topShelf()),
     companionLink('cl.getSiriRemoteInfo', 'system.siriRemoteInfo', 'System', 'Reads what the Apple TV knows about the paired Siri Remote.', [], target => target.system.siriRemoteInfo()),
-    companionLink('cl.getCaptionSetting', 'system.getCaptionSetting', 'System', 'Reads the closed captioning setting.', [], target => target.system.getCaptionSetting()),
-    companionLink('cl.setCaptionSetting', 'system.setCaptionSetting', 'System', 'Turns closed captioning on or off.', [boolean('enabled', 'Enabled', true)], (target, args) => target.system.setCaptionSetting(asBoolean(args, 'enabled'))),
+    companionLink('cl.getCaptionSetting', 'system.getCaptionSetting', 'System', 'Reads the caption mode: 1 automatic, 2 always on, 3 forced only.', [], target => target.system.getCaptionSetting()),
+    companionLink('cl.setCaptionSetting', 'system.setCaptionSetting', 'System', 'Sets the caption mode; Toggle flips between always on and forced only.', [choice('setting', 'Setting', CaptionSetting, CaptionSetting.AlwaysOn)], (target, args) => target.system.setCaptionSetting(captionSettingOf(asNumber(args, 'setting', CaptionSetting.AlwaysOn)))),
     companionLink('cl.gameControllerStart', 'hid.gameControllerStart', 'Game controller', 'Opens a game controller session.', [], target => target.hid.gameControllerStart()),
     companionLink('cl.gameControllerStop', 'hid.gameControllerStop', 'Game controller', 'Removes the game controller. The Apple TV closes the Companion Link connection on it.', [], target => target.hid.gameControllerStop()),
     companionLink('cl.sendGameControllerEvent', 'hid.sendGameControllerEvent', 'Game controller', 'Sends the full game controller state.', [json('state', 'State', '{"leftThumbstick":{"x":0,"y":0},"buttonA":0}', 'A GameControllerState: analog values 0 to 1, thumbstick axes -1 to 1 with up as a positive y.')], (target, args) =>

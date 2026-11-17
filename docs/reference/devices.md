@@ -26,6 +26,7 @@ The base of `AppleTV` and `HomePod`. Its constructor is protected. See [Apple TV
 | `multiroom: MultiroomControl` | [Multiroom](/guide/multiroom) |
 | `nowPlaying: NowPlayingControl` | [Now playing](/guide/now-playing) |
 | `playback: PlaybackControl` | [Playback](/guide/playback) |
+| `queue: QueueControl` | [Playback queue](/guide/playback#the-playback-queue) |
 | `remote: RemoteControl` | [Remote](/guide/remote) |
 | `volume: VolumeControl` | [Volume](/guide/volume) |
 | `connect(): Promise<void>` | Keeps the device connected until `disconnect()`. Resolves the first time it is connected or degraded; rejects when the first attempt and the quick retries failed. Works right after a `disconnect()` you did not await |
@@ -153,7 +154,7 @@ The device refused a playback command, for example because nothing plays or the 
 
 ## Capability types
 
-The capabilities are interfaces, and the classes behind them are internal. Reach them through a device. The ones with events extend `EventEmitter` with their own event map: `NowPlayingEventMap`, `VolumeEventMap`, `PowerEventMap`, `TextEventMap` and `MultiroomEventMap`.
+The capabilities are interfaces, and the classes behind them are internal. Reach them through a device. The ones with events extend `EventEmitter` with their own event map: `NowPlayingEventMap`, `VolumeEventMap`, `PowerEventMap`, `TextEventMap`, `MultiroomEventMap` and `QueueEventMap`.
 
 ### AccountsControl
 
@@ -268,6 +269,26 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | `sleep(): Promise<void>` | The suspend key over AirPlay |
 | event `change: [state: PowerState]` | Every report, including the one each Companion Link connect fetches |
 
+### QueueControl
+
+`extends EventEmitter<QueueEventMap>`
+
+| Member | Description |
+| --- | --- |
+| `items: readonly QueueItem[]` | The queue as the last refresh returned it; empty before the first one and after `disconnect()` |
+| `endAction: QueueEndAction \| null` | What the app does once the queue runs out; null when it does not say |
+| `supportedEndActions: readonly QueueEndAction[]` | The end actions the app accepts; empty when it does not say |
+| `supports(command: QueueCommand): boolean` | Whether the now playing app lists the command |
+| `refresh(range: QueueRange = {}): Promise<readonly QueueItem[]>` | Asks the device for the items around the current one, 0 before and 10 after by default. Throws `RangeError` for a count that is not a whole number of 0 or more |
+| `play(id: string): Promise<void>` | Jumps to a queue item |
+| `remove(id: string): Promise<void>` | Removes a queue item |
+| `move(id: string, position: QueuePosition): Promise<void>` | Moves an item after or before another one. The device takes only an item to place it after, so `before` needs the item in front of the target in `items`; without it, a `RangeError` |
+| `clearUpNext(): Promise<void>` | Removes every item after the current one |
+| `setEndAction(action: QueueEndAction): Promise<void>` | Sets what the app does once the queue runs out |
+| event `change: [items: readonly QueueItem[]]` | The list differs from the last one announced |
+
+Once you called `refresh()`, a new current item refreshes the same range again, and every command refreshes the queue when it succeeded. `items` survives a reconnect. Every method throws `UnavailableError` while AirPlay is down. A command also throws `UnavailableError` (`unsupported`) when the now playing app does not list it, and `CommandRefusedError` when the device refuses it.
+
 ### RemoteControl
 
 | Member | Description |
@@ -340,7 +361,7 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | `RetryPhase` | `'quick' \| 'slow' \| 'rare'` |
 | `ProtocolStatus` | `{state: LinkState; attempt: number; phase: RetryPhase \| null; nextAttemptAt: number \| null; error: Error \| null}` |
 | `Status` | `{state: DeviceState; reason: StatusReason; error: Error \| null; airplay: ProtocolStatus; companionLink?: ProtocolStatus}` |
-| `Capability` | `'remote' \| 'nowPlaying' \| 'playback' \| 'volume' \| 'artwork' \| 'multiroom' \| 'streamAudio' \| 'playUrl'` |
+| `Capability` | `'remote' \| 'nowPlaying' \| 'playback' \| 'queue' \| 'volume' \| 'artwork' \| 'multiroom' \| 'streamAudio' \| 'playUrl'` |
 | `HomePodCapability` | `Capability` |
 | `AppleTVCapability` | `Capability \| 'text' \| 'power' \| 'apps' \| 'accounts' \| 'system' \| 'touch' \| 'gamepad'` |
 | `DeviceSessions` | `{airplay?: AirPlaySession; mediaRemote?: MediaRemote; companionLink?: CompanionLinkSession}` |
@@ -353,6 +374,11 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | `NowPlaying` | The now playing snapshot; see [the fields](/guide/now-playing#the-nowplaying-snapshot) |
 | `NowPlayingSeries` | `{name: string; season: number; episode: number; episodeTitle: string}` |
 | `NowPlayingCommand` | `'play' \| 'pause' \| 'togglePlayPause' \| 'stop' \| 'next' \| 'previous' \| 'skipForward' \| 'skipBackward' \| 'seek' \| 'repeat' \| 'shuffle' \| 'rate' \| 'sleepTimer'` |
+| `QueueItem` | `{id: string; title: string; artist: string; album: string; albumArtist: string; duration: number; kind: MediaKind; isExplicit: boolean; contentIdentifier: string; isCurrent: boolean}`; `id` is the content item identifier the queue commands take, `duration` is in seconds |
+| `QueueRange` | `{before?: number; after?: number}`; items before and after the current one |
+| `QueuePosition` | `{after: string} \| {before: string}`, an item id |
+| `QueueEndAction` | `'clear' \| 'none' \| 'reset' \| 'autoplay'` |
+| `QueueCommand` | `'play' \| 'remove' \| 'move' \| 'clearUpNext' \| 'endAction'` |
 | `Lyrics` | `{identifier: string; text: string \| null; available: boolean \| null; url: string \| null; catalogId: string \| null}` |
 | `VolumeMode` | `'absolute' \| 'relative' \| 'none'` |
 | `VolumeState` | `{level: number; muted: boolean; available: boolean; mode: VolumeMode}` |
@@ -380,6 +406,7 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | `PowerEventMap` | `{change: [state: PowerState]}` |
 | `TextEventMap` | `{change: [state: TextState]}` |
 | `MultiroomEventMap` | `{change: [outputs: readonly OutputDevice[]]}` |
+| `QueueEventMap` | `{change: [items: readonly QueueItem[]]}` |
 
 ## @apple-protocols/devices/catalog
 

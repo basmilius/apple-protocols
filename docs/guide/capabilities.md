@@ -9,6 +9,7 @@ Every capability is a property of the device, and every property exists from the
 | `remote` | `remote` | AirPlay, Companion Link for holds and double presses | both |
 | `nowPlaying` | `nowPlaying` | AirPlay | both |
 | `playback` | `playback` | AirPlay | both |
+| `queue` | `queue` | AirPlay | both |
 | `volume` | `volume` | AirPlay | both |
 | `artwork` | `artwork` | AirPlay | both |
 | `multiroom` | `multiroom` | AirPlay | both |

@@ -74,6 +74,7 @@ export type { MultiroomControl, MultiroomEventMap } from './multiroom/multiroom'
 export type { NowPlayingControl, NowPlayingEventMap } from './nowPlaying/nowPlaying';
 export type { PlaybackControl } from './playback/playback';
 export type { PowerControl, PowerEventMap } from './power/power';
+export type { QueueControl, QueueEventMap } from './queue/queue';
 export type { RemoteControl } from './remote/remote';
 export type { SystemControl } from './system/system';
 export type { TextControl, TextEventMap } from './text/text';
@@ -114,6 +115,11 @@ export type {
     PressMode,
     PressOptions,
     ProtocolStatus,
+    QueueCommand,
+    QueueEndAction,
+    QueueItem,
+    QueuePosition,
+    QueueRange,
     ReceiverTarget,
     ReceiverTransport,
     RemoteKey,

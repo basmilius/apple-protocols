@@ -57,6 +57,41 @@ if (tv.nowPlaying.supports('seek')) {
 
 The commands are `play`, `pause`, `togglePlayPause`, `stop`, `next`, `previous`, `skipForward`, `skipBackward`, `seek`, `repeat`, `shuffle` and `rate`. Without an app the answer is false.
 
+## The playback queue
+
+`queue` shows what comes next in the app that plays now, and edits it. `refresh()` asks the device for the items around the current one: none before it and ten after it, unless you pass a range.
+
+```ts
+const items = await tv.queue.refresh({before: 2, after: 20});
+
+for (const item of items) {
+    console.log(item.isCurrent ? '>' : ' ', item.title, item.artist);
+}
+
+tv.queue.on('change', items => console.log(`${items.length} items`));
+```
+
+After the first `refresh()`, the queue refreshes the same range by itself whenever another item starts, and after each command. `change` fires only when the list differs from the last one it announced.
+
+The commands take the `id` of an item:
+
+```ts
+const next = tv.queue.items.find(item => !item.isCurrent);
+
+if (next && tv.queue.supports('remove')) {
+    await tv.queue.remove(next.id);
+}
+
+await tv.queue.move(items[3].id, {after: items[0].id});
+await tv.queue.play(items[2].id);
+await tv.queue.clearUpNext();
+await tv.queue.setEndAction('autoplay');
+```
+
+`move()` with `{before: id}` needs the item in front of that one in `items`, because the device only takes an item to place another one after.
+
+A command throws `UnavailableError` when the app does not list it, so check `supports()` first. The commands are `play`, `remove`, `move`, `clearUpNext` and `endAction`. `endAction` and `supportedEndActions` tell what the app does once the queue runs out: `clear`, `none`, `reset` or `autoplay`.
+
 ## Playback or remote keys
 
 `playback.pause()` tells the app to pause. `remote.press('pause')` sends the pause key, as a physical remote would, and the system decides what happens. Use `playback` for media and `remote` to navigate the interface. See [Remote and touch](/guide/remote).

@@ -56,6 +56,10 @@ export function playbackStateOf(state: Proto.PlaybackState_Enum): PlaybackState 
     return PLAYBACK_STATES[state] ?? 'unknown';
 }
 
+export function mediaKindOf(mediaType: Proto.ContentItemMetadata_MediaType | undefined): MediaKind {
+    return MEDIA_KINDS[mediaType] ?? 'unknown';
+}
+
 /** Builds a snapshot of what plays in the app of the client, through the client's view of its active player. */
 export function toNowPlaying(client: Client | null): NowPlaying | null {
     if (!client) {
@@ -86,7 +90,7 @@ export function toNowPlaying(client: Client | null): NowPlaying | null {
         rate: client.playbackRate,
         repeat: REPEAT_MODES[client.repeatMode] ?? 'off',
         shuffle: SHUFFLE_MODES[client.shuffleMode] ?? 'off',
-        kind: MEDIA_KINDS[client.mediaType] ?? 'unknown',
+        kind: mediaKindOf(client.mediaType),
         series: seriesName || season || episode || episodeTitle ? {name: seriesName, season, episode, episodeTitle} : null,
         contentRating: client.contentRating,
         contentIdentifier: client.contentIdentifier,

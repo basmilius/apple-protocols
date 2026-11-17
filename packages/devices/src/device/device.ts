@@ -18,6 +18,7 @@ import { MultiroomController, type MultiroomControl } from '../multiroom/multiro
 import { NowPlayingController, type NowPlayingControl } from '../nowPlaying/nowPlaying';
 import { Pairing, type PairOptions } from '../pairing/pairing';
 import { PlaybackController, type PlaybackControl } from '../playback/playback';
+import { QueueController, type QueueControl } from '../queue/queue';
 import { RemoteController, type RemoteControl } from '../remote/remote';
 import type { AppleTVCapability, Capability, DeviceOptions, DeviceSessions, DeviceTarget, ProtocolStatus, Status, StatusReason } from '../types';
 import { VolumeController, type VolumeControl } from '../volume/volume';
@@ -106,6 +107,7 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
     readonly multiroom: MultiroomControl;
     readonly nowPlaying: NowPlayingControl;
     readonly playback: PlaybackControl;
+    readonly queue: QueueControl;
     readonly remote: RemoteControl;
     readonly volume: VolumeControl;
 
@@ -123,6 +125,7 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
     readonly #multiroom: MultiroomController;
     readonly #nowPlaying: NowPlayingController;
     readonly #options: BaseOptions;
+    readonly #queue: QueueController;
     readonly #resolver: Resolver;
     readonly #volume: VolumeController;
 
@@ -179,6 +182,7 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
 
         this.#multiroom = new MultiroomController(this.mediaRemoteState, mediaRemote);
         this.#nowPlaying = new NowPlayingController(this.mediaRemoteState, mediaRemote);
+        this.#queue = new QueueController(this.mediaRemoteState, mediaRemote);
         this.#volume = new VolumeController(this.mediaRemoteState, mediaRemote);
 
         this.artwork = new ArtworkController(mediaRemote);
@@ -186,6 +190,7 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
         this.multiroom = this.#multiroom;
         this.nowPlaying = this.#nowPlaying;
         this.playback = new PlaybackController(mediaRemote);
+        this.queue = this.#queue;
         this.remote = new RemoteController(mediaRemote, companionLinkSession);
         this.volume = this.#volume;
 
@@ -316,6 +321,7 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
     protected reset(): void {
         this.#multiroom.reset();
         this.#nowPlaying.reset();
+        this.#queue.reset();
         this.#volume.reset();
         this.mediaRemoteState.clear();
         this.companionLinkState.clear();

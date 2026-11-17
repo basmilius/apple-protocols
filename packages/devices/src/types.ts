@@ -149,7 +149,7 @@ export type Status = {
     readonly companionLink?: ProtocolStatus;
 };
 
-export type Capability = 'remote' | 'nowPlaying' | 'playback' | 'volume' | 'artwork' | 'multiroom' | 'streamAudio' | 'playUrl';
+export type Capability = 'remote' | 'nowPlaying' | 'playback' | 'queue' | 'volume' | 'artwork' | 'multiroom' | 'streamAudio' | 'playUrl';
 export type HomePodCapability = Capability;
 export type AppleTVCapability = Capability | 'text' | 'power' | 'apps' | 'accounts' | 'system' | 'touch' | 'gamepad';
 
@@ -238,6 +238,46 @@ export type NowPlayingCommand =
     | 'shuffle'
     | 'rate'
     | 'sleepTimer';
+
+/** One item of the playback queue of the now-playing app. */
+export type QueueItem = {
+    /** The content item identifier the queue commands take. */
+    readonly id: string;
+
+    readonly title: string;
+    readonly artist: string;
+    readonly album: string;
+    readonly albumArtist: string;
+
+    /** The duration in seconds, 0 when unknown. */
+    readonly duration: number;
+
+    readonly kind: MediaKind;
+    readonly isExplicit: boolean;
+
+    /** The store or app id of the item; empty when the app sends none. */
+    readonly contentIdentifier: string;
+
+    /** Whether this is the item that plays now. */
+    readonly isCurrent: boolean;
+};
+
+/** The part of the queue `refresh()` asks for, in items around the current one. */
+export type QueueRange = {
+    /** Items before the current one, 0 when omitted. */
+    readonly before?: number;
+
+    /** Items after the current one, 10 when omitted. */
+    readonly after?: number;
+};
+
+/** Where `move()` puts an item, next to another item of the queue. */
+export type QueuePosition = {readonly after: string} | {readonly before: string};
+
+/** What the app does once the queue runs out. */
+export type QueueEndAction = 'clear' | 'none' | 'reset' | 'autoplay';
+
+export type QueueCommand = 'play' | 'remove' | 'move' | 'clearUpNext' | 'endAction';
 
 export type Lyrics = {
     readonly identifier: string;

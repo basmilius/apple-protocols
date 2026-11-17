@@ -18,7 +18,7 @@ Apple documents none of these protocols. I worked out most of it from network ca
 
 | Package                    | What it is                                                                         |
 |----------------------------|------------------------------------------------------------------------------------|
-| `@apple-protocols/devices`        | `AppleTV` and `HomePod`, with recovery, remote, now playing, volume and media. Start here. |
+| `@apple-protocols/devices`        | `AppleTV` and `HomePod`, with recovery, remote, now playing, the playback queue, volume and media. Start here. |
 | `@apple-protocols/airplay`        | The AirPlay 2 session, with MRP on `/mrp`, RAOP on `/raop` and RTSP on `/rtsp`.    |
 | `@apple-protocols/companion-link` | The Companion Link session of an Apple TV.                                         |
 | `@apple-protocols/audio-source`   | Audio sources and decoders for streaming.                                          |

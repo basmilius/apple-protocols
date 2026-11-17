@@ -10,7 +10,7 @@ Both classes extend `AppleDevice`, which holds the connection, the status and th
 | --- | --- | --- |
 | Protocols | AirPlay and Companion Link | AirPlay |
 | Pairing | PIN, once; the credentials are yours to store | None (transient) |
-| Shared capabilities | `remote`, `nowPlaying`, `playback`, `volume`, `artwork`, `multiroom`, `media` | the same |
+| Shared capabilities | `remote`, `nowPlaying`, `playback`, `queue`, `volume`, `artwork`, `multiroom`, `media` | the same |
 | Own capabilities | `apps`, `accounts`, `power`, `system`, `text`, `touch`, `gamepad` | none |
 | `playUrl` | Yes | No; stream the audio instead |
 | Retry schedule | quick, slow, then rare | quick, then rare |
@@ -91,4 +91,4 @@ const tv = new AppleTV({address: '192.168.1.20'}, {
 
 ## Events
 
-A device emits one event, `status`, with the new `Status`. The capabilities with state are an `EventEmitter` of their own: `nowPlaying`, `volume`, `power`, `text` and `multiroom`. A `status` listener that throws does not stop the other listeners. Its error goes to the log.
+A device emits one event, `status`, with the new `Status`. The capabilities with state are an `EventEmitter` of their own: `nowPlaying`, `volume`, `power`, `text`, `multiroom` and `queue`. A `status` listener that throws does not stop the other listeners. Its error goes to the log.

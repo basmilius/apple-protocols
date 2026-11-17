@@ -61,6 +61,27 @@ console.log(keys.sharedSecret.byteLength);
 
 `start(credentials)` resolves `AccessoryKeys` with the shared secret. Each protocol derives its own channel keys from it with HKDF. It throws `AuthenticationError` when the accessory's identity does not match the credentials. `deriveControlKeys(sharedSecret)` derives the HAP control channel keys.
 
+## Pair-resume
+
+```ts
+import { PairResumeCache, PairVerify, type AccessoryCredentials, type PairingTransport } from '@apple-protocols/core/pairing';
+import { Context } from '@apple-protocols/core/transport';
+
+declare const transport: PairingTransport;
+declare const credentials: AccessoryCredentials;
+
+const resumeCache = new PairResumeCache();
+
+const verify = new PairVerify(new Context('Living-Room.local'), transport, {resumeCache});
+const keys = await verify.start(credentials);
+
+console.log(verify.resumed, keys.sharedSecret.byteLength);
+```
+
+Pair-resume continues an earlier pair-verify in one round trip. After a verify, both sides derive a 64-bit session id from the shared secret (HKDF-SHA512, `Pair-Verify-ResumeSessionID-Salt` and `-Info`) and remember the secret. With a `PairResumeCache`, `start()` sends M1 with method 6: the session id (TLV `0x0E`, little-endian in 1, 2, 4 or 8 bytes), its ephemeral Curve25519 public key and an empty `PR-Msg01` sealed with a key from the old secret. The accessory answers M2 with method 6, a new session id and a sealed `PR-Msg02`. Both sides then derive the new shared secret from the old one, salted with the public key and the new id (`Pair-Resume-Shared-Secret-Info`). An accessory that no longer knows the session answers with a pair-verify M2 and the verify continues from there, with the same ephemeral key.
+
+A session lasts 48 hours and an accessory accepts each id once. The cache lives in memory, so a new process starts with a full pair-verify. `PairVerifyServer` resumes too when you give it a cache, and refuses method 6 without one. `connect()` of `airplay` and `companion-link` does not resume. An AirPlay receiver refuses every method but pair-verify, and nothing shows that a Companion Link device accepts a resume.
+
 ## The accessory side
 
 `PairSetupServer` and `PairVerifyServer` answer pair-setup and pair-verify as an accessory would. `generateAccessoryIdentity()` creates an identity for them. Use them to test a controller, or to build a peer that sits between a controller and a device.

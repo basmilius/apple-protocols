@@ -6,7 +6,8 @@ import { AuthenticationError, PairingError } from '../errors';
 import type { Context } from '../transport';
 import { decodeTlv, deriveKey, type PairingCipher, pairingCipher } from './cipher';
 import { TRANSIENT_PAIRING_PIN } from './const';
-import type { AccessoryIdentity, ControllerResolver, PairedController, PairingOptions } from './types';
+import { decodeSessionId, deriveResumeKey, encodeSessionId, type PairResumeCache, randomSessionId, verifySessionId } from './resume';
+import type { AccessoryIdentity, ControllerResolver, PairedController, PairingOptions, PairVerifyOptions } from './types';
 
 /**
  * Answers HAP pair-setup as the accessory, M1, M3 and M5 with M2, M4 and M6. After M5,
@@ -156,14 +157,22 @@ export class PairSetupServer {
 /**
  * Answers HAP pair-verify as the accessory, M1 and M3 with M2 and M4. Once M3 verifies the
  * controller, {@link sharedSecret} feeds the channel key derivation.
+ *
+ * With a {@link PairResumeCache} it also answers a resume request (M1 with method 6) for a session
+ * it remembers, in one round trip. For a session it does not know it answers with a pair-verify M2.
  */
 export class PairVerifyServer {
-    /** The pairing identifier of the verified controller, available after M3. */
+    /** The pairing identifier of the verified controller, available after M3 or a resume. */
     get pairingId(): Buffer | undefined {
         return this.#pairingId;
     }
 
-    /** The Curve25519 shared secret, available after M1. */
+    /** Whether the last M1 resumed a session; the exchange is then done after one reply. */
+    get resumed(): boolean {
+        return this.#resumed;
+    }
+
+    /** The Curve25519 shared secret, available after M1, or the secret of the resumed session. */
     get sharedSecret(): Buffer | undefined {
         return this.#sharedSecret;
     }
@@ -171,17 +180,20 @@ export class PairVerifyServer {
     readonly #context: Context;
     readonly #identity: AccessoryIdentity;
     readonly #resolveController: ControllerResolver;
+    readonly #resumeCache: PairResumeCache | undefined;
     readonly #useAes: boolean;
     #cipher: PairingCipher;
     #controllerPublicKey: Buffer;
     #ephemeralKeyPair: KeyPair;
     #pairingId: Buffer | undefined;
+    #resumed = false;
     #sharedSecret: Buffer | undefined;
 
-    constructor(context: Context, identity: AccessoryIdentity, resolveController: ControllerResolver, options: PairingOptions = {}) {
+    constructor(context: Context, identity: AccessoryIdentity, resolveController: ControllerResolver, options: PairVerifyOptions = {}) {
         this.#context = context;
         this.#identity = identity;
         this.#resolveController = resolveController;
+        this.#resumeCache = options.resumeCache;
         this.#useAes = options.useAes ?? false;
     }
 
@@ -208,6 +220,21 @@ export class PairVerifyServer {
     }
 
     async #m1(data: Map<number, Buffer>): Promise<Buffer> {
+        this.#pairingId = undefined;
+        this.#resumed = false;
+
+        const method = data.get(TLV8.Value.Method)?.[0] ?? TLV8.Method.PairVerify;
+
+        if (method === TLV8.Method.PairResume && this.#resumeCache) {
+            const reply = this.#resume(this.#resumeCache, data);
+
+            if (reply) {
+                return reply;
+            }
+        } else if (method !== TLV8.Method.PairVerify) {
+            throw new PairingError(`Unsupported pair-verify method ${method}.`);
+        }
+
         this.#controllerPublicKey = data.get(TLV8.Value.PublicKey);
         this.#ephemeralKeyPair = Curve25519.generateKeyPair();
 
@@ -252,9 +279,62 @@ export class PairVerifyServer {
         }
 
         this.#pairingId = controllerIdentifier;
+        this.#resumeCache?.save(controllerIdentifier.toString(), verifySessionId(this.#sharedSecret), this.#sharedSecret);
 
         return TLV8.encode([
             [TLV8.Value.State, TLV8.State.M4]
+        ]);
+    }
+
+    /**
+     * Resumes a remembered session and returns the reply, or undefined when the session is unknown
+     * or expired, so the request continues as a pair-verify M1.
+     *
+     * @throws {AuthenticationError} If the request does not decrypt with the session's secret.
+     */
+    #resume(cache: PairResumeCache, data: Map<number, Buffer>): Buffer | undefined {
+        const requestedId = decodeSessionId(data.get(TLV8.Value.SessionID));
+        const session = requestedId === undefined ? undefined : cache.findBySessionId(requestedId);
+
+        if (!session) {
+            this.#context.logger.debug(`Pair-resume of unknown session ${requestedId}, continuing with pair-verify.`);
+
+            return undefined;
+        }
+
+        const controllerPublicKey = data.get(TLV8.Value.PublicKey);
+        const encryptedData = data.get(TLV8.Value.EncryptedData);
+
+        if (controllerPublicKey?.byteLength !== 32 || !encryptedData || encryptedData.byteLength < 16) {
+            throw new PairingError('Invalid pair-resume request.');
+        }
+
+        const requestKey = deriveResumeKey(session.sharedSecret, controllerPublicKey, session.sessionId, 'Pair-Resume-Request-Info');
+
+        try {
+            pairingCipher('Pair-Verify', session.sharedSecret, requestKey, false).open('PR-Msg01', encryptedData);
+        } catch {
+            throw new AuthenticationError('Pair-resume request does not decrypt.');
+        }
+
+        cache.remove(session.sessionId);
+
+        const sessionId = randomSessionId(randomBytes(8));
+        const responseKey = deriveResumeKey(session.sharedSecret, controllerPublicKey, sessionId, 'Pair-Resume-Response-Info');
+        const sealed = pairingCipher('Pair-Verify', session.sharedSecret, responseKey, false).seal('PR-Msg02', Buffer.alloc(0));
+        const sharedSecret = deriveResumeKey(session.sharedSecret, controllerPublicKey, sessionId, 'Pair-Resume-Shared-Secret-Info');
+
+        cache.save(session.peer, sessionId, sharedSecret);
+
+        this.#pairingId = Buffer.from(session.peer);
+        this.#resumed = true;
+        this.#sharedSecret = sharedSecret;
+
+        return TLV8.encode([
+            [TLV8.Value.State, TLV8.State.M2],
+            [TLV8.Value.Method, TLV8.Method.PairResume],
+            [TLV8.Value.SessionID, encodeSessionId(sessionId)],
+            [TLV8.Value.EncryptedData, sealed]
         ]);
     }
 }

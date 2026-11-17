@@ -13,6 +13,17 @@ export {
 } from './const';
 
 export {
+    PAIR_RESUME_MAX_SESSIONS,
+    PAIR_RESUME_TTL,
+    PairResumeCache
+} from './resume';
+
+export type {
+    PairResumeCacheOptions,
+    PairResumeSession
+} from './resume';
+
+export {
     generateAccessoryIdentity,
     PairSetupServer,
     PairVerifyServer
@@ -26,5 +37,6 @@ export type {
     PairedController,
     PairingOptions,
     PairingStep,
-    PairingTransport
+    PairingTransport,
+    PairVerifyOptions
 } from './types';

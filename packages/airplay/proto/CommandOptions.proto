@@ -2,6 +2,7 @@ syntax = "proto2";
 
 import "Common.proto";
 import "Dictionary.proto";
+import "RequestDetails.proto";
 import "SystemPlaybackQueue.proto";
 
 message CommandOptions {
@@ -78,9 +79,9 @@ message CommandOptions {
     optional bytes applicationUserIdentity = 77;
     optional SystemPlaybackQueue systemAppPlaybackQueue = 78;
     optional bool vocalsControlActive = 79;
-    optional uint32 vocalsControlLevel = 80;
-    optional uint32 vocalsControlMinLevel = 81;
-    optional uint32 vocalsControlMaxLevel = 82;
+    optional float vocalsControlLevel = 80;
+    optional float vocalsControlMinLevel = 81;
+    optional float vocalsControlMaxLevel = 82;
     optional bool vocalsControlContinuous = 83;
     optional string associatedParticipantIdentifier = 84;
     optional double sleepTimerTime = 85;
@@ -91,5 +92,8 @@ message CommandOptions {
     optional bytes delegateAccountData = 90;
     optional string delegateAccountDataType = 91;
     optional bool enhanceDialogueActive = 92;
+    optional string playbackAccountID = 94;
     optional double userActionTimestamp = 95;
+    optional bool alwaysAllowDuringPhoneCalls = 96;
+    optional RequestDetails requestDetails = 97;
 }

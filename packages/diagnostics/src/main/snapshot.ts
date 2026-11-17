@@ -36,7 +36,7 @@ const PLAYBACK_LABEL: Record<PlaybackState, string> = {
     seeking: 'Seeking'
 };
 
-const CAPABILITIES: readonly AppleTVCapability[] = ['remote', 'nowPlaying', 'playback', 'volume', 'artwork', 'multiroom', 'streamAudio', 'playUrl', 'text', 'power', 'apps', 'accounts', 'system', 'touch'];
+const CAPABILITIES: readonly AppleTVCapability[] = ['remote', 'nowPlaying', 'playback', 'queue', 'volume', 'artwork', 'multiroom', 'streamAudio', 'playUrl', 'text', 'power', 'apps', 'accounts', 'system', 'touch'];
 
 /** What the snapshot reads while AirPlay is down. */
 const EMPTY_STATE = new AirPlayState();

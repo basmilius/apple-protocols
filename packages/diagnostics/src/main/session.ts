@@ -147,6 +147,7 @@ export class DeviceSession {
         this.#watch('device', device as unknown as EventEmitter, DEVICE_EVENTS);
         this.#watch('state', device.nowPlaying as unknown as EventEmitter, STATE_EVENTS, 'nowPlaying.');
         this.#watch('state', device.volume as unknown as EventEmitter, ['change'], 'volume.');
+        this.#watch('state', device.queue as unknown as EventEmitter, ['change'], 'queue.');
 
         if (device instanceof AppleTV) {
             this.#watch('state', device.power as unknown as EventEmitter, ['change'], 'power.');

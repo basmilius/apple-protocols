@@ -1,9 +1,10 @@
-import { Gamepad2, Joystick, ListTree, Music, Play, Tv, Volume2 } from 'lucide-react';
+import { Gamepad2, Joystick, ListOrdered, ListTree, Music, Play, Tv, Volume2 } from 'lucide-react';
 import { ICONS } from '@/ui/icons';
 import type { PanelContext, PanelDefinition } from './registry';
 import { RemotePanel } from './remote/RemotePanel';
 import { NowPlayingPanel } from './now-playing/NowPlayingPanel';
 import { PlaybackPanel } from './playback/PlaybackPanel';
+import { QueuePanel } from './queue/QueuePanel';
 import { VolumePanel } from './volume/VolumePanel';
 import { MultiroomPanel } from './multiroom/MultiroomPanel';
 import { StatePanel } from './state/StatePanel';
@@ -36,6 +37,13 @@ export const SDK_PANELS: readonly PanelDefinition[] = [
         icon: Play,
         appliesTo: hasRemoteControl,
         component: PlaybackPanel
+    },
+    {
+        id: 'queue',
+        title: 'Queue',
+        icon: ListOrdered,
+        appliesTo: hasRemoteControl,
+        component: QueuePanel
     },
     {
         id: 'volume',

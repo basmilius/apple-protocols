@@ -79,6 +79,28 @@ function gamepadState(value: unknown): boolean {
     });
 }
 
+/** A `QueueRange`: whole item counts before and after the current item. */
+function queueRange(value: unknown): boolean {
+    if (!isRecord(value)) {
+        return false;
+    }
+
+    const {before, after, ...rest} = value;
+
+    return Object.keys(rest).length === 0 && (before === undefined || integer(0, 100)(before)) && (after === undefined || integer(0, 100)(after));
+}
+
+/** A `QueuePosition`: exactly one of `after` and `before`, holding an item id. */
+function queuePosition(value: unknown): boolean {
+    if (!isRecord(value)) {
+        return false;
+    }
+
+    const keys = Object.keys(value);
+
+    return keys.length === 1 && (keys[0] === 'after' || keys[0] === 'before') && string(value[keys[0]]);
+}
+
 // `volumeUp` raises the volume, so it needs a confirm like `volume.up`; checkAction asks for it.
 register('device', 'remote.press', {args: [oneOf(...REMOTE_KEYS, 'volumeUp'), pressOptions], optional: 1});
 register('device', 'volume.set', {args: [fraction], volume: 0});
@@ -108,6 +130,16 @@ register('device', 'playback.setSleepTimer', {args: [value => number(1, 86400)(v
 register('device', 'playback.cancelSleepTimer', {args: []});
 register('device', 'nowPlaying.lyrics', {args: []});
 register('device', 'nowPlaying.supports', {args: [oneOf('play', 'pause', 'togglePlayPause', 'stop', 'next', 'previous', 'skipForward', 'skipBackward', 'seek', 'repeat', 'shuffle', 'rate', 'sleepTimer')]});
+register('device', 'queue.refresh', {args: [queueRange], optional: 1});
+register('device', 'queue.supports', {args: [oneOf('play', 'remove', 'move', 'clearUpNext', 'endAction')]});
+register('device', 'queue.play', {args: [string]});
+register('device', 'queue.move', {args: [string, queuePosition]});
+register('device', 'queue.setEndAction', {args: [oneOf('clear', 'none', 'reset', 'autoplay')]});
+
+// Removing items cannot be undone from here, so both need the user's agreement.
+register('device', 'queue.remove', {args: [string], confirm: true});
+register('device', 'queue.clearUpNext', {args: [], confirm: true});
+
 register('device', 'system.getCaptionMode', {args: []});
 register('device', 'system.setCaptionMode', {args: [oneOf('automatic', 'alwaysOn', 'forcedOnly')]});
 
@@ -141,7 +173,7 @@ register('device', 'multiroom.mute', {args: [string]});
 register('device', 'multiroom.unmute', {args: [string], confirm: true});
 
 const reads = new Map<string, readonly string[]>([
-    ['device', ['id', 'name', 'address', 'model', 'modelName', 'status', 'nowPlaying.current', 'nowPlaying.elapsed', 'volume.level', 'volume.muted', 'volume.available', 'volume.mode', 'power.state', 'text.state', 'gamepad.active', 'multiroom.clusterId', 'multiroom.isLeader', 'multiroom.isClusterAware', 'multiroom.outputs']],
+    ['device', ['id', 'name', 'address', 'model', 'modelName', 'status', 'nowPlaying.current', 'nowPlaying.elapsed', 'volume.level', 'volume.muted', 'volume.available', 'volume.mode', 'power.state', 'text.state', 'gamepad.active', 'multiroom.clusterId', 'multiroom.isLeader', 'multiroom.isClusterAware', 'multiroom.outputs', 'queue.items', 'queue.endAction', 'queue.supportedEndActions']],
     ['airplay', ['isOpen', 'info', 'features', 'supportsUrlPlayback']],
     ['mediaRemote', ['state.volume', 'state.volumeAvailable', 'state.volumeCapabilities', 'state.outputDeviceUID', 'state.outputDevices', 'state.nowPlayingClient', 'state.keyboardState', 'state.keyboardAttributes', 'state.clusterID', 'state.isClusterLeader']],
     ['companionLink', ['isOpen', 'sourceVersion', 'state']]

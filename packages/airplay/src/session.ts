@@ -416,9 +416,15 @@ export class AirPlaySession extends EventEmitter<EventMap> {
             const dedicated = await this.#spawn(options.signal);
 
             try {
-                const stream = await dedicated.#openBufferedAudio(options.volumeDb ?? DEFAULT_VOLUME_DB);
+                const volumeDb = options.volumeDb ?? DEFAULT_VOLUME_DB;
+                const stream = await dedicated.#openBufferedAudio(volumeDb);
 
                 await stream.setup();
+                dedicated.#checkpoint();
+
+                // A Sonos drops the volume it got before the buffered stream existed and plays at
+                // its own level, so the volume goes out again once the stream is set up.
+                await dedicated.#control.setParameter('volume', String(volumeDb));
                 dedicated.#checkpoint();
 
                 return new BufferedAudioPlayback(dedicated, stream, sourceSession);

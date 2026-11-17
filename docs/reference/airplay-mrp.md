@@ -52,7 +52,7 @@ See [Media Remote (MRP)](/protocols/mrp).
 | `clients` | `Record<string, Client>` |
 | `clusterChanged` | `clusterID: string \| null, isLeader: boolean` |
 | `keyboardChanged` | `state: KeyboardState_Enum, attributes: TextEditingAttributes \| null` |
-| `lyricsEvent` | `event: LyricsEvent, playerPath: PlayerPath \| undefined` |
+| `lyricsEvent` | `event: LyricsEvent` |
 | `nowPlayingChanged` | `client: Client \| null, player: Player \| null` |
 | `outputDevicesChanged` | `devices: AVOutputDeviceDescriptor[]` |
 | `participantsChanged` | `participants: PlaybackQueueParticipant[]` |
@@ -75,7 +75,10 @@ See [Media Remote (MRP)](/protocols/mrp).
 | `identifier`, `isDefaultPlayer` | Player | |
 | `displayName` | both | |
 | `title`, `artist`, `album`, `genre`, `seriesName`, `seasonNumber`, `episodeNumber`, `episodeTitle`, `contentRating`, `contentIdentifier`, `mediaType`, `duration` | both | Item metadata |
-| `playbackState`, `playbackStateTimestamp`, `playbackRate`, `isPlaying`, `shuffleMode`, `repeatMode` | both | Playback |
+| `isExplicit`, `isInTransition`, `radioStationName`, `radioStationIdentifier` | both | From the item metadata, else the now playing info |
+| `playbackState`, `playbackStateTimestamp`, `playbackRate`, `isPlaying`, `shuffleMode`, `repeatMode` | both | Playback. `shuffleMode` and `repeatMode` read the command info first, then the now playing info |
+| `supportedRates: number[]` | both | The rates of ChangePlaybackRate (`supportedRates` and `extendedSupportedRates`), sorted, rounded to four decimals; the Client looks in the defaults too |
+| `availableLanguageOptions: LanguageOptionGroup[]`, `currentLanguageOptions: LanguageOption[]` | both | The tracks of the current item, after a queue request with `includeLanguageOptions` |
 | `elapsedTime` | both | Seconds, extrapolated from the state timestamp and the rate |
 | `nowPlayingInfo`, `playbackQueue`, `currentItem`, `currentItemMetadata`, `currentItemLyrics` | both | Raw protobuf values |
 | `artworkId`, `artworkUrl(width?, height?)`, `currentItemArtwork`, `currentItemArtworkUrl` | both | Artwork |
@@ -118,6 +121,9 @@ All named keys return `Promise<void>`.
 | `reorderPlaybackQueue(contentItemId, insertAfterContentItemId)` | Moves a queue item after another one |
 | `clearUpNextQueue()` | Removes every item after the current one |
 | `changeQueueEndAction(action: QueueEndAction_Enum)` | What the app does once the queue runs out |
+| `enableLanguageOption(option: LanguageOptionFields)`, `disableLanguageOption(option: LanguageOptionFields)` | EnableLanguageOption (53) and DisableLanguageOption (54) with the option archived in `languageOption` |
+
+`LanguageOptionFields` is `Pick<LanguageOption, 'type' | 'languageTag' | 'characteristics' | 'displayName' | 'identifier'>`; an option from `availableLanguageOptions` fits. `type` 0 is audible, 1 legible.
 
 ### SendCommandError
 
@@ -153,7 +159,7 @@ All named keys return `Promise<void>`.
 | --- | --- |
 | `request(length: number, artworkWidth?: number, artworkHeight?: number): Promise<void>` | The queue lands in the state |
 | `requestWindow(location: number, length: number): Promise<PlaybackQueue \| null>` | Metadata of a window of the queue, without artwork or lyrics. `location` counts from the current item: 0 starts there, -2 two items before it. Returns the queue of the reply, which also lands in the state |
-| `requestAssets(options?, width?, height?): Promise<ContentItem \| null>` | Lyrics and artwork formats of the current item |
+| `requestAssets(options?, width?, height?): Promise<ContentItem \| null>` | Lyrics, artwork formats and, with `includeLanguageOptions`, the language options of the current item |
 
 ### Artwork
 
@@ -180,7 +186,7 @@ All named keys return `Promise<void>`.
 
 `Messages` builds `[ProtocolMessage, DescExtension]` pairs for `DataChannel.send()` and `exchange()`:
 
-`protocol`, `clientUpdatesConfig`, `configureConnection`, `deviceInfo`, `modifyOutputContext`, `getState`, `getVolume`, `getVolumeMuted`, `getVolumeControlCapabilities`, `notification`, `playbackQueueRequest`, `getKeyboardSession`, `getRemoteTextInputSession`, `remoteTextInput`, `textInput`, `sendButtonEvent`, `sendCommand`, `sendCommandWithSkipInterval`, `sendCommandWithPlaybackPosition`, `sendCommandWithPlaybackRate`, `sendCommandWithShuffleMode`, `sendCommandWithRepeatMode`, `sendCommandWithSleepTimer`, `sendCommandWithContentItem`, `sendCommandWithQueueEndAction`, `registerHIDDevice`, `sendPackedVirtualTouchEvent`, `sendVirtualTouchEvent`, `sendHIDEvent`, `setConnectionState`, `setReadyState`, `setVolume`, `setVolumeMuted`, `setConversationDetectionEnabled`, `adjustVolume`, `audioFade`, `setListeningMode`, `setDiscoveryMode`, `requestGroupSession`, `playbackSessionMigrateBegin`, `playbackSessionMigrateEnd`, `wakeDevice`, and `getExtension(message, extension)` to read an extension. The type `PlaybackQueueAssetOptions` belongs to `playbackQueueRequest`.
+`protocol`, `clientUpdatesConfig`, `configureConnection`, `deviceInfo`, `modifyOutputContext`, `getState`, `getVolume`, `getVolumeMuted`, `getVolumeControlCapabilities`, `notification`, `playbackQueueRequest`, `getKeyboardSession`, `getRemoteTextInputSession`, `remoteTextInput`, `textInput`, `sendButtonEvent`, `sendCommand`, `sendCommandWithSkipInterval`, `sendCommandWithPlaybackPosition`, `sendCommandWithPlaybackRate`, `sendCommandWithShuffleMode`, `sendCommandWithRepeatMode`, `sendCommandWithSleepTimer`, `sendCommandWithContentItem`, `sendCommandWithQueueEndAction`, `sendCommandWithLanguageOption`, `registerHIDDevice`, `sendPackedVirtualTouchEvent`, `sendVirtualTouchEvent`, `sendHIDEvent`, `setConnectionState`, `setReadyState`, `setVolume`, `setVolumeMuted`, `setConversationDetectionEnabled`, `adjustVolume`, `audioFade`, `setListeningMode`, `setDiscoveryMode`, `requestGroupSession`, `playbackSessionMigrateBegin`, `playbackSessionMigrateEnd`, `wakeDevice`, and `getExtension(message, extension)` to read an extension. The type `PlaybackQueueAssetOptions` belongs to `playbackQueueRequest`.
 
 ## Proto
 

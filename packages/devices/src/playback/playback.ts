@@ -1,7 +1,7 @@
 import { type MediaRemote, SendCommandError } from '@apple-protocols/airplay/mrp';
 import { CommandRefusedError, UnavailableError } from '../errors';
-import { REPEAT_TO_PROTO, SHUFFLE_TO_PROTO } from '../nowPlaying/snapshot';
-import type { RepeatMode, ShuffleMode, SleepTimer } from '../types';
+import { languageOptionFields, REPEAT_TO_PROTO, SHUFFLE_TO_PROTO } from '../nowPlaying/snapshot';
+import type { LanguageOption, RepeatMode, ShuffleMode, SleepTimer } from '../types';
 
 /**
  * Playback commands for the now-playing app, sent as MRP SEND_COMMAND.
@@ -56,6 +56,21 @@ export interface PlaybackControl {
     setSleepTimer(timer: SleepTimer): Promise<void>;
 
     cancelSleepTimer(): Promise<void>;
+
+    /**
+     * Plays the current item with an audio track or subtitles from `nowPlaying.languages()`.
+     * `nowPlaying.supports('language')` tells whether the app lists the command.
+     *
+     * @throws {RangeError} For an option of the kind `unknown`.
+     */
+    setLanguage(option: LanguageOption): Promise<void>;
+
+    /**
+     * Turns off a track the current item plays with, such as its subtitles.
+     *
+     * @throws {RangeError} For an option of the kind `unknown`.
+     */
+    disableLanguage(option: LanguageOption): Promise<void>;
 }
 
 /** The stop modes of the SetSleepTimer command. */
@@ -137,6 +152,18 @@ export class PlaybackController implements PlaybackControl {
 
     async cancelSleepTimer(): Promise<void> {
         await this.#send(commands => commands.setSleepTimer(0, SLEEP_TIMER_STOP_MODES.cancel));
+    }
+
+    async setLanguage(option: LanguageOption): Promise<void> {
+        const fields = languageOptionFields(option);
+
+        await this.#send(commands => commands.enableLanguageOption(fields));
+    }
+
+    async disableLanguage(option: LanguageOption): Promise<void> {
+        const fields = languageOptionFields(option);
+
+        await this.#send(commands => commands.disableLanguageOption(fields));
     }
 
     /** Runs a command and turns a refusal into a {@link CommandRefusedError} with string reasons. */

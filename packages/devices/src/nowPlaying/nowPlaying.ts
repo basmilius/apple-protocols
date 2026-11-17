@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { Client, MediaRemote, MediaRemoteState } from '@apple-protocols/airplay/mrp';
 import { UnavailableError } from '../errors';
-import type { Lyrics, NowPlaying, NowPlayingCommand, PlaybackState } from '../types';
-import { COMMANDS, playbackStateOf, toNowPlaying } from './snapshot';
+import type { Languages, Lyrics, NowPlaying, NowPlayingCommand, PlaybackState } from '../types';
+import { COMMANDS, playbackStateOf, toLanguages, toNowPlaying } from './snapshot';
 
 /**
  * How long a new session may take to report the item again. A device names the app, then sends
@@ -72,11 +72,25 @@ export interface NowPlayingControl extends EventEmitter<NowPlayingEventMap> {
     /** The elapsed seconds now, extrapolated from the playback rate while playing. */
     readonly elapsed: number;
 
+    /**
+     * The speeds `playback.setRate()` takes, sorted, where 1 is normal; empty when the app lists
+     * none. During a restore it answers as the held item did.
+     */
+    readonly rates: readonly number[];
+
     /** Checks whether the now-playing app accepts the command. During a restore it answers as the held item did. */
     supports(command: NowPlayingCommand): boolean;
 
     /** Fetches the lyrics of the current item from the playback queue. */
     lyrics(): Promise<Lyrics | null>;
+
+    /**
+     * Fetches the audio and subtitle tracks of the current item from the playback queue. Pass one
+     * of them to `playback.setLanguage()` or `playback.disableLanguage()`.
+     *
+     * @returns Null without a current item, or when the item changed while waiting.
+     */
+    languages(): Promise<Languages | null>;
 }
 
 export class NowPlayingController extends EventEmitter<NowPlayingEventMap> implements NowPlayingControl {
@@ -90,12 +104,17 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
         return this.#restoring ? this.#heldElapsed : this.#state.nowPlayingClient?.elapsedTime ?? 0;
     }
 
+    get rates(): readonly number[] {
+        return this.#restoring ? this.#heldRates : this.#state.nowPlayingClient?.supportedRates ?? [];
+    }
+
     readonly #remote: () => MediaRemote | undefined;
     readonly #state: MediaRemoteState;
     #artwork?: ArtworkParts;
     #deadline?: NodeJS.Timeout;
     #heldCommands: ReadonlySet<NowPlayingCommand> = new Set();
     #heldElapsed: number = 0;
+    #heldRates: readonly number[] = [];
     #last?: NowPlaying | null;
     #lastState: PlaybackState = 'unknown';
 
@@ -148,6 +167,23 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
         };
     }
 
+    async languages(): Promise<Languages | null> {
+        const remote = this.#remote();
+
+        if (!remote) {
+            throw new UnavailableError('nowPlaying', 'disconnected');
+        }
+
+        // Without artwork, so the reply stays small; the item keeps the artwork it had.
+        const item = await remote.playbackQueue.requestAssets({includeLanguageOptions: true}, 0, 0);
+
+        if (!item) {
+            return null;
+        }
+
+        return toLanguages(item);
+    }
+
     /**
      * Holds the announced values while the device clears the model for a new session. The hold lasts
      * until that session reports the same item, another item settled for {@link RESTORE_SETTLE}, or
@@ -158,6 +194,7 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
             const client = this.#state.nowPlayingClient;
 
             this.#heldElapsed = client?.elapsedTime ?? 0;
+            this.#heldRates = client?.supportedRates ?? [];
             this.#heldCommands = new Set((Object.keys(COMMANDS) as NowPlayingCommand[]).filter(command => client?.isCommandSupported(COMMANDS[command]) ?? false));
         }
 
@@ -197,6 +234,7 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
         this.#artwork = undefined;
         this.#heldCommands = new Set();
         this.#heldElapsed = 0;
+        this.#heldRates = [];
         this.#last = undefined;
         this.#lastState = 'unknown';
         this.#reported.clear();

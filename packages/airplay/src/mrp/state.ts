@@ -36,6 +36,20 @@ type NowPlayingSnapshot = {
     hasArtworkData: boolean;
     isAlwaysLive: boolean;
     isAdvertisement: boolean;
+    isExplicit: boolean;
+    isInTransition: boolean;
+    isLiked: boolean;
+    subtitle: string;
+    albumYear: string;
+    releaseDate: number;
+    trackCount: number;
+    discCount: number;
+    chapterCount: number;
+    radioStationName: string;
+    radioStationIdentifier: bigint;
+
+    /** The rates ChangePlaybackRate accepts, joined, so the snapshot holds primitives only. */
+    supportedRates: string;
 };
 
 /**
@@ -48,7 +62,7 @@ export type MediaRemoteStateEventMap = {
     readonly clients: [Record<string, Client>];
     readonly clusterChanged: [clusterID: string | null, isLeader: boolean];
     readonly keyboardChanged: [state: Proto.KeyboardState_Enum, attributes: Proto.TextEditingAttributes | null];
-    readonly lyricsEvent: [event: Proto.LyricsEvent, playerPath: Proto.PlayerPath | undefined];
+    readonly lyricsEvent: [event: Proto.LyricsEvent];
     readonly nowPlayingChanged: [client: Client | null, player: Player | null];
     readonly outputDevicesChanged: [devices: Proto.AVOutputDeviceDescriptor[]];
     readonly participantsChanged: [participants: Proto.PlaybackQueueParticipant[]];
@@ -283,7 +297,7 @@ export class MediaRemoteState extends EventEmitter<MediaRemoteStateEventMap> {
 
     #onSendLyricsEvent(message: Proto.SendLyricsEventMessage): void {
         if (message.event) {
-            this.emit('lyricsEvent', message.event, message.playerPath);
+            this.emit('lyricsEvent', message.event);
         }
     }
 
@@ -591,7 +605,19 @@ export class MediaRemoteState extends EventEmitter<MediaRemoteStateEventMap> {
             hasArtworkUrl: player?.artworkUrl() != null,
             hasArtworkData: player?.currentItemArtwork != null,
             isAlwaysLive: player?.nowPlayingInfo?.isAlwaysLive ?? false,
-            isAdvertisement: player?.nowPlayingInfo?.isAdvertisement ?? false
+            isAdvertisement: player?.nowPlayingInfo?.isAdvertisement ?? false,
+            isExplicit: player?.isExplicit ?? false,
+            isInTransition: player?.isInTransition ?? false,
+            isLiked: metadata?.isLiked ?? false,
+            subtitle: metadata?.subtitle ?? '',
+            albumYear: metadata?.albumYear ?? '',
+            releaseDate: metadata?.releaseDate ?? 0,
+            trackCount: metadata?.totalTrackCount ?? 0,
+            discCount: metadata?.totalDiscCount ?? 0,
+            chapterCount: metadata?.chapterCount ?? 0,
+            radioStationName: player?.radioStationName ?? '',
+            radioStationIdentifier: player?.radioStationIdentifier ?? 0n,
+            supportedRates: client?.supportedRates.join(',') ?? ''
         };
     }
 
@@ -615,32 +641,6 @@ export class MediaRemoteState extends EventEmitter<MediaRemoteStateEventMap> {
     }
 
     #snapshotsEqual(a: NowPlayingSnapshot, b: NowPlayingSnapshot): boolean {
-        return a.bundleIdentifier === b.bundleIdentifier
-            && a.displayName === b.displayName
-            && a.playerIdentifier === b.playerIdentifier
-            && a.playbackState === b.playbackState
-            && a.title === b.title
-            && a.artist === b.artist
-            && a.trackArtist === b.trackArtist
-            && a.album === b.album
-            && a.genre === b.genre
-            && a.duration === b.duration
-            && a.playbackRate === b.playbackRate
-            && a.shuffleMode === b.shuffleMode
-            && a.repeatMode === b.repeatMode
-            && a.mediaType === b.mediaType
-            && a.seriesName === b.seriesName
-            && a.seasonNumber === b.seasonNumber
-            && a.episodeNumber === b.episodeNumber
-            && a.episodeTitle === b.episodeTitle
-            && a.contentRating === b.contentRating
-            && a.contentIdentifier === b.contentIdentifier
-            && a.storeAlbumId === b.storeAlbumId
-            && a.lyricsId === b.lyricsId
-            && a.artworkId === b.artworkId
-            && a.hasArtworkUrl === b.hasArtworkUrl
-            && a.hasArtworkData === b.hasArtworkData
-            && a.isAlwaysLive === b.isAlwaysLive
-            && a.isAdvertisement === b.isAdvertisement;
+        return (Object.keys(a) as (keyof NowPlayingSnapshot)[]).every(key => a[key] === b[key]);
     }
 }

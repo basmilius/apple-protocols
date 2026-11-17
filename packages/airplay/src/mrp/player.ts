@@ -70,6 +70,26 @@ function keepAssets(item: Proto.ContentItem, existing: Proto.ContentItem): void 
     if (item.animatedArtworkPreviewFrames.length === 0) {
         item.animatedArtworkPreviewFrames = existing.animatedArtworkPreviewFrames;
     }
+
+    if (item.availableLanguageOptions.length === 0) {
+        item.availableLanguageOptions = existing.availableLanguageOptions;
+    }
+
+    if (item.currentLanguageOptions.length === 0) {
+        item.currentLanguageOptions = existing.currentLanguageOptions;
+    }
+}
+
+/**
+ * The rates in the info of a ChangePlaybackRate command, both lists together, sorted and without
+ * duplicates. They arrive as single precision floats, so each is rounded to four decimals.
+ */
+export function supportedRatesOf(info: Proto.CommandInfo | null): number[] {
+    const rates = [...(info?.supportedRates ?? []), ...(info?.extendedSupportedRates ?? [])]
+        .filter(rate => Number.isFinite(rate) && rate > 0)
+        .map(rate => Math.round(rate * 10000) / 10000);
+
+    return [...new Set(rates)].sort((a, b) => a - b);
 }
 
 export { DEFAULT_PLAYER_ID };
@@ -178,18 +198,49 @@ export class Player {
         return this.playbackState === Proto.PlaybackState_Enum.Playing;
     }
 
-    /** The shuffle mode, read from the info of the ChangeShuffleMode command. */
+    /**
+     * The shuffle mode, read from the info of the ChangeShuffleMode command, else from the
+     * now-playing info of an app that does not list the command.
+     */
     get shuffleMode(): Proto.ShuffleMode_Enum {
-        const info = this.#supportedCommands.find(commandInfo => commandInfo.command === Proto.Command.ChangeShuffleMode);
+        const info = this.findCommand(Proto.Command.ChangeShuffleMode);
 
-        return info?.shuffleMode ?? Proto.ShuffleMode_Enum.Unknown;
+        return info?.shuffleMode || this.#nowPlayingInfo?.shuffleMode || Proto.ShuffleMode_Enum.Unknown;
     }
 
-    /** The repeat mode, read from the info of the ChangeRepeatMode command. */
+    /**
+     * The repeat mode, read from the info of the ChangeRepeatMode command, else from the
+     * now-playing info of an app that does not list the command.
+     */
     get repeatMode(): Proto.RepeatMode_Enum {
-        const info = this.#supportedCommands.find(commandInfo => commandInfo.command === Proto.Command.ChangeRepeatMode);
+        const info = this.findCommand(Proto.Command.ChangeRepeatMode);
 
-        return info?.repeatMode ?? Proto.RepeatMode_Enum.Unknown;
+        return info?.repeatMode || this.#nowPlayingInfo?.repeatMode || Proto.RepeatMode_Enum.Unknown;
+    }
+
+    /** Whether the app marks the item as explicit, in the content item or the now-playing info. */
+    get isExplicit(): boolean {
+        return this.currentItemMetadata?.isExplicitItem || this.#nowPlayingInfo?.isExplicitTrack || false;
+    }
+
+    /** The name of the radio station that plays, or an empty string. */
+    get radioStationName(): string {
+        return this.currentItemMetadata?.radioStationName || this.#nowPlayingInfo?.radioStationName || '';
+    }
+
+    /** The identifier of the radio station that plays, or 0n. */
+    get radioStationIdentifier(): bigint {
+        return this.currentItemMetadata?.radioStationIdentifier || this.#nowPlayingInfo?.radioStationIdentifier || 0n;
+    }
+
+    /** Whether the app is moving from one item to the next. */
+    get isInTransition(): boolean {
+        return this.currentItemMetadata?.isInTransition || this.#nowPlayingInfo?.isInTransition || false;
+    }
+
+    /** The playback rates the ChangePlaybackRate command of this player accepts; see {@link supportedRatesOf}. */
+    get supportedRates(): number[] {
+        return supportedRatesOf(this.findCommand(Proto.Command.ChangePlaybackRate));
     }
 
     /**
@@ -326,6 +377,16 @@ export class Player {
         return this.currentItem?.lyrics ?? null;
     }
 
+    /** The audio and subtitle groups of the current item; empty until a queue request asked for them. */
+    get availableLanguageOptions(): Proto.LanguageOptionGroup[] {
+        return this.currentItem?.availableLanguageOptions ?? [];
+    }
+
+    /** The audio track and subtitles the current item plays with now. */
+    get currentLanguageOptions(): Proto.LanguageOption[] {
+        return this.currentItem?.currentLanguageOptions ?? [];
+    }
+
     get #additionalMetadata(): AdditionalMetadata | null {
         return decodeAdditionalMetadata(this.currentItemMetadata?.nowPlayingInfoData);
     }
@@ -437,6 +498,14 @@ export class Player {
 
         if (item.animatedArtworkPreviewFrames.length > 0) {
             existing.animatedArtworkPreviewFrames = item.animatedArtworkPreviewFrames;
+        }
+
+        if (item.availableLanguageOptions.length > 0) {
+            existing.availableLanguageOptions = item.availableLanguageOptions;
+        }
+
+        if (item.currentLanguageOptions.length > 0) {
+            existing.currentLanguageOptions = item.currentLanguageOptions;
         }
 
         if (item.lyrics != null) {

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import clsx from 'clsx';
-import { Bookmark, ChevronsRight, FastForward, ListMusic, ListPlus, type LucideIcon, Pause, Play, Repeat, Rewind, RotateCcw, RotateCw, Shuffle, SkipBack, SkipForward, Square, ThumbsDown, ThumbsUp, Timer } from 'lucide-react';
+import type { LanguageGroup, LanguageOption, Languages as LanguagesResult } from '@apple-protocols/devices';
+import { Bookmark, ChevronsRight, FastForward, Languages, ListMusic, ListPlus, type LucideIcon, Pause, Play, Repeat, Rewind, RotateCcw, RotateCw, Shuffle, SkipBack, SkipForward, Square, ThumbsDown, ThumbsUp, Timer } from 'lucide-react';
 import type { CallRoot } from '@shared/contract';
 import { formatDuration } from '@shared/helpers';
 import { type DeviceCall, useDevice, useDeviceCall, usePlayhead } from '@/panels/hooks';
@@ -115,6 +116,51 @@ function HoldButton({label, icon, begin, end, call, connected}: { readonly label
             <Icon icon={icon} size={14}/>
             {label}
         </Button>
+    );
+}
+
+function optionLabel(option: LanguageOption): string {
+    const name = option.name || option.id || 'unnamed';
+
+    return option.language ? `${name} (${option.language})` : name;
+}
+
+function LanguageGroupRow({group, current, context}: { readonly group: LanguageGroup; readonly current: readonly LanguageOption[]; readonly context: CommandContext }) {
+    const playing = group.options.find(option => current.some(entry => entry.id === option.id)) ?? null;
+    const [selected, setSelected] = useState(playing?.id ?? group.options[0]?.id ?? '');
+    const option = group.options.find(entry => entry.id === selected) ?? null;
+    const items = group.options.map(entry => ({value: entry.id, label: optionLabel(entry)}));
+
+    return (
+        <ControlRow label={group.kind === 'audio' ? 'Audio' : group.kind === 'subtitles' ? 'Subtitles' : 'Unknown'} icon={Languages} value={playing ? optionLabel(playing) : 'none'}>
+            <Select label={`${group.kind} track`} value={selected} onValueChange={setSelected} items={items} size="sm"/>
+            <PlaybackCommand {...context} label="Set" command="EnableLanguageOption" path="playback.setLanguage" args={[option]}/>
+            {group.allowsNone && playing && <PlaybackCommand {...context} label="Off" command="DisableLanguageOption" path="playback.disableLanguage" args={[playing]}/>}
+        </ControlRow>
+    );
+}
+
+/* Fetches the tracks of the current item on request; a new item needs a new fetch. */
+function LanguageSection({context}: { readonly context: CommandContext }) {
+    const [languages, setLanguages] = useState<LanguagesResult | null>(null);
+
+    const load = async (): Promise<unknown> => {
+        const result = await context.call('device', 'nowPlaying.languages') as LanguagesResult | null;
+        setLanguages(result);
+
+        return result === null ? 'No current item' : `${result.groups.length} groups, ${result.current.length} current`;
+    };
+
+    return (
+        <Section title="Languages" icon={Languages}>
+            <ControlRow label="Tracks" icon={ICONS.result}>
+                <CommandButton label="Fetch" tooltip="nowPlaying.languages" run={load} disabled={!context.connected}/>
+            </ControlRow>
+            {languages?.groups.map((group, index) => (
+                <LanguageGroupRow key={`${group.kind}-${index}-${group.options.map(option => option.id).join()}`} group={group} current={languages.current} context={context}/>
+            ))}
+            {languages && languages.groups.length === 0 && <p className="text-xs text-text-muted">The app reported no audio or subtitle tracks for this item.</p>}
+        </Section>
     );
 }
 
@@ -244,6 +290,7 @@ export function PlaybackPanel({deviceId}: PanelProps) {
                     <ControlRow label="Rate" icon={ChevronsRight} value={nowPlaying ? `${nowPlaying.playbackRate}x` : undefined}>
                         <NumberInput label="Playback rate" value={rate} onValueChange={setRate} className="w-16"/>
                         <PlaybackCommand {...context} label="Set" command="ChangePlaybackRate" path="playback.setRate" args={[numberOf(rate, 1)]}/>
+                        <CommandButton label="Rates" tooltip="nowPlaying.rates, the rates the app lists" run={() => call('device', 'nowPlaying.rates')} disabled={!connected}/>
                     </ControlRow>
                     <ControlRow label="Sleep timer" icon={Timer} hint="Seconds until playback pauses, or the end of the chapter or item.">
                         <NumberInput label="Sleep timer seconds" value={sleepSeconds} onValueChange={setSleepSeconds}/>
@@ -253,6 +300,8 @@ export function PlaybackPanel({deviceId}: PanelProps) {
                         <PlaybackCommand {...context} label="Cancel" command="SetSleepTimer" path="playback.cancelSleepTimer"/>
                     </ControlRow>
                 </Section>
+
+                <LanguageSection context={context}/>
 
                 <Section title="Library and queue" icon={ListMusic}>
                     <ControlRow label="Current item" icon={ICONS.nowPlaying}>

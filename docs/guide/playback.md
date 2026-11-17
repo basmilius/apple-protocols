@@ -19,7 +19,8 @@ await tv.playback.setRepeat('one');
 | `seek(seconds)` | Jump to a position from the start |
 | `setRepeat(mode)` | `off`, `one` or `all` |
 | `setShuffle(mode)` | `off`, `albums` or `songs` |
-| `setRate(rate)` | Playback speed; 1 is normal |
+| `setRate(rate)` | Playback speed; 1 is normal. `nowPlaying.rates` lists the speeds the app takes |
+| `setLanguage(option)`, `disableLanguage(option)` | Switches an audio or subtitle track on or off |
 | `setSleepTimer(timer)` | Pauses after a number of seconds, or at `endOfChapter` or `endOfItem` |
 | `cancelSleepTimer()` | Cancels a running sleep timer |
 
@@ -55,7 +56,31 @@ if (tv.nowPlaying.supports('seek')) {
 }
 ```
 
-The commands are `play`, `pause`, `togglePlayPause`, `stop`, `next`, `previous`, `skipForward`, `skipBackward`, `seek`, `repeat`, `shuffle`, `rate` and `sleepTimer`. Without an app the answer is false.
+The commands are `play`, `pause`, `togglePlayPause`, `stop`, `next`, `previous`, `skipForward`, `skipBackward`, `seek`, `repeat`, `shuffle`, `rate`, `sleepTimer` and `language`. Without an app the answer is false.
+
+`nowPlaying.rates` lists the speeds the app accepts for `setRate()`, sorted, for example `[0.5, 1, 1.5, 2]`. It is empty when the app lists none.
+
+## Audio and subtitle tracks
+
+`setLanguage(option)` plays the current item with a track from [`nowPlaying.languages()`](/guide/now-playing#audio-and-subtitle-tracks). `disableLanguage(option)` turns a track off, such as the subtitles of a group that `allowsNone`.
+
+```ts
+const languages = await tv.nowPlaying.languages();
+const subtitles = languages?.groups.find(group => group.kind === 'subtitles');
+const dutch = subtitles?.options.find(option => option.language.startsWith('nl'));
+
+if (dutch && tv.nowPlaying.supports('language')) {
+    await tv.playback.setLanguage(dutch);
+}
+
+const shown = languages?.current.find(option => option.kind === 'subtitles');
+
+if (shown) {
+    await tv.playback.disableLanguage(shown);
+}
+```
+
+Pass the option as `languages()` returned it: the app matches all of its fields. An option of the kind `unknown` throws a `RangeError`.
 
 ## The playback queue
 

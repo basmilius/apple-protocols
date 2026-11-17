@@ -24,6 +24,9 @@ if (item) {
 | `state` | `playing`, `paused`, `stopped`, `interrupted`, `seeking` or `unknown` |
 | `title`, `artist`, `album`, `genre` | Item metadata; empty strings when absent |
 | `trackArtist` | The track artist from the item metadata, for apps that leave `artist` empty |
+| `albumArtist`, `composer` | Item metadata; empty strings when absent |
+| `trackNumber`, `discNumber` | The position of the track; 0 when unknown |
+| `isExplicit` | Whether the app marks the item as explicit |
 | `duration` | Seconds; 0 when unknown |
 | `rate` | Playback rate; 1 is normal speed |
 | `repeat` | `off`, `one` or `all` |

@@ -60,7 +60,7 @@ See [Companion Link](/protocols/companion-link).
 | `Interests` | `register(events)`, `deregister(events)`, `subscribe(event, listener)`, `unsubscribe(event, listener?)` |
 | `Media` | `capabilities`, `flags`, `nowPlayingInfo`, `supportedActions`, `volumeAvailable`, `command(command: MediaControlCommandKey, content?)`, `skipBy(seconds)`, `fetchControlStatus()`, `fetchNowPlayingInfo()`, `fetchSupportedActions()`, `play(item)` |
 | `Power` | `attentionState`, `fetch(): Promise<AttentionState>`, `isAwake()`, `wake()`, `sleep()` |
-| `System` | `toggleCaptions()`, `getCaptionSetting()` (reply `_mcs`: 1 automatic, 2 always on, 3 forced only), `setCaptionSetting(enabled)` (always on, or forced subtitles only), `setAppearance(light: boolean)`, `setReduceLoudSounds(enabled)`, `setFindingMode(enabled)`, `siriStart()`, `siriStop()`, `siriRemoteInfo()`, `fetchUpNext(paginationToken?)`, `addToUpNext(identifier, kind)`, `removeFromUpNext(identifier, kind)`, `markAsWatched(identifier, kind)` |
+| `System` | `toggleCaptions()`, `getCaptionSetting(): Promise<number>` (the `CaptionSetting` value of the reply), `setCaptionSetting(setting: CaptionSettingKey)`, `setAppearance(light: boolean)`, `setReduceLoudSounds(enabled)`, `setFindingMode(enabled)`, `siriStart()`, `siriStop()`, `siriRemoteInfo()`, `fetchUpNext(paginationToken?)`, `addToUpNext(identifier, kind)`, `removeFromUpNext(identifier, kind)`, `markAsWatched(identifier, kind)` |
 | `Text` | `state: TextInputState`, `set(text)`, `append(text)`, `clear()`, `command(text, clearPreviousInput)`, `start()`, `stop()` |
 | `Touch` | `tap(holdMs?)`, `swipe(direction: SwipeDirection, duration?)`, `send(finger, phase, x, y)`, `sendHid(finger, phase, x, y)` |
 
@@ -90,6 +90,7 @@ Events: `attentionStateChanged: [AttentionState]`, `mediaControlFlagsChanged: [f
 | `Messages` | Builders for the OPack messages the groups send |
 | `FrameType`, `MessageType`, `OPackFrameTypes`, `PairingFrameTypes` | Frame and message type constants |
 | `HidCommand`, `MediaControlCommand`, `MediaControlFlag` | Command and flag constants |
+| `CaptionSetting` | The caption modes of `_mcs`: `Automatic` 1, `AlwaysOn` 2, `ForcedOnly` 3, and `Toggle` 4, which only goes out and flips between always on and forced only |
 | `HidTouchPhase`, `TouchPhase` | Touch phases for HID touch events (1-based) and touch events (0-based) |
 | `convertAttentionState(state: number): AttentionState` | |
 
@@ -110,7 +111,7 @@ Events: `attentionStateChanged: [AttentionState]`, `mediaControlFlagsChanged: [f
 | `SwipeDirection` | `'up' \| 'down' \| 'left' \| 'right'` |
 | `GameControllerState` | Analog values from 0 to 1: `dpadUp`, `dpadDown`, `dpadLeft`, `dpadRight`, `buttonA`, `buttonB`, `buttonX`, `buttonY`, `leftShoulder`, `leftTrigger`, `rightShoulder`, `rightTrigger`. Thumbsticks `leftThumbstick` and `rightThumbstick`. Booleans `buttonHome`, `buttonMenu`, `buttonOptions`. All optional; a missing analog value counts as released, a missing Home, Menu or Options button as unchanged |
 | `GameControllerThumbstick` | `{x: number; y: number; pressed?: boolean}`. `x` runs from -1 (left) to 1 (right), `y` from -1 (down) to 1 (up) |
-| `HidCommandKey`, `MediaControlCommandKey` | The keys of `HidCommand` and `MediaControlCommand` |
+| `CaptionSettingKey`, `HidCommandKey`, `MediaControlCommandKey` | The keys of `CaptionSetting`, `HidCommand` and `MediaControlCommand` |
 | `TouchPhaseValue`, `HidTouchPhaseValue` | The values of `TouchPhase` and `HidTouchPhase` |
 | `CompanionLinkStateEventMap`, `StreamEventMap` | Event maps |
 | `EventListener` | `(content: unknown) => void` |

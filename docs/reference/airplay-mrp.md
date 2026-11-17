@@ -115,7 +115,11 @@ All named keys return `Promise<void>`.
 
 ### SendCommandError
 
-`class SendCommandError extends CommandError` with `sendError: SendError_Enum` and `handlerReturnStatus: HandlerReturnStatus_Enum`.
+`class SendCommandError extends CommandError` with `sendError: SendError_Enum`, `handlerReturnStatus: HandlerReturnStatus_Enum` (the first handler status that is not `Success`) and `description: string | null` (the receiver's explanation, when it sends one).
+
+| Member | Description |
+| --- | --- |
+| `static from(result: SendCommandResultMessage): SendCommandError \| null` | Reads a refusal from the top level fields or the nested `commandResult`; null when the command went through |
 
 ### Volume
 
@@ -127,6 +131,7 @@ All named keys return `Promise<void>`.
 | `audioFade(fadeType: number): Promise<void>` | |
 | `setForDevice(outputDeviceUID, volume)`, `getForDevice(outputDeviceUID)`, `muteDevice(outputDeviceUID)`, `unmuteDevice(outputDeviceUID)` | Per output device |
 | `adjust(adjustment, outputDeviceUID?)` | A relative adjustment |
+| `capabilitiesOf(outputDeviceUID?): Promise<VolumeControlAvailabilityMessage>` | Asks the receiver whether and how the volume of an output device can change (GET_VOLUME_CONTROL_CAPABILITIES); the active output when omitted |
 
 ### Keyboard
 
@@ -168,7 +173,7 @@ All named keys return `Promise<void>`.
 
 `Messages` builds `[ProtocolMessage, DescExtension]` pairs for `DataChannel.send()` and `exchange()`:
 
-`protocol`, `clientUpdatesConfig`, `configureConnection`, `deviceInfo`, `modifyOutputContext`, `getState`, `getVolume`, `getVolumeMuted`, `notification`, `playbackQueueRequest`, `getKeyboardSession`, `getRemoteTextInputSession`, `remoteTextInput`, `textInput`, `sendButtonEvent`, `sendCommand`, `sendCommandWithSkipInterval`, `sendCommandWithPlaybackPosition`, `sendCommandWithPlaybackRate`, `sendCommandWithShuffleMode`, `sendCommandWithRepeatMode`, `sendCommandWithSleepTimer`, `registerHIDDevice`, `sendPackedVirtualTouchEvent`, `sendVirtualTouchEvent`, `sendHIDEvent`, `setConnectionState`, `setReadyState`, `setVolume`, `setVolumeMuted`, `setConversationDetectionEnabled`, `adjustVolume`, `audioFade`, `setListeningMode`, `setDiscoveryMode`, `requestGroupSession`, `playbackSessionMigrateBegin`, `playbackSessionMigrateEnd`, `wakeDevice`, and `getExtension(message, extension)` to read an extension. The type `PlaybackQueueAssetOptions` belongs to `playbackQueueRequest`.
+`protocol`, `clientUpdatesConfig`, `configureConnection`, `deviceInfo`, `modifyOutputContext`, `getState`, `getVolume`, `getVolumeMuted`, `getVolumeControlCapabilities`, `notification`, `playbackQueueRequest`, `getKeyboardSession`, `getRemoteTextInputSession`, `remoteTextInput`, `textInput`, `sendButtonEvent`, `sendCommand`, `sendCommandWithSkipInterval`, `sendCommandWithPlaybackPosition`, `sendCommandWithPlaybackRate`, `sendCommandWithShuffleMode`, `sendCommandWithRepeatMode`, `sendCommandWithSleepTimer`, `registerHIDDevice`, `sendPackedVirtualTouchEvent`, `sendVirtualTouchEvent`, `sendHIDEvent`, `setConnectionState`, `setReadyState`, `setVolume`, `setVolumeMuted`, `setConversationDetectionEnabled`, `adjustVolume`, `audioFade`, `setListeningMode`, `setDiscoveryMode`, `requestGroupSession`, `playbackSessionMigrateBegin`, `playbackSessionMigrateEnd`, `wakeDevice`, and `getExtension(message, extension)` to read an extension. The type `PlaybackQueueAssetOptions` belongs to `playbackQueueRequest`.
 
 ## Proto
 

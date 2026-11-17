@@ -122,10 +122,11 @@ The device refused a playback command, for example because nothing plays or the 
 
 | Member | Description |
 | --- | --- |
-| `constructor(reason: string, status: string)` | |
+| `constructor(reason: string, status: string, description: string \| null = null)` | |
 | `static from(error: SendCommandError): CommandRefusedError` | Translates the protocol error of `@apple-protocols/airplay/mrp`; that error becomes the `cause` |
 | `reason: string` | The send error in lower camel case, such as `applicationNotFound`, `timedOut` or `noError` |
-| `status: string` | The handler status, such as `noActionableNowPlayingItem`, `commandFailed` or `success` |
+| `status: string` | The handler status, such as `noActionableNowPlayingItem`, `unsupportedCommand`, `commandFailed` or `success` |
+| `description: string \| null` | The device's own explanation, null when it gave none |
 
 ### UnavailableError
 
@@ -253,6 +254,8 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | `setRepeat(mode: RepeatMode): Promise<void>` | |
 | `setShuffle(mode: ShuffleMode): Promise<void>` | |
 | `setRate(rate: number): Promise<void>` | 1 is normal speed |
+| `setSleepTimer(timer: SleepTimer): Promise<void>` | Pauses after a number of seconds, at `'endOfChapter'` or at `'endOfItem'`. Throws `RangeError` for seconds that are not positive. Not every app takes it; check `nowPlaying.supports('sleepTimer')` |
+| `cancelSleepTimer(): Promise<void>` | |
 
 ### PowerControl
 
@@ -276,6 +279,8 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | Member | Description |
 | --- | --- |
 | `toggleCaptions(): Promise<void>` | |
+| `getCaptionMode(): Promise<CaptionMode>` | Throws `InvalidResponseError` for a mode this package does not know |
+| `setCaptionMode(mode: CaptionMode): Promise<void>` | |
 | `setAppearance(mode: 'light' \| 'dark'): Promise<void>` | |
 | `setReduceLoudSounds(enabled: boolean): Promise<void>` | |
 | `setFindingMode(enabled: boolean): Promise<void>` | Find My mode |
@@ -343,9 +348,11 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | `RepeatMode` | `'off' \| 'one' \| 'all'` |
 | `ShuffleMode` | `'off' \| 'albums' \| 'songs'` |
 | `MediaKind` | `'audio' \| 'video' \| 'unknown'` |
+| `CaptionMode` | `'automatic' \| 'alwaysOn' \| 'forcedOnly'`; `forcedOnly` shows only the subtitles a video forces |
+| `SleepTimer` | `number \| 'endOfChapter' \| 'endOfItem'`; a number is seconds from now |
 | `NowPlaying` | The now playing snapshot; see [the fields](/guide/now-playing#the-nowplaying-snapshot) |
 | `NowPlayingSeries` | `{name: string; season: number; episode: number; episodeTitle: string}` |
-| `NowPlayingCommand` | `'play' \| 'pause' \| 'togglePlayPause' \| 'stop' \| 'next' \| 'previous' \| 'skipForward' \| 'skipBackward' \| 'seek' \| 'repeat' \| 'shuffle' \| 'rate'` |
+| `NowPlayingCommand` | `'play' \| 'pause' \| 'togglePlayPause' \| 'stop' \| 'next' \| 'previous' \| 'skipForward' \| 'skipBackward' \| 'seek' \| 'repeat' \| 'shuffle' \| 'rate' \| 'sleepTimer'` |
 | `Lyrics` | `{identifier: string; text: string \| null; available: boolean \| null; url: string \| null; catalogId: string \| null}` |
 | `VolumeMode` | `'absolute' \| 'relative' \| 'none'` |
 | `VolumeState` | `{level: number; muted: boolean; available: boolean; mode: VolumeMode}` |

@@ -37,7 +37,7 @@ A `MediaRemote` lives as long as its session.
 | --- | --- | --- |
 | `hid` | `Hid` | Keys as USB HID events: `up()`, `select()`, `home()`, `playPause()`, `volumeUp()`, `wake()`, `suspend()` and more; `press()`, `longPress()` and `doublePress()` take a usage page and usage |
 | `commands` | `Commands` | Playback commands to the now playing app: `play()`, `pause()`, `nextTrack()`, `seekToPosition()`, `setShuffleMode()`, `setRepeatMode()`, `changePlaybackRate()`, `likeTrack()`, `setSleepTimer()` and more |
-| `volume` | `Volume` | 0 to 1: `get()`, `set()`, `up()`, `down()`, `mute()`, `fade()`; per output device with `setForDevice()` and `getForDevice()` |
+| `volume` | `Volume` | 0 to 1: `get()`, `set()`, `up()`, `down()`, `mute()`, `fade()`; per output device with `setForDevice()`, `getForDevice()` and `capabilitiesOf()` |
 | `keyboard` | `Keyboard` | Text input through the remote text input session: `set()`, `append()`, `clear()` |
 | `outputDevices` | `OutputDevices` | The output context: `add()`, `remove()`, `set()`, plus listening mode and conversation detection of a HomePod |
 | `playbackQueue` | `PlaybackQueue` | `request()` the queue, `requestAssets()` for lyrics and artwork formats of the current item |
@@ -46,7 +46,7 @@ A `MediaRemote` lives as long as its session.
 
 `wake()` on the `MediaRemote` sends WAKE_DEVICE.
 
-A command the app refuses rejects with `SendCommandError`, which has the `sendError` and the `handlerReturnStatus`. A reply without a result counts as success.
+A command the app refuses rejects with `SendCommandError`, which has the `sendError`, the `handlerReturnStatus` and the receiver's `description`. A receiver reports the refusal in the top level fields of SEND_COMMAND_RESULT, in its nested command result, or in both; the error reads either. A reply without a result counts as success.
 
 HID events go out with `send()`, not `exchange()`, because the receiver never replies to one. Touch is not part of MRP here, since tvOS drops the session on a virtual touch event. Use Companion Link for touch.
 
@@ -61,7 +61,7 @@ await remote.hid.longPress(0x0c, 0x40, 1000);
 
 ## The state
 
-`MediaRemoteState` derives clients and their players, what plays now, volume, keyboard, output devices and the multiroom cluster from the messages it gets.
+`MediaRemoteState` derives clients and their players, what plays now, volume, keyboard, output devices and the multiroom cluster from the messages it gets. SYNC_OUTPUT_DEVICES replaces the output devices; REMOVE_SYNCED_OUTPUT_DEVICES drops the ones it names.
 
 | Getter | Meaning |
 | --- | --- |

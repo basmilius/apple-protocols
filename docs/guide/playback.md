@@ -20,8 +20,18 @@ await tv.playback.setRepeat('one');
 | `setRepeat(mode)` | `off`, `one` or `all` |
 | `setShuffle(mode)` | `off`, `albums` or `songs` |
 | `setRate(rate)` | Playback speed; 1 is normal |
+| `setSleepTimer(timer)` | Pauses after a number of seconds, or at `endOfChapter` or `endOfItem` |
+| `cancelSleepTimer()` | Cancels a running sleep timer |
 
-Every method throws `UnavailableError` while AirPlay is down. When the app refuses a command, the method rejects with a `CommandRefusedError`. Its `reason` is the send error in lower camel case, such as `applicationNotFound`, and its `status` the handler status, such as `noActionableNowPlayingItem`.
+Every method throws `UnavailableError` while AirPlay is down. When the app refuses a command, the method rejects with a `CommandRefusedError`. Its `reason` is the send error in lower camel case, such as `applicationNotFound`, and its `status` the handler status, such as `noActionableNowPlayingItem`. Its `description` holds the device's own explanation when it sends one.
+
+Not every app takes a sleep timer. The Music app on tvOS accepts the command and ignores it. Ask first with `nowPlaying.supports('sleepTimer')`:
+
+```ts
+if (tv.nowPlaying.supports('sleepTimer')) {
+    await tv.playback.setSleepTimer(30 * 60);
+}
+```
 
 ```ts
 import { CommandRefusedError } from '@apple-protocols/devices';

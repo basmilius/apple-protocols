@@ -41,6 +41,8 @@ if (other) {
 | Method | Meaning |
 | --- | --- |
 | `toggleCaptions()` | Turns subtitles on or off |
+| `getCaptionMode()` | `automatic`, `alwaysOn` or `forcedOnly` |
+| `setCaptionMode(mode)` | Sets one of those modes; `forcedOnly` shows only the subtitles a video forces |
 | `setAppearance(mode)` | `light` or `dark` |
 | `setReduceLoudSounds(enabled)` | The Reduce Loud Sounds setting |
 | `setFindingMode(enabled)` | Find My mode |
@@ -49,4 +51,8 @@ if (other) {
 ```ts
 await tv.system.setAppearance('dark');
 await tv.system.toggleCaptions();
+
+if (await tv.system.getCaptionMode() !== 'alwaysOn') {
+    await tv.system.setCaptionMode('alwaysOn');
+}
 ```

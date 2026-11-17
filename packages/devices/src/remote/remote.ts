@@ -18,6 +18,21 @@ export interface RemoteControl {
      * @throws {UnavailableError} When no connected protocol knows the key.
      */
     press(key: RemoteKey, options?: PressOptions): Promise<void>;
+
+    /**
+     * Presses a key down and keeps it down until {@link keyUp}, as a finger on a button does. Goes
+     * over Companion Link only. Release every key you press: the device holds it until then.
+     *
+     * @throws {UnavailableError} When Companion Link is not connected or does not know the key.
+     */
+    keyDown(key: RemoteKey): Promise<void>;
+
+    /**
+     * Releases a key that {@link keyDown} pressed.
+     *
+     * @throws {UnavailableError} When Companion Link is not connected or does not know the key.
+     */
+    keyUp(key: RemoteKey): Promise<void>;
 }
 
 export class RemoteController implements RemoteControl {
@@ -65,5 +80,39 @@ export class RemoteController implements RemoteControl {
         } else {
             await remote.hid.longPress(page, usage, options.holdMs);
         }
+    }
+
+    /**
+     * Presses a key down and keeps it down until {@link keyUp}, as a finger on a button does. Goes
+     * over Companion Link only. Release every key you press: the device holds it until then.
+     *
+     * @throws {UnavailableError} When Companion Link is not connected or does not know the key.
+     */
+    async keyDown(key: RemoteKey): Promise<void> {
+        await this.#edge(key, true);
+    }
+
+    /**
+     * Releases a key that {@link keyDown} pressed.
+     *
+     * @throws {UnavailableError} When Companion Link is not connected or does not know the key.
+     */
+    async keyUp(key: RemoteKey): Promise<void> {
+        await this.#edge(key, false);
+    }
+
+    async #edge(key: RemoteKey, down: boolean): Promise<void> {
+        const command = COMPANION_LINK_KEYS[key];
+        const companionLink = this.#companionLink();
+
+        if (!command) {
+            throw new UnavailableError('remote', 'unsupported', `Companion Link has no key '${key}' to press down or up.`);
+        }
+
+        if (!companionLink) {
+            throw new UnavailableError('remote', 'disconnected', `Pressing '${key}' down or up needs Companion Link.`);
+        }
+
+        await companionLink.hid.command(command, down);
     }
 }

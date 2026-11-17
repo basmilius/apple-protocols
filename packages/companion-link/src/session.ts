@@ -412,8 +412,11 @@ export class CompanionLinkSession extends EventEmitter<EventMap> {
         this.#sessionIdLocal = localSid;
         this.#sessionId = (BigInt(Number(sessionStart?._c?._sid ?? 0)) << 32n) | BigInt(localSid);
 
-        await channel.exchange(Messages.tvrcSessionStart());
+        // A native remote switches to the TVRC input ids (HIDCommand, HIDTouch, TextInputStart) from
+        // version 1.2; this session keeps the `_hidC`, `_hidT` and `_tiStart` ids, so it only logs it.
+        const tvrc = await channel.exchange(Messages.tvrcSessionStart());
         this.#checkpoint();
+        this.#context.logger.info('[companion-link]', `TVRC protocol version: ${tvrc?._c?.ProtocolVersionKey ?? '1.0'}`);
 
         if (activeUserAccount) {
             await this.accounts.switchActive(activeUserAccount);

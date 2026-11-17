@@ -109,6 +109,7 @@ export type {
     GamepadState,
     GamepadThumbstick,
     HomePodCapability,
+    KeyboardType,
     LinkState,
     LogEntry,
     LogLevel,
@@ -134,6 +135,7 @@ export type {
     RemoteKey,
     RepeatMode,
     RetryPhase,
+    ReturnKeyType,
     ServiceEndpoint,
     ServiceRecord,
     ShuffleMode,
@@ -143,6 +145,8 @@ export type {
     StreamAudioOptions,
     SwipeDirection,
     TextState,
+    TouchPhase,
+    TouchSample,
     VolumeMode,
     VolumeState
 } from './types';

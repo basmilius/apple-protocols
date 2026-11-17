@@ -19,6 +19,8 @@ export const STATE_EVENTS: readonly string[] = ['_iMC', 'SystemStatus', 'TVSyste
 const DEFAULT_TEXT_INPUT: TextInputState = {
     isActive: false,
     documentText: '',
+    title: null,
+    prompt: null,
     isSecure: false,
     keyboardType: 0,
     autocorrection: false,

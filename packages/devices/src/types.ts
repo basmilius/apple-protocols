@@ -364,11 +364,50 @@ export type PressOptions = {
 
 export type PowerState = 'unknown' | 'asleep' | 'screensaver' | 'awake' | 'idle';
 
+/** The keyboard a text field asks for. */
+export type KeyboardType =
+    | 'default'
+    | 'asciiCapable'
+    | 'numbersAndPunctuation'
+    | 'url'
+    | 'numberPad'
+    | 'phonePad'
+    | 'namePhonePad'
+    | 'emailAddress'
+    | 'decimalPad'
+    | 'twitter'
+    | 'webSearch'
+    | 'alphabet'
+    | 'passcodePad';
+
+/** The label of the return key of a text field. */
+export type ReturnKeyType =
+    | 'default'
+    | 'go'
+    | 'google'
+    | 'join'
+    | 'next'
+    | 'route'
+    | 'search'
+    | 'send'
+    | 'yahoo'
+    | 'done'
+    | 'emergencyCall'
+    | 'continue';
+
 export type TextState = {
     readonly active: boolean;
     readonly text: string;
+
+    /** The title of the field, or null when it has none. */
+    readonly title: string | null;
+
+    /** The prompt above the field, or null when it has none. */
+    readonly prompt: string | null;
+
     readonly secure: boolean;
-    readonly keyboardType: number;
+    readonly keyboardType: KeyboardType;
+    readonly returnKeyType: ReturnKeyType;
     readonly autocorrection: boolean;
     readonly autocapitalization: boolean;
 };
@@ -384,6 +423,21 @@ export type Account = {
 };
 
 export type SwipeDirection = 'up' | 'down' | 'left' | 'right';
+
+export type TouchPhase = 'began' | 'moved' | 'stationary' | 'ended' | 'cancelled';
+
+/**
+ * One sample of a finger on the touch surface. `x` runs from 0 (left) to 1 (right), `y` from 0
+ * (top) to 1 (bottom).
+ */
+export type TouchSample = {
+    readonly phase: TouchPhase;
+    readonly x: number;
+    readonly y: number;
+
+    /** The finger, from 1; 1 when omitted. */
+    readonly finger?: number;
+};
 
 /** One thumbstick of the gamepad. `x` runs from -1 (left) to 1 (right), `y` from -1 (down) to 1 (up). */
 export type GamepadThumbstick = {

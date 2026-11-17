@@ -3,6 +3,13 @@ import * as Plist from './plist';
 export type TextInputSession = {
     readonly uuid: Uint8Array;
     readonly documentText: string;
+
+    /** The `title` of the document traits, or null when the field has none. */
+    readonly title: string | null;
+
+    /** The `prompt` of the document traits, or null when the field has none. */
+    readonly prompt: string | null;
+
     readonly isSecure: boolean;
     readonly keyboardType: number;
     readonly autocorrection: boolean;
@@ -79,11 +86,20 @@ export function decodeSession(data: Uint8Array | ArrayBuffer): TextInputSession 
     return {
         uuid: Uint8Array.from(uuid),
         documentText: typeof documentText === 'string' ? documentText : '',
+        title: stringOf(traits.title),
+        prompt: stringOf(traits.prompt),
         isSecure: !!traits.secureTextEntry,
         keyboardType: Number(traits.keyboardType ?? 0),
         autocorrection: Number(traits.autocorrectionType ?? 0) === 2,
         autocapitalization: Number(traits.autocapitalizationType ?? 0) !== 0
     };
+}
+
+/** A keyed archive holds a string as itself, or as an object with `NS.string` (a mutable string). */
+function stringOf(value: unknown): string | null {
+    const text = typeof value === 'string' ? value : (value as {'NS.string'?: unknown} | null)?.['NS.string'];
+
+    return typeof text === 'string' && text.length > 0 ? text : null;
 }
 
 function uid(index: number): { 'CF$UID': number } {

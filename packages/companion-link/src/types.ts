@@ -78,6 +78,12 @@ export type TextInputState = {
 
     readonly documentText: string;
 
+    /** The title of the field, or null when it has none. */
+    readonly title: string | null;
+
+    /** The prompt above the field, or null when it has none. */
+    readonly prompt: string | null;
+
     /** True for a password field. */
     readonly isSecure: boolean;
 

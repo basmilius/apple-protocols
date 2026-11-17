@@ -9,20 +9,30 @@ export type PtpTimestamp = {
 };
 
 /**
- * Captures the current wall-clock time as a {@link PtpTimestamp}.
- *
- * Uses {@link Date.now}, not the monotonic {@link process.hrtime.bigint},
- * because PTP timestamps are anchored to the Unix epoch, as with {@link NTP.now}.
+ * The local PTP clock in nanoseconds since the Unix epoch, with microsecond resolution. It counts
+ * from the wall clock at process start on the monotonic clock, so a clock step on the host does
+ * not move it while a receiver follows it.
  */
-export function ptpNow(): PtpTimestamp {
-    const nowMs = BigInt(Date.now());
-    const seconds = nowMs / 1000n;
-    const nanoseconds = Number((nowMs - seconds * 1000n) * 1_000_000n);
+export function ptpNowNs(): bigint {
+    return BigInt(Math.round((performance.timeOrigin + performance.now()) * 1000)) * 1000n;
+}
 
+/** Captures the local PTP clock, {@link ptpNowNs}, as a {@link PtpTimestamp}. */
+export function ptpNow(): PtpTimestamp {
+    return fromNanoseconds(ptpNowNs());
+}
+
+/** Splits nanoseconds into a {@link PtpTimestamp}. */
+export function fromNanoseconds(ns: bigint): PtpTimestamp {
     return {
-        seconds,
-        nanoseconds
+        seconds: ns / 1_000_000_000n,
+        nanoseconds: Number(ns % 1_000_000_000n)
     };
+}
+
+/** Joins a {@link PtpTimestamp} into nanoseconds. */
+export function toNanoseconds(ts: PtpTimestamp): bigint {
+    return ts.seconds * 1_000_000_000n + BigInt(ts.nanoseconds);
 }
 
 /**

@@ -32,7 +32,7 @@ It inherits `connect()`, `disconnect()`, `destroy()`, `write()` and the events o
 
 | Type | Definition |
 | --- | --- |
-| `Method` | `'ANNOUNCE' \| 'FLUSH' \| 'FLUSHBUFFERED' \| 'GET' \| 'GET_PARAMETER' \| 'OPTIONS' \| 'POST' \| 'PUT' \| 'RECORD' \| 'SETUP' \| 'SET_PARAMETER' \| 'TEARDOWN'` |
+| `Method` | `'ANNOUNCE' \| 'FLUSH' \| 'FLUSHBUFFERED' \| 'GET' \| 'GET_PARAMETER' \| 'OPTIONS' \| 'POST' \| 'PUT' \| 'RECORD' \| 'SETPEERS' \| 'SETUP' \| 'SET_PARAMETER' \| 'TEARDOWN'` |
 | `RtspRequest` | `{headers: Record<string, string>; method: Method; path: string; body: Buffer; requestLength: number}` |
 | `RtspResponse` | `{response: Response; responseLength: number}` |
 | `BuildResponseOptions` | `{status: number; statusText: string; headers?: Record<string, string \| number>; body?: Buffer; protocol?: 'RTSP/1.0' \| 'HTTP/1.1'}` |

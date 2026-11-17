@@ -7,9 +7,6 @@ export const PTP_VERSION = 2;
 /** Port number of our sender; PTPv2 port numbers start at 1. */
 export const DEFAULT_PORT_NUMBER = 1;
 
-/** Log message interval sentinel used by PTPv2 Signaling to stop a message stream. */
-export const STOP_LOG_INTERVAL = 0x7E;
-
 /** Parsed fields of a PTPv2 common message header. */
 export type HeaderFields = {
     messageType: number;

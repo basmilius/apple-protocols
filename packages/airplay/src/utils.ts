@@ -58,6 +58,25 @@ export function parseHeaderSeqno(header: Buffer): bigint {
 }
 
 /**
+ * Lists the addresses of the network interface that holds `localAddress`, IPv4 first, without the
+ * IPv6 zone suffix. Falls back to `localAddress` alone when no interface holds it.
+ */
+export function interfaceAddresses(localAddress: string): string[] {
+    for (const iface of Object.values(networkInterfaces())) {
+        if (!iface?.some(net => net.address === localAddress)) {
+            continue;
+        }
+
+        const ipv4 = iface.filter(net => net.family === 'IPv4').map(net => net.address);
+        const ipv6 = iface.filter(net => net.family === 'IPv6').map(net => net.address.replace(/%.*$/, ''));
+
+        return [...ipv4, ...ipv6];
+    }
+
+    return [localAddress];
+}
+
+/**
  * Finds the MAC address of the first external IPv4 interface.
  *
  * @returns Uppercase and colon-separated, or `00:00:00:00:00:00` when there is none.

@@ -1,23 +1,38 @@
 import { createSocket, type RemoteInfo, type Socket } from 'node:dgram';
-import { Logger } from '@apple-protocols/core';
+import { Logger, waitFor } from '@apple-protocols/core';
 import { generateClockIdentity } from './clockIdentity';
 import {
+    type AnnounceBody,
     decodeMessage,
-    DEFAULT_PRIORITY_1,
     encodeAnnounce,
+    encodeDelayReq,
     encodeDelayResp,
     encodeFollowUp,
-    encodeSignalingStop,
     encodeSync,
+    isBetterMaster,
+    portIdentity,
     PtpMessageType
 } from './messages';
-import { ptpNow } from './timestamp';
+import { PtpTimeline } from './timeline';
+import { fromNanoseconds, ptpNow, ptpNowNs, toNanoseconds } from './timestamp';
 
 /** Interval between Sync and FollowUp pairs, logInterval -3. */
 const SYNC_INTERVAL_MS = 125;
 
-/** Interval between Announce messages, the macOS cadence. */
+/** Interval between Announce messages, logInterval -2, the macOS cadence. */
 const ANNOUNCE_INTERVAL_MS = 250;
+
+/** Interval between DelayReq messages as a slave, logInterval -3, the macOS cadence. */
+const DELAY_REQ_INTERVAL_MS = 125;
+
+/** A grandmaster that sends no Announce for this long is gone, and we lead again. */
+const ANNOUNCE_TIMEOUT_MS = 4000;
+
+/** How long we stay grandmaster before a stream may count on it; a receiver announces once a second. */
+const MASTER_SETTLE_MS = 2500;
+
+/** The longest a stream waits for the timeline to settle. */
+const SETTLE_TIMEOUT_MS = 5000;
 
 /** IANA event port for PTP (Sync, DelayReq). */
 const EVENT_PORT = 319;
@@ -30,21 +45,34 @@ const GENERAL_PORT = 320;
  *
  * - `idle`: the sockets are not bound yet.
  * - `master`: grandmaster, with the Sync and Announce cadences running.
- * - `stopped`: yielded to a peer with a higher priority, or stopped.
+ * - `slave`: a peer announced a better clock; we follow it with DelayReq.
+ * - `stopped`: stopped.
  */
-export type PtpMasterState = 'idle' | 'master' | 'stopped';
+export type PtpMasterState = 'idle' | 'master' | 'slave' | 'stopped';
+
+/** What an audio stream needs from a {@link PtpMaster}: the timeline, and a wait until it settled. */
+export type PtpClockLink = {
+    readonly timeline: PtpTimeline;
+    settled(signal?: AbortSignal): Promise<void>;
+};
+
+/** Package-internal: the timeline of a master, without a public method for it. */
+const links = new WeakMap<PtpMaster, PtpClockLink>();
+
+/** The timeline and settle wait of a master, for the audio stream. */
+export function ptpClockOf(master: PtpMaster): PtpClockLink {
+    return links.get(master);
+}
 
 /**
- * IEEE 1588 (PTPv2) grandmaster for AirPlay 2 HomePods.
+ * IEEE 1588 (PTPv2) clock for AirPlay 2 audio.
  *
- * A HomePod with `SupportsPTP` (feature bit 41) expects the sender to be the
- * PTP grandmaster. The master binds the two PTP UDP ports, sends Sync and
- * Announce at the macOS rates and answers DelayReq with DelayResp. When a peer
- * with a higher priority announces itself, it sends a Signaling message with
- * `logMessageInterval = 0x7E` and stops.
- *
- * After that yield, audio timestamps keep using the local wall clock; there
- * is no PTP slave. HomePods accept this as long as the Sync messages stop.
+ * It starts as grandmaster: it binds the two PTP UDP ports, sends Sync and
+ * Announce at the macOS rates and answers DelayReq with DelayResp. It
+ * announces the clock a Mac announces, so a receiver with a better clock,
+ * such as a Sonos, wins the best master selection. Then it stops its Sync and
+ * Announce, sends DelayReq to that receiver and measures the offset to its
+ * clock, as a Mac does. Audio timestamps then go out on the receiver's clock.
  */
 export class PtpMaster {
     /** UDP port for PTP event messages: 319, or an ephemeral port as fallback. */
@@ -93,17 +121,26 @@ export class PtpMaster {
 
     readonly #logger: Logger;
     readonly #clockIdentity: Buffer;
+    readonly #portIdentity: Buffer;
     readonly #peerAddress: string;
+    readonly #timeline: PtpTimeline;
     #eventSocket?: Socket;
     #generalSocket?: Socket;
     #eventPort: number = 0;
     #generalPort: number = 0;
     #syncSequenceId: number = 0;
     #announceSequenceId: number = 0;
-    #signalingSequenceId: number = 0;
+    #delayReqSequenceId: number = 0;
     #state: PtpMasterState = 'idle';
     #syncTimer?: NodeJS.Timeout;
     #announceTimer?: NodeJS.Timeout;
+    #delayReqTimer?: NodeJS.Timeout;
+    #masterSince: number = 0;
+    #grandmasterAddress?: string;
+    #grandmasterPort?: Buffer;
+    #lastAnnounceAt: number = 0;
+    #pendingSync?: { sequenceId: number; receivedNs: bigint };
+    #pendingDelayReq?: { sequenceId: number; sentNs: bigint };
     #syncsSent: number = 0;
     #announcesSent: number = 0;
     #delayReqsReceived: number = 0;
@@ -116,12 +153,19 @@ export class PtpMaster {
     constructor(peerAddress: string) {
         this.#logger = new Logger('ptp-master');
         this.#clockIdentity = generateClockIdentity();
+        this.#portIdentity = portIdentity(this.#clockIdentity);
         this.#peerAddress = peerAddress;
+        this.#timeline = new PtpTimeline(this.#clockIdentity);
 
         this.onEventPacket = this.onEventPacket.bind(this);
         this.onGeneralPacket = this.onGeneralPacket.bind(this);
         this.onEventError = this.onEventError.bind(this);
         this.onGeneralError = this.onGeneralError.bind(this);
+
+        links.set(this, {
+            timeline: this.#timeline,
+            settled: signal => this.#settled(signal)
+        });
     }
 
     /**
@@ -151,8 +195,7 @@ export class PtpMaster {
         this.#generalSocket.on('message', this.onGeneralPacket);
         this.#generalSocket.on('error', this.onGeneralError);
 
-        this.#state = 'master';
-        this.#startMasterTimers();
+        this.#lead();
 
         this.#logger.info(`Started on event=${this.#eventPort} general=${this.#generalPort} peer=${this.#peerAddress}`);
 
@@ -166,15 +209,7 @@ export class PtpMaster {
      * Stops the cadence timers and closes both sockets. Safe to call more than once.
      */
     stop(): void {
-        if (this.#syncTimer) {
-            clearInterval(this.#syncTimer);
-            this.#syncTimer = undefined;
-        }
-
-        if (this.#announceTimer) {
-            clearInterval(this.#announceTimer);
-            this.#announceTimer = undefined;
-        }
+        this.#stopTimers();
 
         try {
             this.#eventSocket?.close();
@@ -194,23 +229,33 @@ export class PtpMaster {
     }
 
     /**
-     * Answers a DelayReq on the event port with a DelayResp that carries our
-     * receive timestamp. A master ignores the other event messages.
+     * Handles the event port: as grandmaster it answers a DelayReq with a
+     * DelayResp, as a slave it notes when a Sync of the grandmaster arrived.
      */
     onEventPacket(buf: Buffer, info: RemoteInfo): void {
+        const receivedNs = ptpNowNs();
         const decoded = decodeMessage(buf);
 
-        if (!decoded || decoded.type !== PtpMessageType.DelayReq) {
+        if (!decoded) {
+            return;
+        }
+
+        if (decoded.type === PtpMessageType.Sync && this.#state === 'slave' && this.#isGrandmaster(decoded.header.sourcePortIdentity)) {
+            this.#pendingSync = {sequenceId: decoded.header.sequenceId, receivedNs};
+
+            return;
+        }
+
+        if (decoded.type !== PtpMessageType.DelayReq || this.#state !== 'master') {
             return;
         }
 
         this.#delayReqsReceived++;
 
-        const receiveTimestamp = ptpNow();
         const response = encodeDelayResp(
             decoded.header.sequenceId,
             this.#clockIdentity,
-            receiveTimestamp,
+            fromNanoseconds(receivedNs),
             decoded.header.sourcePortIdentity
         );
 
@@ -226,8 +271,8 @@ export class PtpMaster {
     }
 
     /**
-     * Handles an Announce on the general port. When the peer has a strictly
-     * better priority1 than ours, the master yields and stops.
+     * Handles the general port: an Announce runs the best master selection, a
+     * FollowUp and a DelayResp of the grandmaster feed the offset.
      */
     onGeneralPacket(buf: Buffer, info: RemoteInfo): void {
         const decoded = decodeMessage(buf);
@@ -236,22 +281,35 @@ export class PtpMaster {
             return;
         }
 
-        if (decoded.type !== PtpMessageType.Announce) {
-            return;
+        switch (decoded.type) {
+            case PtpMessageType.Announce:
+                this.#onAnnounce(decoded.header.sourcePortIdentity, decoded.body, info.address);
+                break;
+
+            case PtpMessageType.FollowUp: {
+                const sync = this.#pendingSync;
+
+                if (this.#state !== 'slave' || !sync || sync.sequenceId !== decoded.header.sequenceId || !this.#isGrandmaster(decoded.header.sourcePortIdentity)) {
+                    return;
+                }
+
+                this.#pendingSync = undefined;
+                this.#timeline.addSync(toNanoseconds(decoded.body.preciseOriginTimestamp) + scaledToNanoseconds(decoded.header.correctionField), sync.receivedNs);
+                break;
+            }
+
+            case PtpMessageType.DelayResp: {
+                const request = this.#pendingDelayReq;
+
+                if (this.#state !== 'slave' || !request || request.sequenceId !== decoded.header.sequenceId || !decoded.body.requestingPortIdentity.equals(this.#portIdentity)) {
+                    return;
+                }
+
+                this.#pendingDelayReq = undefined;
+                this.#timeline.addDelay(request.sentNs, toNanoseconds(decoded.body.receiveTimestamp) - scaledToNanoseconds(decoded.header.correctionField));
+                break;
+            }
         }
-
-        this.#announcesReceived++;
-
-        const peerPriority1 = decoded.body.grandmasterPriority1;
-
-        if (peerPriority1 >= DEFAULT_PRIORITY_1) {
-            return;
-        }
-
-        this.#logger.info(`Peer ${info.address} priority1=${peerPriority1} < ours=${DEFAULT_PRIORITY_1}, yielding master role`);
-
-        this.#sendSignalingStop(decoded.header.sourcePortIdentity, info.address);
-        this.stop();
     }
 
     /** Logs the error only; {@link stop} owns the socket lifecycle. */
@@ -262,6 +320,89 @@ export class PtpMaster {
     /** Logs the error only; {@link stop} owns the socket lifecycle. */
     onGeneralError(err: Error): void {
         this.#logger.warn('General socket error', err);
+    }
+
+    /**
+     * Follows a peer that announces a better clock than ours, and keeps
+     * following it while it announces.
+     */
+    #onAnnounce(sourcePortIdentity: Buffer, body: AnnounceBody, address: string): void {
+        this.#announcesReceived++;
+
+        if (this.#state === 'slave' && this.#isGrandmaster(sourcePortIdentity)) {
+            this.#lastAnnounceAt = performance.now();
+
+            return;
+        }
+
+        if (this.#state === 'stopped' || this.#state === 'idle' || !isBetterMaster(body, this.#clockIdentity)) {
+            return;
+        }
+
+        this.#logger.info(`Peer ${address} announces a better clock ${body.grandmasterIdentity.toString('hex')}, following it`);
+
+        this.#stopTimers();
+        this.#state = 'slave';
+        this.#grandmasterAddress = address;
+        this.#grandmasterPort = Buffer.from(sourcePortIdentity);
+        this.#lastAnnounceAt = performance.now();
+        this.#pendingSync = undefined;
+        this.#pendingDelayReq = undefined;
+        this.#timeline.follow(Buffer.from(body.grandmasterIdentity));
+        this.#delayReqTimer = setInterval(() => this.#sendDelayReq(), DELAY_REQ_INTERVAL_MS);
+    }
+
+    #isGrandmaster(sourcePortIdentity: Buffer): boolean {
+        return !!this.#grandmasterPort && sourcePortIdentity.equals(this.#grandmasterPort);
+    }
+
+    /** Becomes the grandmaster: our clock is the timeline, with the Sync and Announce cadences. */
+    #lead(): void {
+        this.#stopTimers();
+        this.#state = 'master';
+        this.#masterSince = performance.now();
+        this.#grandmasterAddress = undefined;
+        this.#grandmasterPort = undefined;
+        this.#timeline.lead(this.#clockIdentity);
+        this.#syncTimer = setInterval(() => this.#sendSyncAndFollowUp(), SYNC_INTERVAL_MS);
+        this.#announceTimer = setInterval(() => this.#sendAnnounce(), ANNOUNCE_INTERVAL_MS);
+    }
+
+    /**
+     * Resolves once a stream can count on the timeline: as a slave once the
+     * offset is known, as grandmaster once a receiver had time to announce a
+     * better clock. Gives up waiting after {@link SETTLE_TIMEOUT_MS}.
+     */
+    async #settled(signal?: AbortSignal): Promise<void> {
+        const deadline = performance.now() + SETTLE_TIMEOUT_MS;
+
+        while (performance.now() < deadline && !signal?.aborted) {
+            if (this.#state === 'slave' && this.#timeline.isReady) {
+                return;
+            }
+
+            if (this.#state === 'master' && performance.now() - this.#masterSince >= MASTER_SETTLE_MS) {
+                return;
+            }
+
+            if (this.#state === 'stopped') {
+                return;
+            }
+
+            await waitFor(50);
+        }
+
+        this.#logger.warn(`PTP timeline did not settle within ${SETTLE_TIMEOUT_MS} ms (state=${this.#state})`);
+    }
+
+    #stopTimers(): void {
+        clearInterval(this.#syncTimer);
+        clearInterval(this.#announceTimer);
+        clearInterval(this.#delayReqTimer);
+
+        this.#syncTimer = undefined;
+        this.#announceTimer = undefined;
+        this.#delayReqTimer = undefined;
     }
 
     /**
@@ -333,11 +474,6 @@ export class PtpMaster {
         });
     }
 
-    #startMasterTimers(): void {
-        this.#syncTimer = setInterval(() => this.#sendSyncAndFollowUp(), SYNC_INTERVAL_MS);
-        this.#announceTimer = setInterval(() => this.#sendAnnounce(), ANNOUNCE_INTERVAL_MS);
-    }
-
     /**
      * Sends a Sync on the event port and the matching FollowUp on the general
      * port. In two-step PTP, the FollowUp carries the time the Sync went out.
@@ -392,26 +528,35 @@ export class PtpMaster {
     }
 
     /**
-     * Sends one Signaling message that asks the peer to stop its Sync,
-     * Announce and Pdelay messages, when we yield.
-     *
-     * @param targetPortIdentity - The 10-byte port identity of the peer.
-     * @param address - IPv4 destination address.
+     * Sends a DelayReq to the grandmaster and notes when it left. A grandmaster
+     * that stopped announcing is gone, and we lead again.
      */
-    #sendSignalingStop(targetPortIdentity: Buffer, address: string): void {
-        if (!this.#generalSocket) {
+    #sendDelayReq(): void {
+        if (!this.#eventSocket || !this.#grandmasterAddress) {
             return;
         }
 
-        const sequenceId = this.#signalingSequenceId = (this.#signalingSequenceId + 1) & 0xFFFF;
-        const signaling = encodeSignalingStop(sequenceId, this.#clockIdentity, targetPortIdentity);
+        if (performance.now() - this.#lastAnnounceAt > ANNOUNCE_TIMEOUT_MS) {
+            this.#logger.info(`Grandmaster ${this.#grandmasterAddress} stopped announcing, leading again`);
+            this.#lead();
 
-        this.#generalSocket.send(signaling, GENERAL_PORT, address, err => {
-            if (!err) {
-                return;
+            return;
+        }
+
+        const sequenceId = this.#delayReqSequenceId = (this.#delayReqSequenceId + 1) & 0xFFFF;
+        const request = encodeDelayReq(sequenceId, this.#clockIdentity);
+
+        this.#pendingDelayReq = {sequenceId, sentNs: ptpNowNs()};
+
+        this.#eventSocket.send(request, EVENT_PORT, this.#grandmasterAddress, err => {
+            if (err) {
+                this.#logger.warn(`DelayReq send failed`, err);
             }
-
-            this.#logger.warn(`Signaling stop send failed to ${address}`, err);
         });
     }
+}
+
+/** Converts a PTP correction field, nanoseconds times 2^16, to whole nanoseconds. */
+function scaledToNanoseconds(correction: bigint): bigint {
+    return correction >> 16n;
 }

@@ -71,6 +71,7 @@ The constructor takes the parts of a finished handshake. Use `connect()`.
 | `scrub(position: number): Promise<Response>` | Seeks URL playback |
 | `setAudioMode(mode: string): Promise<Response>` | Such as `default`, `moviePlayback` or `spoken` |
 | `setParameter(parameter: string, value: string): Promise<Response>` | `SET_PARAMETER` with a `text/parameters` body |
+| `setPeers(path: string, addresses: readonly string[]): Promise<Response>` | `SETPEERS` with our addresses as a plist array, so the receiver knows where to send its PTP messages |
 | `setVolume(volume: number): Promise<Response>` | |
 | `stop(): Promise<Response>` | Stops URL playback |
 | `teardown(path: string, headers?, timeout?): Promise<Response \| undefined>` | Ends the session on the receiver; undefined when the receiver closed the connection first |
@@ -141,14 +142,14 @@ Requests resolve with any status. The caller checks it.
 
 ### PtpMaster
 
-Experimental IEEE 1588 grandmaster for receivers with PTP support.
+Experimental IEEE 1588 clock for receivers with PTP support. It starts as grandmaster and follows a receiver that announces a better clock.
 
 | Member | Description |
 | --- | --- |
 | `constructor(peerAddress: string)` | |
 | `start(): Promise<{eventPort: number; generalPort: number}>` | Binds 319 and 320, or ephemeral ports without permission |
 | `stop(): void` | |
-| `state: 'idle' \| 'master' \| 'stopped'` | |
+| `state: 'idle' \| 'master' \| 'slave' \| 'stopped'` | `slave` once it follows the receiver's clock |
 | `eventPort`, `generalPort`, `clockIdentity`, `syncsSent`, `announcesSent`, `delayReqsReceived`, `delayRespsSent`, `announcesReceived` | Ports and counters |
 | `onEventPacket()`, `onGeneralPacket()`, `onEventError()`, `onGeneralError()` | Socket handlers |
 

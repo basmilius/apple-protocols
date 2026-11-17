@@ -21,8 +21,9 @@ import * as Proto from './mrp/proto';
 import { transientPairing, verifyPairing } from './pairing';
 import { UrlPlayback } from './playback/playback';
 import { type PtpMaster, selectTimingStrategy } from './timing';
+import { ptpClockOf } from './timing/ptp';
 import type { AirPlayTarget, ConnectOptions, PlayUrlOptions, RemoteControlChannels, RemoteControlOptions, SessionCloseReason, StreamAudioOptions } from './types';
-import { getMacAddress, randomInt64 } from './utils';
+import { getMacAddress, interfaceAddresses, randomInt64 } from './utils';
 
 /**
  * How long the keepalive may go without a successful `/feedback` before the receiver counts as gone.
@@ -398,6 +399,11 @@ export class AirPlaySession extends EventEmitter<EventMap> {
         this.#checkpoint();
         this.#observe('event', events);
 
+        if (body.timingProtocol === 'PTP') {
+            await this.#control.setPeers(this.#path, interfaceAddresses(this.#control.localAddress));
+            this.#checkpoint();
+        }
+
         // A fresh AirPlay audio session starts silent.
         await this.#control.setParameter('volume', String(volumeDb));
         this.#checkpoint();
@@ -408,7 +414,8 @@ export class AirPlaySession extends EventEmitter<EventMap> {
             context: this.#context,
             control: this.#control,
             address: this.#target.address,
-            format
+            format,
+            ptp: body.timingProtocol === 'PTP' ? ptpClockOf(this.#ptpMaster) : undefined
         }, options);
 
         this.signal.addEventListener('abort', () => stream.close(), {once: true});
@@ -485,8 +492,21 @@ export class AirPlaySession extends EventEmitter<EventMap> {
         const master = this.#ptpMaster;
 
         if (master && selectTimingStrategy(this.#info.features) === 'PTP') {
-            body.timingPort = master.state === 'idle' ? (await master.start()).eventPort : master.eventPort;
+            if (master.state === 'idle') {
+                await master.start();
+            }
+
+            // A PTP sender names itself as a timing peer instead of a timing port; the receiver answers with its own peer info.
+            const peer = {
+                ID: this.#sessionUUID.toUpperCase(),
+                DeviceType: 0,
+                SupportsClockPortMatchingOverride: true
+            };
+
             body.timingProtocol = 'PTP';
+            body.timingPeerInfo = peer;
+            body.timingPeerList = [peer];
+            body.asyncPTPClockConfig = true;
 
             return;
         }

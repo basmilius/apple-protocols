@@ -12,6 +12,7 @@ export type Method =
     | 'POST'
     | 'PUT'
     | 'RECORD'
+    | 'SETPEERS'
     | 'SETUP'
     | 'SET_PARAMETER'
     | 'TEARDOWN';

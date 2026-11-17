@@ -70,7 +70,9 @@ A receiver synchronizes its clock with the sender while it plays audio. `TimingS
 
 NTP timestamps use the wall clock, so a server restart does not shift them.
 
-`PtpMaster` is an IEEE 1588 grandmaster for receivers that advertise PTP support. It is experimental.
+`PtpMaster` is an IEEE 1588 clock for receivers that advertise PTP support. It is experimental. With a `PtpMaster`, the session SETUP carries `timingProtocol: PTP`, a `timingPeerInfo` with the session UUID as its ID, the same peer in `timingPeerList`, and `asyncPTPClockConfig`. It sends no `timingPort`. After RECORD the session sends `SETPEERS` with the addresses of the interface it connects from. Without that list a Sonos sends no PTP messages to the sender.
+
+The clock starts as grandmaster and announces the clock a Mac announces (priority1 250). A receiver with a better clock wins the best master selection, as a Sonos with priority1 248 does. The clock then stops its Sync and Announce messages and sends a DelayReq every 125 ms. From the receiver's Sync, FollowUp and DelayResp it measures the offset to the receiver's clock. The audio stream waits for that offset before it starts, at most 5 seconds. Its RTCP time announce then has type 0xD7 (28 bytes): the RTP timestamps of the NTP form, the time in nanoseconds on the grandmaster's clock, and the grandmaster's clock identity.
 
 ## Audio format
 

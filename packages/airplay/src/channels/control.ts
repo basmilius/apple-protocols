@@ -196,6 +196,19 @@ export class ControlChannel extends RtspClient {
         });
     }
 
+    /**
+     * Sends `SETPEERS` with the addresses of the PTP peers as a binary plist array. A sender sends it
+     * to a receiver of another brand after RECORD, with its own addresses, so the receiver knows
+     * where to send its PTP messages.
+     */
+    async setPeers(path: string, addresses: readonly string[]): Promise<Response> {
+        return await this.exchange('SETPEERS', path, {
+            contentType: '/peer-list-changed',
+            body: Buffer.from(Plist.serialize([...addresses])),
+            allowError: true
+        });
+    }
+
     /** Writes a receiver property; see {@link getProperty} for the known keys. */
     async setProperty(property: string, body?: Body): Promise<Response> {
         return await this.put(`/setProperty?${property}`, body);

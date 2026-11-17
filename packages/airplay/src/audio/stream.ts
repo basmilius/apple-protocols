@@ -6,6 +6,8 @@ import { NTP, Plist } from '@apple-protocols/core/encoding';
 import type { Context } from '@apple-protocols/core/transport';
 import type { ControlChannel } from '../channels/control';
 import { AUDIO_BYTES_PER_CHANNEL, AUDIO_CHANNELS, AUDIO_FRAMES_PER_PACKET, AUDIO_SAMPLE_RATE } from '../const';
+import type { PtpClockLink } from '../timing/ptp';
+import { ptpNowNs } from '../timing/ptp/timestamp';
 import { randomInt32, randomInt64 } from '../utils';
 import type { AudioStreamFormat } from './format';
 import { LatencyManager } from './latency';
@@ -35,6 +37,9 @@ export type AudioStreamTarget = {
 
     /** The format `selectAudioFormat()` picked from the receiver's `/info`. */
     readonly format: AudioStreamFormat;
+
+    /** The PTP clock of a session with `timingProtocol: PTP`; without it the stream announces NTP time. */
+    readonly ptp?: PtpClockLink;
 };
 
 export type AudioStreamOptions = {
@@ -147,6 +152,13 @@ function rtpToNtp(rtpTimestamp: number, sampleRate: number, anchorRtp: number, a
     return anchorNtp + elapsedNtp;
 }
 
+/** Converts an RTP timestamp to nanoseconds on the local PTP clock against the anchor taken at stream start. */
+function rtpToPtp(rtpTimestamp: number, sampleRate: number, anchorRtp: number, anchorNs: bigint): bigint {
+    const elapsedSamples = (rtpTimestamp - anchorRtp) >>> 0;
+
+    return anchorNs + BigInt(elapsedSamples) * 1_000_000_000n / BigInt(sampleRate);
+}
+
 /**
  * Encrypted RTP audio over UDP with RTCP synchronization, NACK retransmission and optional RFC 2198 redundancy.
  * Call {@link setup}, then {@link prepare}, send frames and call {@link finish}, or use {@link stream} after setup.
@@ -156,6 +168,7 @@ export class AudioStream {
     readonly #context: Context;
     readonly #control: ControlChannel;
     readonly #format: AudioStreamFormat;
+    readonly #ptp?: PtpClockLink;
 
     /** RFC 2198 redundancy count; 0 disables it. */
     #redundancyCount: number;
@@ -182,6 +195,9 @@ export class AudioStream {
 
     /** NTP timestamp of the anchor, for RTP to NTP conversion. */
     #anchorNtp: bigint = 0n;
+
+    /** Local PTP clock in nanoseconds at the anchor, for RTP to PTP conversion. */
+    #anchorPtp: bigint = 0n;
 
     /** Previous frames kept for RFC 2198 redundancy. */
     #previousFrames: Buffer[] = [];
@@ -224,6 +240,7 @@ export class AudioStream {
         this.#context = target.context;
         this.#control = target.control;
         this.#format = target.format;
+        this.#ptp = target.ptp;
         this.#redundancyCount = options?.redundancyCount ?? DEFAULT_REDUNDANCY_COUNT;
     }
 
@@ -376,6 +393,15 @@ export class AudioStream {
             throw new SetupError('Audio preparation cancelled.');
         }
 
+        // The anchor has to be on the receiver's clock, so a PTP stream waits until it follows that clock.
+        if (this.#ptp) {
+            await this.#ptp.settled();
+
+            if (this.#closed) {
+                throw new SetupError('Audio preparation cancelled.');
+            }
+        }
+
         const socket = this.#dataSocket = createSocket('udp4');
 
         await new Promise<void>((resolve, reject) => {
@@ -411,6 +437,7 @@ export class AudioStream {
         // Receivers sync playback through this anchor of RTP to wall-clock NTP.
         this.#anchorRtp = initialRtpTime;
         this.#anchorNtp = NTP.now();
+        this.#anchorPtp = ptpNowNs();
 
         const ctx: AudioStreamContext = {
             sampleRate: this.#negotiatedSampleRate,
@@ -759,18 +786,7 @@ export class AudioStream {
             }
 
             const ctx = this.#streamContext;
-            const currentTime = rtpToNtp(ctx.headTs, ctx.sampleRate, this.#anchorRtp, this.#anchorNtp);
-            const [currentSec, currentFrac] = NTP.parts(currentTime);
-
-            const packet = Buffer.allocUnsafe(20);
-
-            packet.writeUInt8(firstPacket ? 0x90 : 0x80, 0);
-            packet.writeUInt8(0xD4, 1);
-            packet.writeUInt16BE(0x0007, 2);
-            packet.writeUInt32BE((ctx.headTs - ctx.latency) >>> 0, 4);
-            packet.writeUInt32BE(currentSec, 8);
-            packet.writeUInt32BE(currentFrac, 12);
-            packet.writeUInt32BE(ctx.headTs >>> 0, 16);
+            const packet = this.#ptp ? this.#ptpTimeAnnounce(ctx, firstPacket) : this.#ntpTimeAnnounce(ctx, firstPacket);
 
             firstPacket = false;
 
@@ -783,6 +799,45 @@ export class AudioStream {
 
         sendSync();
         this.#syncInterval = setInterval(sendSync, SYNC_INTERVAL);
+    }
+
+    /** RTCP type 0xD4, 20 bytes: the RTP timestamp, the NTP time of the head and the head's RTP timestamp. */
+    #ntpTimeAnnounce(ctx: AudioStreamContext, firstPacket: boolean): Buffer {
+        const currentTime = rtpToNtp(ctx.headTs, ctx.sampleRate, this.#anchorRtp, this.#anchorNtp);
+        const [currentSec, currentFrac] = NTP.parts(currentTime);
+
+        const packet = Buffer.allocUnsafe(20);
+
+        packet.writeUInt8(firstPacket ? 0x90 : 0x80, 0);
+        packet.writeUInt8(0xD4, 1);
+        packet.writeUInt16BE(0x0007, 2);
+        packet.writeUInt32BE((ctx.headTs - ctx.latency) >>> 0, 4);
+        packet.writeUInt32BE(currentSec, 8);
+        packet.writeUInt32BE(currentFrac, 12);
+        packet.writeUInt32BE(ctx.headTs >>> 0, 16);
+
+        return packet;
+    }
+
+    /**
+     * RTCP type 0xD7, 28 bytes: the same RTP timestamps as {@link #ntpTimeAnnounce}, with the time of
+     * the head in nanoseconds on the grandmaster's clock and the identity of that grandmaster.
+     */
+    #ptpTimeAnnounce(ctx: AudioStreamContext, firstPacket: boolean): Buffer {
+        const timeline = this.#ptp.timeline;
+        const localTime = rtpToPtp(ctx.headTs, ctx.sampleRate, this.#anchorRtp, this.#anchorPtp);
+
+        const packet = Buffer.alloc(28);
+
+        packet.writeUInt8(firstPacket ? 0x90 : 0x80, 0);
+        packet.writeUInt8(0xD7, 1);
+        packet.writeUInt16BE(0x0006, 2);
+        packet.writeUInt32BE((ctx.headTs - ctx.latency) >>> 0, 4);
+        packet.writeBigUInt64BE(timeline.toNetworkTime(localTime), 8);
+        packet.writeUInt32BE(ctx.headTs >>> 0, 16);
+        timeline.grandmasterIdentity.copy(packet, 20, 0, 8);
+
+        return packet;
     }
 
     /** Stops the RTCP sync packets and clears the stream context. */

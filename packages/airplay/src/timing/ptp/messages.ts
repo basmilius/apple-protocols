@@ -1,6 +1,6 @@
 import { DEFAULT_PORT_NUMBER, decodeHeader, encodeHeader, HeaderFields, PTP_HEADER_LENGTH } from './header';
 import { decodeTimestamp, encodeTimestamp, PtpTimestamp } from './timestamp';
-import { encodeFollowUpInfoTlv, encodeMessageIntervalRequestTlv } from './tlv';
+import { encodeAppleClockIdentityTlv, encodeFollowUpInfoTlv } from './tlv';
 
 /** The PTPv2 message types we send or receive. */
 export const enum PtpMessageType {
@@ -25,23 +25,27 @@ const ControlField = {
     AllOthers: 0x05
 } as const;
 
+/** Header flags: two-step (0x0200), unicast (0x0400) and PTP timescale (0x0008). */
+const Flags = {
+    TwoStep: 0x0200,
+    Unicast: 0x0400,
+    PtpTimescale: 0x0008
+} as const;
+
 /** macOS sends transportSpecific = 1 in its PTP messages. */
 const TRANSPORT_SPECIFIC = 1;
 
-/** Default priority1 advertised by our grandmaster. */
-export const DEFAULT_PRIORITY_1 = 248;
-
-/** Default priority2 advertised by our grandmaster. */
-export const DEFAULT_PRIORITY_2 = 128;
-
-/** clockClass of every PTP sender that is not a primary reference. */
-const DEFAULT_CLOCK_CLASS = 248;
-
-/** clockAccuracy "unknown", as macOS sends it. */
-const DEFAULT_CLOCK_ACCURACY = 0xFE;
-
-/** offsetScaledLogVariance "unknown", as macOS sends it. */
-const DEFAULT_OFFSET_SCALED_LOG_VARIANCE = 0xFFFF;
+/**
+ * The clock a Mac announces when it streams to a receiver of another brand. With priority1 250 it
+ * loses the best master selection to a receiver that announces 248, and follows that receiver.
+ */
+export const DEFAULT_CLOCK = {
+    priority1: 250,
+    clockClass: 248,
+    clockAccuracy: 0x21,
+    offsetScaledLogVariance: 0x436A,
+    priority2: 245
+} as const;
 
 /** UTC to TAI offset in leap seconds, as macOS sends it. */
 const DEFAULT_CURRENT_UTC_OFFSET = 37;
@@ -49,14 +53,13 @@ const DEFAULT_CURRENT_UTC_OFFSET = 37;
 /** Time source "internalOscillator", which Apple claims as grandmaster. */
 const DEFAULT_TIME_SOURCE = 0xA0;
 
-/** log2 of the interval in seconds, written in the header of each message type. */
+/** log2 of the interval in seconds, written in the header of each message type, as macOS writes it. */
 const LogInterval = {
-    Sync: -3,          // 125 ms
-    Announce: 0,       // 1 s in the header; the interval timer sets the real cadence
-    FollowUp: 0,
-    DelayReq: 0x7F,
+    Sync: -3,
+    FollowUp: -3,
+    DelayReq: -3,
     DelayResp: 0x7F,
-    Signaling: 0x7F
+    Announce: -2
 } as const;
 
 /** A decoded PTP message, discriminated by `type`. */
@@ -92,6 +95,16 @@ export type AnnounceBody = {
     timeSource: number;
 };
 
+/** Our 10-byte port identity: the clock identity and the port number. */
+export function portIdentity(clockIdentity: Buffer): Buffer {
+    const identity = Buffer.alloc(10);
+
+    clockIdentity.copy(identity, 0, 0, 8);
+    identity.writeUInt16BE(DEFAULT_PORT_NUMBER, 8);
+
+    return identity;
+}
+
 function buildHeader(
     messageType: PtpMessageType,
     clockIdentity: Buffer,
@@ -99,13 +112,8 @@ function buildHeader(
     messageLength: number,
     controlField: number,
     logMessageInterval: number,
-    flags: number = 0
+    flags: number
 ): Buffer {
-    const sourcePortIdentity = Buffer.alloc(10);
-
-    clockIdentity.copy(sourcePortIdentity, 0, 0, 8);
-    sourcePortIdentity.writeUInt16BE(DEFAULT_PORT_NUMBER, 8);
-
     return encodeHeader({
         messageType,
         transportSpecific: TRANSPORT_SPECIFIC,
@@ -113,7 +121,7 @@ function buildHeader(
         domainNumber: 0,
         flags,
         correctionField: 0n,
-        sourcePortIdentity,
+        sourcePortIdentity: portIdentity(clockIdentity),
         sequenceId,
         controlField,
         logMessageInterval
@@ -127,27 +135,23 @@ function buildHeader(
  * @param clockIdentity - Our 8-byte EUI-64 clock identity.
  */
 export function encodeSync(sequenceId: number, clockIdentity: Buffer): Buffer {
-    const length = PTP_HEADER_LENGTH + 10;
-
-    // Flags are two-step (0x0200) and PTP timescale (0x0008).
     const header = buildHeader(
         PtpMessageType.Sync,
         clockIdentity,
         sequenceId,
-        length,
+        PTP_HEADER_LENGTH + 10,
         ControlField.Sync,
         LogInterval.Sync,
-        0x0208
+        Flags.TwoStep | Flags.Unicast | Flags.PtpTimescale
     );
 
-    const zeroTs = encodeTimestamp({seconds: 0n, nanoseconds: 0});
-
-    return Buffer.concat([header, zeroTs]);
+    return Buffer.concat([header, encodeTimestamp({seconds: 0n, nanoseconds: 0})]);
 }
 
 /**
  * Encodes a FollowUp message carrying the precise origin timestamp for the
- * preceding Sync: 44 bytes plus a 30-byte FollowUpInformation TLV.
+ * preceding Sync, with the 802.1AS FollowUpInformation TLV and the Apple
+ * clock identity TLV that a Mac sends: 96 bytes.
  *
  * @param sequenceId - Must match the preceding Sync.
  * @param clockIdentity - Our 8-byte EUI-64 clock identity.
@@ -159,61 +163,71 @@ export function encodeFollowUp(
     preciseOriginTimestamp: PtpTimestamp
 ): Buffer {
     const timestamp = encodeTimestamp(preciseOriginTimestamp);
-    const tlv = encodeFollowUpInfoTlv();
-    const length = PTP_HEADER_LENGTH + timestamp.length + tlv.length;
+    const followUpInfo = encodeFollowUpInfoTlv();
+    const appleClock = encodeAppleClockIdentityTlv(clockIdentity);
 
     const header = buildHeader(
         PtpMessageType.FollowUp,
         clockIdentity,
         sequenceId,
-        length,
+        PTP_HEADER_LENGTH + timestamp.length + followUpInfo.length + appleClock.length,
         ControlField.FollowUp,
         LogInterval.FollowUp,
-        0x0008
+        Flags.Unicast | Flags.PtpTimescale
     );
 
-    return Buffer.concat([header, timestamp, tlv]);
+    return Buffer.concat([header, timestamp, followUpInfo, appleClock]);
 }
 
 /**
- * Encodes a 64-byte Announce message advertising our grandmaster role.
+ * Encodes a 64-byte Announce message with {@link DEFAULT_CLOCK} as the grandmaster.
  *
  * @param clockIdentity - Our 8-byte EUI-64 clock identity, also the grandmasterIdentity.
- * @param priority1 - Grandmaster priority1; the default 248 is above "slave-only" and below the 246 of an Apple TV.
  */
-export function encodeAnnounce(
-    sequenceId: number,
-    clockIdentity: Buffer,
-    priority1: number = DEFAULT_PRIORITY_1,
-    priority2: number = DEFAULT_PRIORITY_2
-): Buffer {
-    const length = PTP_HEADER_LENGTH + 10 + 20;
-
+export function encodeAnnounce(sequenceId: number, clockIdentity: Buffer): Buffer {
     const header = buildHeader(
         PtpMessageType.Announce,
         clockIdentity,
         sequenceId,
-        length,
+        PTP_HEADER_LENGTH + 10 + 20,
         ControlField.AllOthers,
         LogInterval.Announce,
-        0x0008
+        Flags.Unicast | Flags.PtpTimescale
     );
 
-    const zeroTs = encodeTimestamp({seconds: 0n, nanoseconds: 0});
     const body = Buffer.alloc(20);
 
     body.writeInt16BE(DEFAULT_CURRENT_UTC_OFFSET, 0);
-    // body[2] reserved
-    body[3] = priority1;
-    body[4] = DEFAULT_CLOCK_CLASS;
-    body[5] = DEFAULT_CLOCK_ACCURACY;
-    body.writeUInt16BE(DEFAULT_OFFSET_SCALED_LOG_VARIANCE, 6);
-    body[8] = priority2;
+    body[3] = DEFAULT_CLOCK.priority1;
+    body[4] = DEFAULT_CLOCK.clockClass;
+    body[5] = DEFAULT_CLOCK.clockAccuracy;
+    body.writeUInt16BE(DEFAULT_CLOCK.offsetScaledLogVariance, 6);
+    body[8] = DEFAULT_CLOCK.priority2;
     clockIdentity.copy(body, 9, 0, 8);
     body.writeUInt16BE(0, 17);
     body[19] = DEFAULT_TIME_SOURCE;
 
-    return Buffer.concat([header, zeroTs, body]);
+    return Buffer.concat([header, encodeTimestamp({seconds: 0n, nanoseconds: 0}), body]);
+}
+
+/**
+ * Encodes a 44-byte DelayReq message, which a slave sends to its master. The
+ * origin timestamp stays zero; the slave keeps its own send time.
+ *
+ * @param clockIdentity - Our 8-byte EUI-64 clock identity.
+ */
+export function encodeDelayReq(sequenceId: number, clockIdentity: Buffer): Buffer {
+    const header = buildHeader(
+        PtpMessageType.DelayReq,
+        clockIdentity,
+        sequenceId,
+        PTP_HEADER_LENGTH + 10,
+        ControlField.DelayReq,
+        LogInterval.DelayReq,
+        Flags.Unicast | Flags.PtpTimescale
+    );
+
+    return Buffer.concat([header, encodeTimestamp({seconds: 0n, nanoseconds: 0})]);
 }
 
 /**
@@ -232,16 +246,15 @@ export function encodeDelayResp(
     requestingPortIdentity: Buffer
 ): Buffer {
     const timestamp = encodeTimestamp(receiveTimestamp);
-    const length = PTP_HEADER_LENGTH + timestamp.length + 10;
 
     const header = buildHeader(
         PtpMessageType.DelayResp,
         clockIdentity,
         sequenceId,
-        length,
+        PTP_HEADER_LENGTH + timestamp.length + 10,
         ControlField.DelayResp,
         LogInterval.DelayResp,
-        0x0008
+        Flags.Unicast | Flags.PtpTimescale
     );
 
     const requester = Buffer.alloc(10);
@@ -252,36 +265,36 @@ export function encodeDelayResp(
 }
 
 /**
- * Encodes a Signaling message that asks the peer to stop its Sync, Announce
- * and Pdelay messages, with 0x7E in all three fields of a MessageIntervalRequest
- * TLV. We send it when we yield the master role to a peer with a higher priority.
+ * Compares the grandmaster of an Announce with {@link DEFAULT_CLOCK} by the
+ * IEEE 1588 dataset comparison: priority1, clock class, accuracy, variance,
+ * priority2, then the identity. Lower wins on every field.
  *
- * @param clockIdentity - Our 8-byte EUI-64 clock identity.
- * @param targetPortIdentity - The 10-byte port identity of the peer.
+ * @returns True when the announced grandmaster is better than ours.
  */
-export function encodeSignalingStop(
-    sequenceId: number,
-    clockIdentity: Buffer,
-    targetPortIdentity: Buffer
-): Buffer {
-    const tlv = encodeMessageIntervalRequestTlv(0x7E, 0x7E, 0x7E);
-    const target = Buffer.alloc(10);
+export function isBetterMaster(announce: AnnounceBody, clockIdentity: Buffer): boolean {
+    const theirs = [
+        announce.grandmasterPriority1,
+        announce.grandmasterClockQuality.clockClass,
+        announce.grandmasterClockQuality.clockAccuracy,
+        announce.grandmasterClockQuality.offsetScaledLogVariance,
+        announce.grandmasterPriority2
+    ];
 
-    targetPortIdentity.copy(target, 0, 0, 10);
+    const ours = [
+        DEFAULT_CLOCK.priority1,
+        DEFAULT_CLOCK.clockClass,
+        DEFAULT_CLOCK.clockAccuracy,
+        DEFAULT_CLOCK.offsetScaledLogVariance,
+        DEFAULT_CLOCK.priority2
+    ];
 
-    const length = PTP_HEADER_LENGTH + target.length + tlv.length;
+    for (let i = 0; i < ours.length; i++) {
+        if (theirs[i] !== ours[i]) {
+            return theirs[i] < ours[i];
+        }
+    }
 
-    const header = buildHeader(
-        PtpMessageType.Signaling,
-        clockIdentity,
-        sequenceId,
-        length,
-        ControlField.AllOthers,
-        LogInterval.Signaling,
-        0x0008
-    );
-
-    return Buffer.concat([header, target, tlv]);
+    return Buffer.compare(announce.grandmasterIdentity, clockIdentity) < 0;
 }
 
 /**

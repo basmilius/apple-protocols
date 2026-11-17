@@ -214,10 +214,15 @@ export class BufferedAudioStream {
         this.#streamId = Number(stream.streamID ?? 0);
         this.#context.logger.info('[audio]', `Buffered stream ${this.#streamId} on port ${port}, receiver buffer ${stream.audioBufferSize ?? '?'} bytes`);
 
-        await this.#expectOk(this.#control.setMagicCookie(this.#path, {
+        // An Apple receiver builds the ALAC cookie itself from the format and answers 501; a Sonos takes it.
+        const cookie = await this.#control.setMagicCookie(this.#path, {
             magicCookie: toArrayBuffer(alacMagicCookie(this.#format.bitDepth)),
             magicCookieID: randomInt64()
-        }), 'SETMAGICCOOKIE');
+        });
+
+        if (!cookie.ok && cookie.status !== 501) {
+            throw new PlaybackError(`SETMAGICCOOKIE failed: ${cookie.status} ${cookie.statusText}`);
+        }
 
         await this.#expectOk(this.#control.setAudioMode('default'), 'POST /audioMode');
         await this.#connect();

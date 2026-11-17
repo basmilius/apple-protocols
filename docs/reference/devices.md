@@ -379,7 +379,7 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | `ReceiverTarget` | `{address: string; id?: string; airplay?: ServiceEndpoint; raop?: ServiceEndpoint}` |
 | `ReceiverTransport` | `'airplay' \| 'raop'` |
 | `GroupDevice` | `AppleTV \| HomePod \| Receiver` |
-| `StreamAudioGroupOptions` | `{volume?: number; signal?: AbortSignal}`. `volume` is the start volume of every member, 0 to 1; -20 dB when omitted. The signal stops the group |
+| `StreamAudioGroupOptions` | `{volume?: number; redundancy?: number; signal?: AbortSignal}`. `volume` is the start volume of every member, 0 to 1; -20 dB when omitted. `redundancy` holds for every member, as in `StreamAudioOptions`. The signal stops the group |
 | `GroupMemberOptions` | `{volume?: number}`, the start volume of a member that `add()` joins; the group's start volume when omitted |
 | `GroupPlaybackEventMap` | `change`, `memberEnded` |
 | `ServiceEndpoint` | `{port?: number; txt?: Readonly<Record<string, string>>}` |
@@ -433,7 +433,7 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | `AnimatedArtwork` | `{format: string; url: string \| null; source?: 'device' \| 'apple-music'}` |
 | `AudioSource` | The audio source interface of `@apple-protocols/airplay`, re-exported |
 | `PlayUrlOptions` | `{position?: number; signal?: AbortSignal}` |
-| `StreamAudioOptions` | `{volume?: number; signal?: AbortSignal}`; volume is 0 to 1 |
+| `StreamAudioOptions` | `{volume?: number; redundancy?: number; signal?: AbortSignal}`; volume is 0 to 1. `redundancy` (0 to 7, 0 when omitted) is how many earlier packets go out again after each new packet; the device then sends no retransmission requests. Another value throws a `RangeError`. A RAOP stream of a `Receiver` ignores it |
 | `ServiceRecord` | `{name: string; port: number; txt: Readonly<Record<string, string>>}` |
 | `DiscoveredDevice` | `{id; name; address; addresses: readonly string[]; model: DeviceModel; modelName; family: DeviceFamily; mac: string \| null; auth?: AuthPlan; target: DeviceTarget; services: {airplay?; companionLink?; raop?: ServiceRecord}}` |
 | `DiscoverOptions` | `{useCache?: boolean}`; default true. The type of `@apple-protocols/core/discovery`, re-exported |

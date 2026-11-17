@@ -5,7 +5,7 @@ import { type AirPlaySession, type AudioLink, openAudioLink } from '../session';
 import { streamWithTiming } from './pacing';
 import type { AudioSource } from './source';
 import { AudioSourceSession } from './sourceSession';
-import { type AudioAnchor, type AudioStreamJoin, type AudioStreamStats, GROUP_LATENCY, takeAnchor } from './stream';
+import { type AudioAnchor, type AudioStreamJoin, type AudioStreamStats, checkRedundancy, GROUP_LATENCY, takeAnchor } from './stream';
 
 /** A fresh audio session starts silent, so a member gets an audible volume. */
 const DEFAULT_VOLUME_DB = -20;
@@ -20,6 +20,9 @@ export type GroupAudioMemberOptions = {
 };
 
 export type GroupAudioOptions = {
+    /** The redundancy of every member's stream, 0 to 7, as in `streamAudio()`; 0 when omitted. */
+    readonly redundancy?: number;
+
     /** Stops the group when aborted, as {@link GroupAudioPlayback.stop} does. */
     readonly signal?: AbortSignal;
 };
@@ -41,7 +44,14 @@ export type GroupAudioEventMap = {
 };
 
 /** Package-internal: opens the connection of a member and prepares its stream to join the group. */
-export type OpenGroupMember = (session: AirPlaySession, volumeDb: number, join: AudioStreamJoin, signal: AbortSignal) => Promise<AudioLink>;
+export type OpenGroupMember = (session: AirPlaySession, options: GroupMemberLink, join: AudioStreamJoin) => Promise<AudioLink>;
+
+/** Package-internal: what a member's connection opens with. */
+export type GroupMemberLink = {
+    readonly volumeDb: number;
+    readonly redundancy: number;
+    readonly signal: AbortSignal;
+};
 
 type Member = {
     readonly session: AirPlaySession;
@@ -68,6 +78,7 @@ const starts = new WeakMap<GroupAudioPlayback, Promise<void>>();
  *
  * @throws {SetupError} When a session has no timing, or the list is empty or holds a session twice.
  * @throws {ConnectionClosedError} When the signal aborted before a member joined.
+ * @throws {RangeError} When `redundancy` is not a whole number from 0 to 7.
  */
 export async function streamAudioGroup(source: AudioSource, members: readonly GroupAudioMemberOptions[], options: GroupAudioOptions = {}): Promise<GroupAudioPlayback> {
     return await startGroup(source, members, options, openMember);
@@ -84,6 +95,7 @@ export async function startGroup(source: AudioSource, members: readonly GroupAud
     }
 
     try {
+        checkRedundancy(options.redundancy);
         members.forEach(member => assertTiming(member.session));
     } catch (err) {
         await source.stop();
@@ -130,6 +142,7 @@ export class GroupAudioPlayback extends EventEmitter<GroupAudioEventMap> {
     readonly #logger: Logger;
     readonly #members: Map<AirPlaySession, Member> = new Map();
     readonly #open: OpenGroupMember;
+    readonly #redundancy: number;
     readonly #source: AudioSourceSession;
     #anchor?: AudioAnchor;
     #ended: Promise<void>;
@@ -145,6 +158,7 @@ export class GroupAudioPlayback extends EventEmitter<GroupAudioEventMap> {
 
         this.#logger = members[0].session.context.logger;
         this.#open = open;
+        this.#redundancy = options.redundancy ?? 0;
         this.#source = new AudioSourceSession(source);
 
         options.signal?.addEventListener('abort', () => this.stop(), {once: true, signal: this.#controller.signal});
@@ -279,7 +293,11 @@ export class GroupAudioPlayback extends EventEmitter<GroupAudioEventMap> {
         let link: AudioLink;
 
         try {
-            link = await this.#open(member.session, volumeDb, join, AbortSignal.any([member.abort.signal, this.#controller.signal]));
+            link = await this.#open(member.session, {
+                volumeDb,
+                redundancy: this.#redundancy,
+                signal: AbortSignal.any([member.abort.signal, this.#controller.signal])
+            }, join);
         } catch (err) {
             if (this.#members.get(member.session) === member) {
                 this.#members.delete(member.session);
@@ -451,8 +469,9 @@ export class GroupAudioPlayback extends EventEmitter<GroupAudioEventMap> {
     }
 }
 
-async function openMember(session: AirPlaySession, volumeDb: number, join: AudioStreamJoin, signal: AbortSignal): Promise<AudioLink> {
-    const link = await openAudioLink(session, {volumeDb, signal});
+async function openMember(session: AirPlaySession, options: GroupMemberLink, join: AudioStreamJoin): Promise<AudioLink> {
+    const {signal} = options;
+    const link = await openAudioLink(session, options);
 
     try {
         await link.stream.setup();

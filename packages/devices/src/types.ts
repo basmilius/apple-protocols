@@ -509,6 +509,13 @@ export type StreamAudioOptions = {
      */
     readonly volume?: number;
 
+    /**
+     * How many earlier packets go out again after each new packet, 0 to 7; 0 when omitted. Each
+     * packet then reaches the device `redundancy + 1` times, and the device no longer asks for
+     * retransmissions. It costs `redundancy + 1` times the bandwidth. A RAOP stream ignores it.
+     */
+    readonly redundancy?: number;
+
     readonly signal?: AbortSignal;
 };
 

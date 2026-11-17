@@ -26,6 +26,7 @@ export function AudioPanel({deviceId}: PanelProps) {
     const [source, setSource] = useState<AudioSourceSpec>(DEFAULT_SOURCE);
     const [volumeDb, setVolumeDb] = useState(-20);
     const [muted, setMuted] = useState(false);
+    const [redundancy, setRedundancy] = useState(0);
     const action = useAsyncAction();
 
     if (device === null || deviceId === null) {
@@ -78,8 +79,14 @@ export function AudioPanel({deviceId}: PanelProps) {
                         </ControlRow>
                     </Section>
 
+                    <Section title="Redundancy" icon={ICONS.audio}>
+                        <ControlRow label="Repeats" icon={ICONS.audio} value={redundancy === 0 ? 'Off' : `${redundancy}`} hint="After each new packet the stream sends this many earlier packets again, unchanged. SETUP announces it as redundantAudio and the receiver stops asking for retransmissions. A Receiver streaming over RAOP ignores it.">
+                            <Slider label="Earlier packets sent again" value={redundancy} min={0} max={7} step={1} heading={false} className="w-full" disabled={playing} onValueChange={setRedundancy}/>
+                        </ControlRow>
+                    </Section>
+
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button variant="primary" size="sm" disabled={!canStream || playing || action.busy} onClick={() => void action.run(() => invoke('audio:stream', {deviceId, source, volumeDb: muted ? MUTED_DB : volumeDb}))}>
+                        <Button variant="primary" size="sm" disabled={!canStream || playing || action.busy} onClick={() => void action.run(() => invoke('audio:stream', {deviceId, source, volumeDb: muted ? MUTED_DB : volumeDb, redundancy}))}>
                             <Icon icon={ICONS.audio} size={14}/>
                             Start stream
                         </Button>

@@ -49,6 +49,9 @@ export type StreamRequest = {
 
     /** -144 mutes, 0 is the loudest the receiver accepts. */
     readonly volumeDb?: number;
+
+    /** Earlier packets sent again after each new one, 0 to 7; 0 when omitted. */
+    readonly redundancy?: number;
 };
 
 /** The source buffer of a running PCM stream. */

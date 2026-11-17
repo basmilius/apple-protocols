@@ -228,9 +228,9 @@ The IEEE 1588 (PTP) node of a process. It owns the two PTP sockets on UDP 319 an
 | `RemoteControlChannels` | `{data: DataChannel; events: EventChannel}` |
 | `RemoteControlOptions` | `{subscribe?(data: DataChannel): void}` |
 | `PlayUrlOptions` | `{position?: number; signal?: AbortSignal}` |
-| `StreamAudioOptions` | `{volumeDb?: number; signal?: AbortSignal}` |
+| `StreamAudioOptions` | `{volumeDb?: number; redundancy?: number; signal?: AbortSignal}`. `redundancy` (0 to 7, 0 when omitted) is how many earlier packets go out again after each new packet; SETUP announces it as `redundantAudio` and the receiver then sends no NACKs. Another value throws a `RangeError` |
 | `GroupAudioMemberOptions` | `{session: AirPlaySession; volumeDb?: number}`; -20 dB when `volumeDb` is omitted |
-| `GroupAudioOptions` | `{signal?: AbortSignal}`; the signal stops the group |
+| `GroupAudioOptions` | `{redundancy?: number; signal?: AbortSignal}`; `redundancy` holds for every member, as in `StreamAudioOptions`. The signal stops the group |
 | `GroupAudioMemberState` | `'joining' \| 'playing'` |
 | `GroupAudioMember` | `{session: AirPlaySession; state: GroupAudioMemberState; stats: AudioStreamStats \| null}`; `stats` is null while the member joins |
 | `GroupAudioEventMap` | `memberEnded` |

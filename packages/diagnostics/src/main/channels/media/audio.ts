@@ -242,6 +242,10 @@ export function registerAudioChannels(context: ChannelContext): void {
             throw new RangeError('Volume must be between -144 and 0 dB.');
         }
 
+        if (request.redundancy !== undefined && (!Number.isInteger(request.redundancy) || request.redundancy < 0 || request.redundancy > 7)) {
+            throw new RangeError('Redundancy must be a whole number from 0 to 7.');
+        }
+
         const discovered = discoveredOf(request.deviceId);
         const state = stateOf(request.deviceId);
 
@@ -289,7 +293,7 @@ export function registerAudioChannels(context: ChannelContext): void {
 
         push(request.deviceId);
 
-        const running = (receiver ?? mediaOf(request.deviceId)).streamAudio(built.source, {volume: fractionOf(volumeDb)}).then(playback => {
+        const running = (receiver ?? mediaOf(request.deviceId)).streamAudio(built.source, {volume: fractionOf(volumeDb), redundancy: request.redundancy}).then(playback => {
             if (state.generation === generation) {
                 state.audioPlayback = playback;
             }

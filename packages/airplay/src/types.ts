@@ -93,6 +93,13 @@ export type StreamAudioOptions = {
     /** Stream volume in dB, -144 (silent) to 0. A fresh audio session starts silent, so -20 when omitted. */
     readonly volumeDb?: number;
 
+    /**
+     * How many earlier packets go out again after each new packet, 0 to 7; 0 when omitted. Each
+     * packet then reaches the receiver `redundancy + 1` times, and the receiver no longer asks for
+     * retransmissions. It costs `redundancy + 1` times the bandwidth.
+     */
+    readonly redundancy?: number;
+
     /** Cancels the setup, or ends the stream, when aborted. */
     readonly signal?: AbortSignal;
 };

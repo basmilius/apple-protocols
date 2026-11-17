@@ -144,7 +144,7 @@ export class Receiver {
         try {
             stream = this.transport === 'raop'
                 ? await this.#streamRaop(source, await this.#beforeStream(source, () => this.#raopTiming(signal)), signal, options.volume)
-                : await this.#streamAirPlay(source, await this.#beforeStream(source, () => this.#airPlayTiming(signal)), signal, options.volume);
+                : await this.#streamAirPlay(source, await this.#beforeStream(source, () => this.#airPlayTiming(signal)), signal, options);
         } catch (err) {
             this.#finish(running);
 
@@ -234,12 +234,13 @@ export class Receiver {
         }
     }
 
-    async #streamAirPlay(source: AudioSource, timing: Timing, signal: AbortSignal, volume?: number): Promise<Stream> {
+    async #streamAirPlay(source: AudioSource, timing: Timing, signal: AbortSignal, options: StreamAudioOptions): Promise<Stream> {
         const session = await this.#beforeStream(source, () => this.#connectAirPlay(timing, signal));
 
         try {
             const playback = await session.streamAudio(source, {
-                volumeDb: volume === undefined ? DEFAULT_VOLUME_DB : toDecibels(volume),
+                volumeDb: options.volume === undefined ? DEFAULT_VOLUME_DB : toDecibels(options.volume),
+                redundancy: options.redundancy,
                 signal
             });
 

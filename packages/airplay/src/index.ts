@@ -17,6 +17,7 @@ export type {
     RemoteControlChannels,
     RemoteControlOptions,
     SessionCloseReason,
+    StreamAudioMode,
     StreamAudioOptions,
     TimingProtocol
 } from './types';
@@ -44,6 +45,14 @@ export type {
 export {
     AudioPlayback
 } from './audio/playback';
+
+export {
+    BufferedAudioPlayback
+} from './audio/bufferedPlayback';
+
+export type {
+    BufferedAudioStats
+} from './audio/buffered';
 
 export {
     GroupAudioPlayback,

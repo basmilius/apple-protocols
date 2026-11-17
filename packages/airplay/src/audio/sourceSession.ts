@@ -20,6 +20,10 @@ export class AudioSourceSession implements AudioSource {
         return this.#stopped;
     }
 
+    get canSeek(): boolean {
+        return typeof this.#source.seek === 'function';
+    }
+
     start(): Promise<void> {
         if (this.#stopped) {
             return Promise.resolve();
@@ -56,6 +60,15 @@ export class AudioSourceSession implements AudioSource {
         }
 
         return this.#stopping ??= Promise.resolve(this.#starting).catch(() => {}).then(() => this.#source.stop());
+    }
+
+    /** Passes the seek to the source; the caller checks {@link canSeek} first. */
+    async seek(seconds: number): Promise<void> {
+        if (this.#stopped) {
+            return;
+        }
+
+        await this.#source.seek(seconds);
     }
 
     async reset(): Promise<void> {

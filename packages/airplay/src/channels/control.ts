@@ -95,9 +95,14 @@ export class ControlChannel extends RtspClient {
         return await this.exchange('FLUSH', uri, {headers, allowError: true});
     }
 
-    /** Flushes buffered audio, optionally limited by flushFromSeq/TS and flushUntilSeq/TS headers. */
-    async flushBuffered(uri: string, headers: Record<string, string> = {}): Promise<Response> {
-        return await this.exchange('FLUSHBUFFERED', uri, {headers, allowError: true});
+    /**
+     * Drops audio of a buffered stream (type 103) from the receiver's buffer. The binary plist body
+     * names the end, `flushUntilSeq` with `flushUntilTS` or `flushUntilMediaTimeValue` and
+     * `flushUntilMediaTimeScale`, and optionally a start, the same keys with `flushFrom`. Without a
+     * start the receiver drops every packet before the end.
+     */
+    async flushBuffered(uri: string, body: Record<string, unknown>): Promise<Response> {
+        return await this.exchange('FLUSHBUFFERED', uri, {body, allowError: true});
     }
 
     async get(path: string, headers: Record<string, string> = {}, timeout: number = HTTP_TIMEOUT): Promise<Response> {
@@ -144,6 +149,25 @@ export class ControlChannel extends RtspClient {
             body: `${parameter}: ${value}\r\n`,
             allowError: true
         });
+    }
+
+    /** Sends the decoder configuration of a buffered stream, `magicCookie` and `magicCookieID`, as a binary plist. */
+    async setMagicCookie(path: string, body: Record<string, unknown>): Promise<Response> {
+        return await this.exchange('SETMAGICCOOKIE', path, {body, allowError: true});
+    }
+
+    /**
+     * Starts a buffered stream at a media time and lets the receiver pick when: `rate` 1 with
+     * `mediaTimeValue` and `mediaTimeScale`. The answer holds the anchor, the media time and the
+     * network time on the receiver's PTP clock it renders at.
+     */
+    async setRate(path: string, body: Record<string, unknown>): Promise<Response> {
+        return await this.exchange('SETRATE', path, {body, allowError: true});
+    }
+
+    /** Sets the rate of a buffered stream with an anchor of the sender's choice; `rate` 0 pauses. */
+    async setRateAnchorTime(path: string, body: Record<string, unknown>): Promise<Response> {
+        return await this.exchange('SETRATEANCHORTIME', path, {body, allowError: true});
     }
 
     /**
@@ -204,5 +228,10 @@ export class ControlChannel extends RtspClient {
 
             return undefined;
         }
+    }
+
+    /** Ends streams of the session, such as `{streamID, type: 103}`, and keeps the session itself. */
+    async teardownStreams(path: string, streams: readonly Record<string, unknown>[]): Promise<Response> {
+        return await this.exchange('TEARDOWN', path, {body: {streams: [...streams]}, allowError: true});
     }
 }

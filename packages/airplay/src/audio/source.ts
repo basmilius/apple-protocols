@@ -16,6 +16,12 @@ export interface AudioSource {
     /** Rewinds the source so it can be read again. */
     reset(): Promise<void>;
 
+    /**
+     * Moves the read position to `seconds` from the start. Optional; a buffered stream offers
+     * `seek()` only for a source that has it.
+     */
+    seek?(seconds: number): Promise<void>;
+
     /** Starts the underlying decoders or streams. */
     start(): Promise<void>;
 

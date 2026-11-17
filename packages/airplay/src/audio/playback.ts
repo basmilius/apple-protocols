@@ -7,6 +7,10 @@ import type { AudioStream, AudioStreamStats } from './stream';
  * end when the source runs out, on {@link stop}, or when the session it came from ends.
  */
 export class AudioPlayback {
+    get mode(): 'realtime' {
+        return 'realtime';
+    }
+
     /**
      * Settles when streaming is over: resolves once the source ran out and TEARDOWN went out,
      * rejects when the stream failed or was stopped halfway.

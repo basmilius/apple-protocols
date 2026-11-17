@@ -5,6 +5,8 @@ import { Plist } from '@apple-protocols/core/encoding';
 import type { AccessoryKeys } from '@apple-protocols/core/pairing';
 import { type CloseReason, Context } from '@apple-protocols/core/transport';
 import { AirPlayFeatureFlags, hasFeatureFlag, needsAuthSetup, SENDER_FEATURES_AUDIO, SENDER_FEATURES_REMOTE_CONTROL } from './airplayFeatures';
+import { BufferedAudioStream, selectBufferedFormat } from './audio/buffered';
+import { BufferedAudioPlayback } from './audio/bufferedPlayback';
 import { selectAudioFormat } from './audio/format';
 import { AudioPlayback } from './audio/playback';
 import type { AudioSource } from './audio/source';
@@ -358,15 +360,23 @@ export class AirPlaySession extends EventEmitter<EventMap> {
 
     /**
      * Streams PCM audio on a connection of its own. Resolves once the audio stream is set up;
-     * {@link AudioPlayback.ended} settles when the source ran out and the stream is torn down.
-     * The source is stopped in every case. The stream sends PCM, or ALAC when the receiver does not
-     * take PCM.
+     * `ended` settles when the source ran out and the stream is torn down. The source is stopped
+     * in every case. A realtime stream sends PCM, or ALAC when the receiver does not take PCM. A
+     * buffered stream (`mode: 'buffered'`, experimental) sends ALAC ahead over TCP and returns a
+     * {@link BufferedAudioPlayback} that pauses, resumes and seeks.
      *
-     * @throws {PlaybackError} When the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo.
+     * @throws {PlaybackError} When the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo; for a buffered stream, when it takes no ALAC there, does not advertise buffered audio or the session is not on PTP.
      * @throws {SetupError} When the session has no timing ({@link timingProtocol} `none`) or a SETUP fails.
      * @throws {RangeError} When `redundancy` is not a whole number from 0 to 7.
      */
-    async streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<AudioPlayback> {
+    streamAudio(source: AudioSource, options: StreamAudioOptions & {readonly mode: 'buffered'}): Promise<BufferedAudioPlayback>;
+    streamAudio(source: AudioSource, options?: StreamAudioOptions & {readonly mode?: 'realtime'}): Promise<AudioPlayback>;
+    streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<AudioPlayback | BufferedAudioPlayback>;
+    async streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<AudioPlayback | BufferedAudioPlayback> {
+        if (options.mode === 'buffered') {
+            return await this.#streamBuffered(source, options);
+        }
+
         const sourceSession = new AudioSourceSession(source);
 
         try {
@@ -382,6 +392,41 @@ export class AirPlaySession extends EventEmitter<EventMap> {
             }
 
             return new AudioPlayback(session, stream, sourceSession);
+        } catch (err) {
+            await sourceSession.stop();
+
+            throw options.signal?.aborted ? new ConnectionClosedError('Audio stream cancelled.') : err;
+        }
+    }
+
+    async #streamBuffered(source: AudioSource, options: StreamAudioOptions): Promise<BufferedAudioPlayback> {
+        const sourceSession = new AudioSourceSession(source);
+
+        try {
+            if (this.#timingProtocol !== 'ptp') {
+                throw new PlaybackError('A buffered audio stream needs a session on PTP timing; use a realtime stream instead.');
+            }
+
+            if (!this.hasFeature(AirPlayFeatureFlags.SupportsBufferedAudio)) {
+                throw new PlaybackError('This receiver does not advertise buffered audio; use a realtime stream instead.');
+            }
+
+            selectBufferedFormat(this.#info.info, this.#info.features);
+
+            const dedicated = await this.#spawn(options.signal);
+
+            try {
+                const stream = await dedicated.#openBufferedAudio(options.volumeDb ?? DEFAULT_VOLUME_DB);
+
+                await stream.setup();
+                dedicated.#checkpoint();
+
+                return new BufferedAudioPlayback(dedicated, stream, sourceSession);
+            } catch (err) {
+                dedicated.#end('local');
+
+                throw dedicated.#interrupted(err, 'Audio stream cancelled.');
+            }
         } catch (err) {
             await sourceSession.stop();
 
@@ -410,6 +455,41 @@ export class AirPlaySession extends EventEmitter<EventMap> {
     async #openAudio(volumeDb: number, options: AudioStreamOptions): Promise<AudioLink> {
         const format = selectAudioFormat(this.#info.info, this.#info.features);
 
+        await this.#openAudioSession(volumeDb);
+
+        const stream = new AudioStream({
+            context: this.#context,
+            control: this.#control,
+            address: this.#target.address,
+            format,
+            ptp: this.#clock
+        }, options);
+
+        this.signal.addEventListener('abort', () => stream.close(), {once: true});
+
+        return {session: this, stream};
+    }
+
+    async #openBufferedAudio(volumeDb: number): Promise<BufferedAudioStream> {
+        const format = selectBufferedFormat(this.#info.info, this.#info.features);
+
+        await this.#openAudioSession(volumeDb);
+
+        const stream = new BufferedAudioStream({
+            context: this.#context,
+            control: this.#control,
+            address: this.#target.address,
+            format,
+            ptp: this.#clock
+        });
+
+        this.signal.addEventListener('abort', () => stream.close(), {once: true});
+
+        return stream;
+    }
+
+    /** The audio session SETUP, the event channel, RECORD, SETPEERS, the start volume and the keepalive. */
+    async #openAudioSession(volumeDb: number): Promise<void> {
         const body: Record<string, unknown> = {
             ...this.#setupBody(SENDER_FEATURES_AUDIO),
             groupContainsGroupLeader: false,
@@ -434,18 +514,6 @@ export class AirPlaySession extends EventEmitter<EventMap> {
         this.#checkpoint();
 
         this.#startKeepalive();
-
-        const stream = new AudioStream({
-            context: this.#context,
-            control: this.#control,
-            address: this.#target.address,
-            format,
-            ptp: this.#clock
-        }, options);
-
-        this.signal.addEventListener('abort', () => stream.close(), {once: true});
-
-        return {session: this, stream};
     }
 
     async #startUrlPlayback(url: string, position: number): Promise<UrlPlayback> {

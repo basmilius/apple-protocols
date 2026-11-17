@@ -1,5 +1,5 @@
 import type { AudioSource } from '@apple-protocols/airplay';
-import { AUDIO_BYTES_PER_CHANNEL, AUDIO_CHANNELS } from './const';
+import { AUDIO_BYTES_PER_CHANNEL, AUDIO_CHANNELS, AUDIO_SAMPLE_RATE } from './const';
 
 /** PCM-buffer source with shared reading and lifecycle methods. Subclasses supply the buffer, duration and optional frame size. */
 export abstract class BufferAudioSource implements AudioSource {
@@ -49,6 +49,18 @@ export abstract class BufferAudioSource implements AudioSource {
     /** Reads from the start again. */
     async reset(): Promise<void> {
         this.#offset = 0;
+    }
+
+    /** Moves the read position to `seconds` from the start, clamped to the buffer, on a frame boundary. */
+    async seek(seconds: number): Promise<void> {
+        if (!Number.isFinite(seconds)) {
+            throw new RangeError('Seek position must be a finite number of seconds.');
+        }
+
+        const frameCount = this.#buffer.length / this.#frameSize;
+        const frame = Math.min(frameCount, Math.max(0, Math.round(seconds * AUDIO_SAMPLE_RATE)));
+
+        this.#offset = frame * this.#frameSize;
     }
 
     /** Does nothing; the buffer is ready. */

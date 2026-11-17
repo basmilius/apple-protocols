@@ -12,7 +12,10 @@ export type Method =
     | 'POST'
     | 'PUT'
     | 'RECORD'
+    | 'SETMAGICCOOKIE'
     | 'SETPEERS'
+    | 'SETRATE'
+    | 'SETRATEANCHORTIME'
     | 'SETUP'
     | 'SET_PARAMETER'
     | 'TEARDOWN';

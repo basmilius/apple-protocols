@@ -63,23 +63,24 @@ export function selectAudioFormat(info: Record<string, any>, features: bigint = 
 }
 
 /**
- * The bit indices of `audioFormat` the receiver takes for a realtime audio stream, or null when
- * nothing says. The first source that names a format decides:
+ * The bit indices of `audioFormat` the receiver takes for a stream type, realtime (`audioStream`)
+ * when omitted, buffered (`bufferStream`) otherwise, or null when nothing says. The first source
+ * that names a format decides:
  *
- * 1. `supportedFormats.audioStream`, the mask a sender reads for this stream type;
- * 2. `supportedAudioFormatsExtended.audioStream`, a list of indices that receivers of other brands
+ * 1. `supportedFormats[streamType]`, the mask a sender reads for this stream type;
+ * 2. `supportedAudioFormatsExtended[streamType]`, a list of indices that receivers of other brands
  *    send instead;
- * 3. `supportedAudioFormats`, an older mask;
+ * 3. `supportedAudioFormats`, an older mask for both stream types;
  * 4. the format bits of `features`, the way a sender fills in a missing `supportedFormats`.
  */
-export function advertisedFormats(info: Record<string, any>, features: bigint = 0n): number[] | null {
-    const mask = toMask(info.supportedFormats?.audioStream);
+export function advertisedFormats(info: Record<string, any>, features: bigint = 0n, streamType: 'audioStream' | 'bufferStream' = 'audioStream'): number[] | null {
+    const mask = toMask(info.supportedFormats?.[streamType]);
 
     if (mask !== 0n) {
         return maskIndices(mask);
     }
 
-    const extended = info.supportedAudioFormatsExtended?.audioStream;
+    const extended = info.supportedAudioFormatsExtended?.[streamType];
 
     if (Array.isArray(extended) && extended.length > 0) {
         return extended.map(Number).filter(Number.isInteger);

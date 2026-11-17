@@ -89,6 +89,9 @@ export type PlayUrlOptions = {
     readonly signal?: AbortSignal;
 };
 
+/** How an audio stream travels: realtime RTP (type 96) or a buffered stream (type 103). */
+export type StreamAudioMode = 'realtime' | 'buffered';
+
 export type StreamAudioOptions = {
     /** Stream volume in dB, -144 (silent) to 0. A fresh audio session starts silent, so -20 when omitted. */
     readonly volumeDb?: number;
@@ -96,9 +99,17 @@ export type StreamAudioOptions = {
     /**
      * How many earlier packets go out again after each new packet, 0 to 7; 0 when omitted. Each
      * packet then reaches the receiver `redundancy + 1` times, and the receiver no longer asks for
-     * retransmissions. It costs `redundancy + 1` times the bandwidth.
+     * retransmissions. It costs `redundancy + 1` times the bandwidth. Realtime streams only; a
+     * buffered stream runs over TCP and ignores it.
      */
     readonly redundancy?: number;
+
+    /**
+     * `realtime` (default) sends RTP over UDP at the pace of playback. `buffered` (experimental)
+     * sends ALAC over TCP well ahead and returns a playback that pauses, resumes and seeks; it
+     * needs a session on PTP.
+     */
+    readonly mode?: StreamAudioMode;
 
     /** Cancels the setup, or ends the stream, when aborted. */
     readonly signal?: AbortSignal;

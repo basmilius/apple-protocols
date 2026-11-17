@@ -520,7 +520,7 @@ export type StreamAudioOptions = {
     /**
      * `realtime` (default) streams RTP at the pace of playback. `buffered` (experimental) sends
      * ALAC well ahead over TCP and returns a `BufferedPlayback` that pauses, resumes and
-     * seeks. It needs AirPlay on PTP and a receiver that takes ALAC for buffered audio; RAOP has no
+     * seeks. It needs AirPlay on PTP and a receiver that takes ALAC at 44100 Hz for buffered audio; RAOP has no
      * buffered stream.
      */
     readonly mode?: StreamAudioMode;

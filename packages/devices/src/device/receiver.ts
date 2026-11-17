@@ -127,7 +127,7 @@ export class Receiver {
      * @throws {CredentialsError} When an AirPlay receiver needs credentials from a PIN pairing.
      * @throws {SetupError} When the given PTP node cannot serve an AirPlay receiver and there is no timing server to fall back on.
      * @throws {UnavailableError} When there is no timing: `timing: false`, or the shared timing could not start; for a buffered stream, when the receiver streams over RAOP.
-     * @throws {PlaybackError} For a buffered stream, when the session is not on PTP or the receiver takes no ALAC for buffered audio.
+     * @throws {PlaybackError} For a buffered stream, when the session is not on PTP or the receiver takes no ALAC at 44100 Hz for buffered audio.
      */
     streamAudio(source: AudioSource, options: StreamAudioOptions & {readonly mode: 'buffered'}): Promise<BufferedPlayback>;
     streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>;

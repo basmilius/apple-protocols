@@ -9,7 +9,8 @@ import { AUDIO_BYTES_PER_CHANNEL, AUDIO_CHANNELS, AUDIO_FRAMES_PER_PACKET, AUDIO
 import type { PtpClockLink } from '../timing/ptp';
 import { ptpNowNs } from '../timing/ptp/timestamp';
 import { randomInt32, randomInt64 } from '../utils';
-import { ALAC, advertisedFormats, type AudioStreamFormat } from './format';
+import { alacMagicCookie } from './alac';
+import { ALAC, ALAC_24, advertisedFormats, type AudioStreamFormat, bitIndex, formatName } from './format';
 import type { AudioSourceSession } from './sourceSession';
 
 /** SETUP `type` of a buffered audio stream. */
@@ -71,40 +72,27 @@ type Anchor = {
 
 /**
  * Picks the format of a buffered stream from the receiver's `/info` and features: ALAC
- * 44100/16/2, also when neither names a format.
+ * 44100/16/2 when the receiver lists it or nothing names a format, otherwise ALAC 44100/24/2.
+ * Apple receivers list ALAC for a buffered stream only at 24 bits.
  *
- * @throws {PlaybackError} When the receiver names buffered formats, but not ALAC.
+ * @throws {PlaybackError} When the receiver names buffered formats, but no ALAC at 44100 Hz.
  */
 export function selectBufferedFormat(info: Record<string, any>, features: bigint = 0n): AudioStreamFormat {
     const advertised = advertisedFormats(info, features, 'bufferStream');
 
-    if (advertised === null || advertised.includes(Math.log2(ALAC.audioFormat))) {
+    if (advertised === null) {
         return ALAC;
     }
 
-    throw new PlaybackError(`The receiver takes no ALAC for a buffered stream (formats ${advertised.join(', ')}); a buffered stream sends ALAC only. Use a realtime stream instead.`);
-}
+    const format = [ALAC, ALAC_24].find((candidate) => advertised.includes(bitIndex(candidate.audioFormat)));
 
-/**
- * The 24-byte ALACSpecificConfig of the stream: 352 frames per packet, 16 bits, the standard
- * Rice parameters (40, 10, 14), two channels, a maximum run of 255 and 44100 Hz.
- */
-function alacMagicCookie(): Buffer {
-    const cookie = Buffer.alloc(24);
+    if (format) {
+        return format;
+    }
 
-    cookie.writeUInt32BE(AUDIO_FRAMES_PER_PACKET, 0);
-    cookie.writeUInt8(0, 4);
-    cookie.writeUInt8(AUDIO_BYTES_PER_CHANNEL * 8, 5);
-    cookie.writeUInt8(40, 6);
-    cookie.writeUInt8(10, 7);
-    cookie.writeUInt8(14, 8);
-    cookie.writeUInt8(AUDIO_CHANNELS, 9);
-    cookie.writeUInt16BE(255, 10);
-    cookie.writeUInt32BE(0, 12);
-    cookie.writeUInt32BE(0, 16);
-    cookie.writeUInt32BE(AUDIO_SAMPLE_RATE, 20);
+    const names = advertised.map(formatName).join(', ');
 
-    return cookie;
+    throw new PlaybackError(`The receiver takes these buffered stream formats: ${names}. A buffered stream sends ALAC at 44100 Hz, 16 or 24-bit stereo; 48000 Hz is not supported. Use a realtime stream instead.`);
 }
 
 function toArrayBuffer(buffer: Buffer): ArrayBuffer {
@@ -227,7 +215,7 @@ export class BufferedAudioStream {
         this.#context.logger.info('[audio]', `Buffered stream ${this.#streamId} on port ${port}, receiver buffer ${stream.audioBufferSize ?? '?'} bytes`);
 
         await this.#expectOk(this.#control.setMagicCookie(this.#path, {
-            magicCookie: toArrayBuffer(alacMagicCookie()),
+            magicCookie: toArrayBuffer(alacMagicCookie(this.#format.bitDepth)),
             magicCookieID: randomInt64()
         }), 'SETMAGICCOOKIE');
 

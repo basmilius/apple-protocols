@@ -365,7 +365,7 @@ export class AirPlaySession extends EventEmitter<EventMap> {
      * buffered stream (`mode: 'buffered'`, experimental) sends ALAC ahead over TCP and returns a
      * {@link BufferedAudioPlayback} that pauses, resumes and seeks.
      *
-     * @throws {PlaybackError} When the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo; for a buffered stream, when it takes no ALAC there, does not advertise buffered audio or the session is not on PTP.
+     * @throws {PlaybackError} When the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo; for a buffered stream, when it takes no ALAC at 44100 Hz (16 or 24-bit) there, does not advertise buffered audio or the session is not on PTP.
      * @throws {SetupError} When the session has no timing ({@link timingProtocol} `none`) or a SETUP fails.
      * @throws {RangeError} When `redundancy` is not a whole number from 0 to 7.
      */

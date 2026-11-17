@@ -3,7 +3,7 @@ import { AirPlayFeatureFlags, hasFeatureFlag } from '../airplayFeatures';
 import { encodeAlacFrame } from './alac';
 import { AudioFormat, CompressionType } from './stream';
 
-/** The format a realtime audio stream announces in SETUP and sends its packets in. */
+/** The format an audio stream announces in SETUP and sends its packets in. */
 export type AudioStreamFormat = {
     /** For logs, such as `PCM 44100/16/2`. */
     readonly name: string;
@@ -14,6 +14,9 @@ export type AudioStreamFormat = {
     /** SETUP `audioFormat`. */
     readonly audioFormat: number;
 
+    /** Bits per sample on the wire; the source is always 16-bit. */
+    readonly bitDepth: 16 | 24;
+
     /** Turns one packet of source PCM into the RTP payload. */
     encode(pcm: Buffer): Buffer;
 };
@@ -22,6 +25,7 @@ export const PCM: AudioStreamFormat = {
     name: 'PCM 44100/16/2',
     compressionType: CompressionType.PCM,
     audioFormat: AudioFormat.PCM_44100_16_2,
+    bitDepth: 16,
     encode: (pcm) => pcm
 };
 
@@ -29,7 +33,17 @@ export const ALAC: AudioStreamFormat = {
     name: 'ALAC 44100/16/2',
     compressionType: CompressionType.ALAC,
     audioFormat: AudioFormat.ALAC_44100_16_2,
-    encode: encodeAlacFrame
+    bitDepth: 16,
+    encode: (pcm) => encodeAlacFrame(pcm, 16)
+};
+
+/** ALAC with the 16-bit source widened to 24 bits; Apple receivers take only this for a buffered stream. */
+export const ALAC_24: AudioStreamFormat = {
+    name: 'ALAC 44100/24/2',
+    compressionType: CompressionType.ALAC,
+    audioFormat: AudioFormat.ALAC_44100_24_2,
+    bitDepth: 24,
+    encode: (pcm) => encodeAlacFrame(pcm, 24)
 };
 
 /** The `audioFormat` a receiver takes when it sets one of the four format bits in its features. */
@@ -128,11 +142,11 @@ function maskIndices(mask: bigint): number[] {
     return indices;
 }
 
-function bitIndex(audioFormat: number): number {
+export function bitIndex(audioFormat: number): number {
     return Math.log2(audioFormat);
 }
 
-function formatName(index: number): string {
+export function formatName(index: number): string {
     const entry = Object.entries(AudioFormat).find(([, value]) => bitIndex(value) === index);
 
     return entry?.[0] ?? `format ${index}`;

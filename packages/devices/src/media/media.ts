@@ -137,7 +137,7 @@ export interface MediaControl {
      * settles when the source ran out and the stream closed. With `mode: 'buffered'`
      * (experimental) it resolves with a {@link BufferedPlayback}.
      *
-     * @throws {PlaybackError} For a buffered stream, when the session is not on PTP or the device takes no ALAC for buffered audio.
+     * @throws {PlaybackError} For a buffered stream, when the session is not on PTP or the device takes no ALAC at 44100 Hz for buffered audio.
      */
     streamAudio(source: AudioSource, options: StreamAudioOptions & {readonly mode: 'buffered'}): Promise<BufferedPlayback>;
     streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>;

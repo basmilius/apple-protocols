@@ -10,7 +10,7 @@ Every source implements `AudioSource` from `@apple-protocols/airplay` and produc
 
 | Export | Description |
 | --- | --- |
-| `abstract class BufferAudioSource` | A source over a decoded PCM buffer. `constructor(buffer: Buffer, duration: number, frameSize?: number)`; `readFrames()`, `reset()`, `start()`, `stop()` |
+| `abstract class BufferAudioSource` | A source over a decoded PCM buffer. `constructor(buffer: Buffer, duration: number, frameSize?: number)`; `readFrames()`, `reset()`, `seek(seconds)`, `start()`, `stop()`. `seek()` clamps to the buffer |
 | `class UrlSource extends BufferAudioSource` | `static fromUrl(url: string, options?: UrlSourceOptions): Promise<UrlSource>`. Detects MP3, OGG Vorbis, FLAC, WAV and QOA; raw PCM needs `format: 'pcm'` |
 | `class FileSource extends BufferAudioSource` | `static fromPath(path: string): Promise<FileSource>`. MP3, OGG and WAV; raw PCM otherwise |
 | `class Mp3Source extends BufferAudioSource` | `static fromBuffer(data: Buffer): Promise<Mp3Source>`, `static fromUrl(url: string, options?: FetchOptions): Promise<Mp3Source>` |
@@ -43,3 +43,4 @@ The classes with a factory have a private constructor. The decoders run in a wor
 | `reset(): Promise<void>` | Back to the start |
 | `start(): Promise<void>` | Called once before the first read |
 | `stop(): Promise<void>` | Called when the stream ends, fails or is cancelled |
+| `seek?(seconds: number): Promise<void>` | Optional. Moves the read position; a buffered stream seeks only a source that has it |

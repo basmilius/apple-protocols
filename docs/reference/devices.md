@@ -72,7 +72,7 @@ A receiver that is neither an Apple TV nor a HomePod, such as a speaker, a TV or
 | `address: string`, `id: string` | The address, and the target id or the address |
 | `model: DeviceModel`, `modelName: string` | From the TXT record; `modelName` is empty when unknown |
 | `transport: ReceiverTransport` | The transport a stream uses: the `transport` option, otherwise AirPlay when the target has that service and RAOP when it has only RAOP |
-| `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>` | Resolves once the stream is set up. A new stream stops the previous one. Throws `CredentialsError` when an AirPlay receiver needs a PIN pairing, `SetupError` when a given `PtpNode` cannot serve an AirPlay receiver and there is no timing server to fall back on, `UnavailableError` when there is no timing (`timing: false`, or the shared timing could not start), `PlaybackError` when the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo |
+| `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>` | Resolves once the stream is set up. A new stream stops the previous one. Throws `CredentialsError` when an AirPlay receiver needs a PIN pairing, `SetupError` when a given `PtpNode` cannot serve an AirPlay receiver and there is no timing server to fall back on, `UnavailableError` when there is no timing (`timing: false`, or the shared timing could not start), `PlaybackError` when the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo. With `mode: 'buffered'` (experimental) it resolves a `BufferedPlayback`; it throws `UnavailableError` (`unsupported`) over RAOP and `PlaybackError` when the session is not on PTP or the receiver takes no ALAC for buffered audio |
 | `static pair(target: ReceiverTarget, options: PairOptions = {}): Promise<Pairing>` | Starts a PIN pairing over AirPlay |
 
 ## Group streams
@@ -222,7 +222,7 @@ A virtual extended game controller on an Apple TV, over Companion Link. A sessio
 | Member | Description |
 | --- | --- |
 | `playUrl(url: string, options: PlayUrlOptions = {}): Promise<MediaPlayback>` | Has the device fetch and play a URL. Throws `UnavailableError` (`unsupported`) on a device that cannot, `PlaybackError` when it refuses the URL |
-| `streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<MediaPlayback>` | Streams audio to the device |
+| `streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<MediaPlayback>` | Streams audio to the device. With `mode: 'buffered'` (experimental) it resolves a `BufferedPlayback`, and throws `PlaybackError` when the AirPlay session is not on PTP or the device takes no ALAC for buffered audio |
 
 ### MediaPlayback
 
@@ -233,6 +233,20 @@ An interface, so `instanceof` does not work on it.
 | `kind: 'url' \| 'audio'` | |
 | `ended: Promise<void>` | Settles when playback ended; for a URL, watching starts at the first read |
 | `stop(): void` | Stops playback and closes its connection |
+
+### BufferedPlayback
+
+`interface BufferedPlayback extends MediaPlayback`. Experimental. `streamAudio()` with `mode: 'buffered'` resolves it.
+
+| Member | Description |
+| --- | --- |
+| `kind: 'audio'`, `mode: 'buffered'` | |
+| `paused: boolean` | True after `pause()`, and until playback started |
+| `position: number` | The play position in seconds of the source, estimated from the start the device picked |
+| `canSeek: boolean` | Whether the source has `seek()` |
+| `pause(): Promise<void>` | The device holds its play position and keeps the audio it holds |
+| `resume(): Promise<void>` | Plays on from where the device held |
+| `seek(seconds: number): Promise<void>` | The device drops what it holds and plays from `seconds`, or stays paused. Throws `PlaybackError` when the source cannot seek |
 
 ### MultiroomControl
 
@@ -433,7 +447,8 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | `AnimatedArtwork` | `{format: string; url: string \| null; source?: 'device' \| 'apple-music'}` |
 | `AudioSource` | The audio source interface of `@apple-protocols/airplay`, re-exported |
 | `PlayUrlOptions` | `{position?: number; signal?: AbortSignal}` |
-| `StreamAudioOptions` | `{volume?: number; redundancy?: number; signal?: AbortSignal}`; volume is 0 to 1. `redundancy` (0 to 7, 0 when omitted) is how many earlier packets go out again after each new packet; the device then sends no retransmission requests. Another value throws a `RangeError`. A RAOP stream of a `Receiver` ignores it |
+| `StreamAudioMode` | `'realtime' \| 'buffered'`, re-exported from `@apple-protocols/airplay` |
+| `StreamAudioOptions` | `{volume?: number; redundancy?: number; mode?: StreamAudioMode; signal?: AbortSignal}`; volume is 0 to 1. `redundancy` (0 to 7, 0 when omitted) is how many earlier packets go out again after each new packet; the device then sends no retransmission requests. Another value throws a `RangeError`. A RAOP stream of a `Receiver` and a buffered stream ignore it. `mode` is `realtime` when omitted |
 | `ServiceRecord` | `{name: string; port: number; txt: Readonly<Record<string, string>>}` |
 | `DiscoveredDevice` | `{id; name; address; addresses: readonly string[]; model: DeviceModel; modelName; family: DeviceFamily; mac: string \| null; auth?: AuthPlan; target: DeviceTarget; services: {airplay?; companionLink?; raop?: ServiceRecord}}` |
 | `DiscoverOptions` | `{useCache?: boolean}`; default true. The type of `@apple-protocols/core/discovery`, re-exported |

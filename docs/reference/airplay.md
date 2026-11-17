@@ -37,6 +37,7 @@ See [Sessions and channels](/protocols/airplay) and [URLs and audio streams](/pr
 | `openRemoteControl(options?: RemoteControlOptions): Promise<RemoteControlChannels>` | SETUP, event channel, RECORD, data channel and keepalive. Throws `SetupError`, `ConnectionClosedError` |
 | `playUrl(url: string, options?: PlayUrlOptions): Promise<UrlPlayback>` | URL playback on a connection of its own. Throws `PlaybackError`, `SetupError` |
 | `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<AudioPlayback>` | An audio stream on a connection of its own, in PCM or ALAC, timed with PTP or NTP. Throws `PlaybackError`, and `SetupError` when a SETUP fails or the session has no timing (`timingProtocol` is `none`) |
+| `streamAudio(source: AudioSource, options: StreamAudioOptions & {mode: 'buffered'}): Promise<BufferedAudioPlayback>` | Experimental. A buffered stream (type 103) in ALAC over TCP. Throws `PlaybackError` when the session is not on PTP, the receiver does not advertise `SupportsBufferedAudio` or names buffered formats without ALAC |
 | event `closed` | Fires once, with the reason and an optional error |
 
 The constructor takes the parts of a finished handshake. Use `connect()`.
@@ -65,17 +66,21 @@ The constructor takes the parts of a finished handshake. Use `connect()`.
 | `command(streamId: number, payload: Record<string, unknown> \| ArrayBuffer, sessionUUID: string): Promise<Response>` | A play queue command as `POST /command` |
 | `feedback(stats?: Record<string, unknown>): Promise<Response>` | The keepalive |
 | `flush(uri: string, headers: Record<string, string>): Promise<Response>` | |
-| `flushBuffered(uri: string, headers?: Record<string, string>): Promise<Response>` | |
+| `flushBuffered(uri: string, body: Record<string, unknown>): Promise<Response>` | `FLUSHBUFFERED` with a plist body: `flushUntilSeq` plus `flushUntilTS` or `flushUntilMediaTimeValue`/`flushUntilMediaTimeScale`, optionally the same keys with `flushFrom` |
 | `get(path, headers?, timeout?)`, `post(path, body?, headers?, timeout?)`, `put(path, body?, headers?, timeout?)`, `record(path, headers?, timeout?)`, `setup(path, body?, headers?, timeout?)`: `Promise<Response>` | Plain requests |
 | `getProperty(property: string): Promise<Response>` | Reads a receiver property such as `Volume` or `ClusterUUID` |
 | `setProperty(property: string, body?): Promise<Response>` | Writes a receiver property |
 | `scrub(position: number): Promise<Response>` | Seeks URL playback |
 | `setAudioMode(mode: string): Promise<Response>` | Such as `default`, `moviePlayback` or `spoken` |
 | `setParameter(parameter: string, value: string): Promise<Response>` | `SET_PARAMETER` with a `text/parameters` body |
+| `setMagicCookie(path: string, body: Record<string, unknown>): Promise<Response>` | `SETMAGICCOOKIE` with `magicCookie` and `magicCookieID`, the decoder configuration of a buffered stream |
 | `setPeers(path: string, addresses: readonly string[]): Promise<Response>` | `SETPEERS` with our addresses as a plist array, so the receiver knows where to send its PTP messages |
+| `setRate(path: string, body: Record<string, unknown>): Promise<Response>` | `SETRATE`: `rate` 1 from `mediaTimeValue`/`mediaTimeScale`; the answer names the network time the receiver renders that media time at |
+| `setRateAnchorTime(path: string, body: Record<string, unknown>): Promise<Response>` | `SETRATEANCHORTIME`; `{rate: 0}` pauses a buffered stream |
 | `setVolume(volume: number): Promise<Response>` | |
 | `stop(): Promise<Response>` | Stops URL playback |
 | `teardown(path: string, headers?, timeout?): Promise<Response \| undefined>` | Ends the session on the receiver; undefined when the receiver closed the connection first |
+| `teardownStreams(path: string, streams: readonly Record<string, unknown>[]): Promise<Response>` | `TEARDOWN` with `{streams}`, such as `[{streamID, type: 103}]`; the session stays |
 
 Requests resolve with any status. The caller checks it.
 
@@ -124,9 +129,28 @@ Requests resolve with any status. The caller checks it.
 
 | Member | Description |
 | --- | --- |
+| `mode: 'realtime'` | |
 | `ended: Promise<void>` | Resolves when the source ran out and TEARDOWN went out; rejects when the stream failed or was stopped halfway |
 | `signal: AbortSignal` | |
 | `stats: AudioStreamStats` | |
+| `stop(): void` | Stops the source and closes the connection, without TEARDOWN |
+
+### BufferedAudioPlayback
+
+Experimental. `AirPlaySession.streamAudio()` with `mode: 'buffered'` creates it. The constructor takes internal parts. The receiver holds seconds of audio ahead, so the stream pauses, resumes and seeks without a new stream.
+
+| Member | Description |
+| --- | --- |
+| `mode: 'buffered'` | |
+| `ended: Promise<void>` | Resolves when the source ran out, played out and TEARDOWN went out; rejects when the stream failed or was stopped halfway |
+| `signal: AbortSignal` | |
+| `stats: BufferedAudioStats` | |
+| `paused: boolean` | True after `pause()`, and until playback started |
+| `position: number` | The play position in seconds of the source, estimated from the anchor the receiver picked |
+| `canSeek: boolean` | Whether the source has `seek()` |
+| `pause(): Promise<void>` | `SETRATEANCHORTIME` at rate 0; the receiver keeps what it holds |
+| `resume(): Promise<void>` | `SETRATE` at rate 1 from the held position |
+| `seek(seconds: number): Promise<void>` | Rate 0, `FLUSHBUFFERED` of everything sent, the source from `seconds`, and rate 1 again when it was playing. Throws `PlaybackError` when the source cannot seek |
 | `stop(): void` | Stops the source and closes the connection, without TEARDOWN |
 
 ### streamAudioGroup
@@ -228,7 +252,9 @@ The IEEE 1588 (PTP) node of a process. It owns the two PTP sockets on UDP 319 an
 | `RemoteControlChannels` | `{data: DataChannel; events: EventChannel}` |
 | `RemoteControlOptions` | `{subscribe?(data: DataChannel): void}` |
 | `PlayUrlOptions` | `{position?: number; signal?: AbortSignal}` |
-| `StreamAudioOptions` | `{volumeDb?: number; redundancy?: number; signal?: AbortSignal}`. `redundancy` (0 to 7, 0 when omitted) is how many earlier packets go out again after each new packet; SETUP announces it as `redundantAudio` and the receiver then sends no NACKs. Another value throws a `RangeError` |
+| `StreamAudioMode` | `'realtime' \| 'buffered'` |
+| `StreamAudioOptions` | `{volumeDb?: number; redundancy?: number; mode?: StreamAudioMode; signal?: AbortSignal}`. `redundancy` (0 to 7, 0 when omitted) is how many earlier packets go out again after each new packet; SETUP announces it as `redundantAudio` and the receiver then sends no NACKs. Another value throws a `RangeError`. A buffered stream ignores it. `mode` is `realtime` when omitted |
+| `BufferedAudioStats` | `{packetsSent; totalBytesSent; bufferedSeconds}`; `bufferedSeconds` is the audio the receiver holds ahead of its play position |
 | `GroupAudioMemberOptions` | `{session: AirPlaySession; volumeDb?: number}`; -20 dB when `volumeDb` is omitted |
 | `GroupAudioOptions` | `{redundancy?: number; signal?: AbortSignal}`; `redundancy` holds for every member, as in `StreamAudioOptions`. The signal stops the group |
 | `GroupAudioMemberState` | `'joining' \| 'playing'` |
@@ -239,7 +265,7 @@ The IEEE 1588 (PTP) node of a process. It owns the two PTP sockets on UDP 319 an
 | `PlaybackInfo` | `{duration?; position?; rate?; readyToPlay?; error?: {code; domain}; state?: PlayQueueState}` |
 | `PlayQueueCommand` | `Record<string, unknown>` |
 | `PlayQueueState` | `'loading' \| 'playing' \| 'paused' \| 'stopped'` |
-| `AudioSource` | `{duration: number; readFrames(count: number): Promise<Buffer \| null>; reset(); start(); stop()}`; 44100 Hz stereo signed 16-bit big-endian PCM |
+| `AudioSource` | `{duration: number; readFrames(count: number): Promise<Buffer \| null>; reset(); start(); stop(); seek?(seconds: number)}`; 44100 Hz stereo signed 16-bit big-endian PCM. `seek()` is optional; a buffered stream seeks only a source that has it |
 | `AudioStreamStats` | `{packetsSent; retransmitRequests; retransmitsFulfilled; retransmitsFailed; packetLossRate; totalBytesSent}` |
 | `DataChannelEventMap` | `rawMessage` plus one entry per `MrpMessageName` |
 | `EventChannelEventMap` | `command`, `playQueue`, `duckAudio`, `unduckAudio`, `sessionDied` |

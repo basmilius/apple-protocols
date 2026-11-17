@@ -67,6 +67,44 @@ timing.close();
 | `stop()` | Stops the source and closes the connection, without TEARDOWN |
 | `signal` | Aborts when the connection closes |
 
+## Buffered audio streams
+
+`streamAudio(source, {mode: 'buffered'})` is experimental. It resolves a `BufferedAudioPlayback` with `pause()`, `resume()`, `seek()`, `paused` and `position`. The stream is type 103. Its audio goes over a TCP connection of its own, seconds ahead of the play position, and the receiver starts it on its PTP clock. It needs a session on PTP and a receiver that advertises `SupportsBufferedAudio` (bit 40). The framing follows a capture of the Music app on a Mac playing to a Sonos Era 100. No receiver has played our stream audibly yet.
+
+### Requests
+
+| Step | Request | Body | Answer |
+| --- | --- | --- | --- |
+| 1 | Session `SETUP`, `RECORD`, `SETPEERS`, `SET_PARAMETER volume` | As for a realtime stream, with PTP timing | |
+| 2 | Stream `SETUP` | `type: 103`, `ct: 2` (ALAC), `audioFormat: 0x40000`, `audioFormatIndex: 18`, `spf: 352`, `shk` (32 random bytes), `streamConnectionID`, `streamConnections.streamConnectionTypeAPAP.streamConnectionKeyUseStreamEncryptionKey: true`, `supportsDynamicStreamID: true`, `audioMode: default`, `isMedia: true`. No `sr`, `controlPort` or latency | `streamID`, `audioBufferSize` and the port in `streamConnections.streamConnectionTypeAPAP.streamConnectionKeyPort` |
+| 3 | `SETMAGICCOOKIE` | `magicCookie` (the 24-byte ALACSpecificConfig: 352 frames, 16 bits, 40/10/14, 2 channels, 255, 44100 Hz) and a random `magicCookieID` | |
+| 4 | `POST /audioMode` | `{audioMode: default}` | |
+| 5 | TCP connect to the port of step 2, then a second of audio | | |
+| 6 | `SETRATE` | `{rate: 1, mediaTimeValue, mediaTimeScale: 44100}` | `mediaTimeValue`/`mediaTimeScale`, `networkTimeSecs`, `networkTimeFrac`, `networkTimeTimelineID`, `networkTimeFlags`, `status: 0` |
+| 7 | `SETRATEANCHORTIME` | `{rate: 0}` to pause | |
+| 8 | `FLUSHBUFFERED` | `flushUntilSeq`, `flushUntilMediaTimeValue`, `flushUntilMediaTimeScale` to seek | |
+| 9 | `TEARDOWN` | `{streams: [{streamID, type: 103}]}`, then the session `TEARDOWN` | |
+
+With one receiver the receiver picks the anchor: `SETRATE` names the media time to start from, and the answer names the network time it renders that media time at. `networkTimeTimelineID` is the clock identity of the grandmaster, and `networkTimeSecs` with `networkTimeFrac` (a 64-bit fraction) is a time on that clock. The stream follows that clock through its `PtpNode` to know the play position. Resuming sends `SETRATE` again from the held media time. A seek pauses, drops everything sent so far with `FLUSHBUFFERED` up to the next sequence number and media time, reads the source from the new position under that number and time, and sends `SETRATE` again when the stream was playing. The receiver discards a packet with a lower sequence number than `flushUntilSeq`.
+
+### The audio connection
+
+The sender writes frames. The receiver writes nothing back and only acknowledges at the TCP level. A frame holds:
+
+| Bytes | Field |
+| --- | --- |
+| 4 | Length of the whole frame, these 4 bytes included, big-endian |
+| 8 | Media time value, signed 64-bit big-endian |
+| 4 | Media timescale, 44100 |
+| 3 | Sequence number, 24-bit big-endian, one more per frame |
+| n | Encrypted: the extension list (a varint 0 when empty) and the audio packet |
+| 16 | Poly1305 tag |
+| 8 | Nonce counter, 64-bit little-endian, from 0, one more per frame |
+
+The cipher is ChaCha20-Poly1305 with `shk` as the key. The 12-byte nonce is four zero bytes and the counter, as for realtime RTP. The 12 bytes of media time are the additional data; the sequence number is not, so a sender can renumber a frame without encrypting it again. The media time of the next frame is that of the previous one plus its frames: 352 for our ALAC packets, 1024 for the AAC the Mac sends.
+
+The Mac sent the audio far ahead of real time: about nine seconds of music in the first second, then four seconds per second for as long as the receiver's TCP window allowed, in TCP segments of 1428 bytes. Its media times were values below 2^32. After a seek or a new track the media time jumped and the sequence number skipped ahead. A frame without audio (44 bytes, only the empty extension list) came right before one of those jumps. `BufferedAudioPlayback` keeps eight seconds ahead of the play position and lets TCP pace the rest.
+
 ## Timing
 
 AirPlay 2 times audio with PTP (IEEE 1588) by default and with NTP as the fallback. `connect()` takes both: a `PtpNode` as `ptp` and a `TimingServer` as `timing`. After `/info` the session picks one, and `session.timingProtocol` tells which:
@@ -109,8 +147,12 @@ The stream sends that PCM as it is when the receiver takes it. Some receivers on
 
 From what the receiver lists, PCM at 44100 Hz, 16-bit stereo comes first and ALAC at the same rate second. A native sender puts ALAC first; both are lossless here, and PCM costs no encoding. Apple TVs, HomePods and a Mac list PCM, ALAC, AAC-LC and AAC-ELD for `audioStream` and get PCM; a Sonos Era 100 lists ALAC and AAC-LC and gets ALAC. A receiver that lists formats but neither of these two gets no SETUP. `streamAudio()` throws a `PlaybackError` that names the formats the receiver takes. The log shows the choice once per stream, as `[audio] Streaming PCM 44100/16/2` or `[audio] Streaming ALAC 44100/16/2`.
 
+A buffered stream reads the same sources for `bufferStream` instead of `audioStream` and always sends ALAC. A Sonos Era 100 lists ALAC and AAC-LC there (`[18, 22]`), no PCM. A receiver that lists buffered formats without ALAC gets no SETUP; there is no AAC encoder, so use a realtime stream for it.
+
 ## Redundancy
 
 A lost audio packet normally comes back through a retransmission: the receiver sends a NACK on the control port and the stream answers from its backlog of the last 1000 packets. With `redundancy` set to N, the stream also sends each new packet's N predecessors again right after it, as the same datagrams, so every packet reaches the receiver N + 1 times over N + 1 packet intervals. The stream SETUP then carries `redundantAudio: N`, and the receiver stops sending NACKs. The cost is N + 1 times the bandwidth (about 1.4 Mbit/s per copy). It works the same way in a group stream, where every member gets the group's `redundancy`.
 
 The packets keep payload type 96. RFC 2198 (payload type 97, with a 4-byte header per earlier block before the encrypted audio) exists for receivers with feature bit 61, `SupportsRFC2198Redundancy`, but its block length field is 10 bits. A packet of 352 frames is 1408 bytes in PCM and 1412 in ALAC, so an earlier block never fits; a sender then falls back to sending whole packets again. Feature bit 11, `AudioRedundant`, plays no part in the choice.
+
+Redundancy belongs to the realtime stream. A buffered stream runs over TCP, which resends lost data itself, and ignores `redundancy`.

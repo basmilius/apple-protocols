@@ -1,6 +1,6 @@
 # @apple-protocols/airplay
 
-AirPlay 2 for Node.js: a session with pairing and encryption, remote control over MRP (`/mrp`), URL playback, audio streaming to one receiver or a synchronized group (`streamAudioGroup()`), and timing: a PTP node, the default for AirPlay 2, and an NTP server, the AirPlay 2 fallback and the timing of RAOP. RAOP (AirPlay 1 audio) lives on `/raop` and the RTSP codec on `/rtsp`.
+AirPlay 2 for Node.js: a session with pairing and encryption, remote control over MRP (`/mrp`), URL playback, audio streaming to one receiver or a synchronized group (`streamAudioGroup()`), an experimental buffered stream that pauses, resumes and seeks (`mode: 'buffered'`), and timing: a PTP node, the default for AirPlay 2, and an NTP server, the AirPlay 2 fallback and the timing of RAOP. RAOP (AirPlay 1 audio) lives on `/raop` and the RTSP codec on `/rtsp`.
 
 Part of [Apple Protocols](https://apple-protocols.dev). To control a device without handling sessions yourself, use `@apple-protocols/devices`.
 

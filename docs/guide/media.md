@@ -40,6 +40,31 @@ await playback.ended;
 
 The stream volume belongs to that stream. `device.volume` stays the volume of the device.
 
+## Realtime or buffered
+
+`streamAudio()` has two engines. You pick one with `mode`:
+
+- `realtime`, the default, sends RTP packets over UDP at the pace of playback. The device holds a quarter of a second. It works with PTP and with NTP, and it suits live input and speech.
+- `buffered` is experimental. It sends ALAC over TCP, seconds ahead of the play position, and the device starts it on the shared PTP clock. Because the device holds the audio, the stream can pause, resume and seek without a new connection.
+
+```ts
+import { FileSource } from '@apple-protocols/audio-source';
+
+const source = await FileSource.fromPath('song.mp3');
+const playback = await pod.media.streamAudio(source, {mode: 'buffered', volume: 0.4});
+
+await playback.pause();
+await playback.resume();
+await playback.seek(30);
+console.log(playback.position, playback.paused);
+
+await playback.ended;
+```
+
+A buffered stream needs an AirPlay session on PTP and a device that advertises buffered audio and takes ALAC for it. Otherwise `streamAudio()` throws a `PlaybackError`, and a RAOP receiver throws `UnavailableError`. `seek()` needs a source with a `seek()` method. Every source of `@apple-protocols/audio-source` that holds its PCM in memory has one; `FfmpegSource` and `LiveSource` do not. Use realtime for a live source, a device on NTP, or a group stream.
+
+The buffered engine has been tested against a fake receiver only. Whether a device plays it audibly is not confirmed yet, so keep realtime for anything that matters.
+
 ## Other receivers
 
 A `Receiver` streams audio to a speaker, a TV or a Mac that is neither an Apple TV nor a HomePod. `createDevice()` returns one for such a host. It has no `connect()` and no status: each stream opens its own connection and closes it when the stream ends.
@@ -107,7 +132,7 @@ Both methods resolve a `MediaPlayback`:
 | `ended` | Settles when playback ended: the source ran out, the URL finished, `stop()` was called, or the AirPlay session of the device ended |
 | `stop()` | Stops playback and closes its connection |
 
-For a URL, `ended` starts watching the device on its first read. A consumer that never reads it sends nothing extra. `MediaPlayback` is an interface, so `instanceof` does not work on it. Check `kind` instead.
+For a URL, `ended` starts watching the device on its first read. A consumer that never reads it sends nothing extra. `MediaPlayback` is an interface, so `instanceof` does not work on it. Check `kind` instead. A buffered stream resolves a `BufferedPlayback`, which adds `pause()`, `resume()`, `seek()`, `paused`, `position` and `canSeek`.
 
 ```ts
 const playback = await tv.media.playUrl('https://example.com/movie.mp4');

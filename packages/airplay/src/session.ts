@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { ConnectionClosedError, PlaybackError, SetupError, TimeoutError } from '@apple-protocols/core';
 import { Plist } from '@apple-protocols/core/encoding';
-import type { AccessoryKeys } from '@apple-protocols/core/pairing';
+import { type AccessoryKeys, listPairings, type PairingPeer, removePairing } from '@apple-protocols/core/pairing';
 import { type CloseReason, Context } from '@apple-protocols/core/transport';
 import { AirPlayFeatureFlags, hasFeatureFlag, needsAuthSetup, SENDER_FEATURES_AUDIO, SENDER_FEATURES_REMOTE_CONTROL } from './airplayFeatures';
 import { selectAudioFormat } from './audio/format';
@@ -18,7 +18,7 @@ import { encodeFeatures } from './features';
 import { resolveIdentity } from './identity';
 import { fetchInfo, type ReceiverInfo } from './info';
 import * as Proto from './mrp/proto';
-import { authSetup, transientPairing, verifyPairing } from './pairing';
+import { adminTransport, authSetup, transientPairing, verifyPairing } from './pairing';
 import { UrlPlayback } from './playback/playback';
 import { attachPtpPeer, type PtpClockLink } from './timing/ptp';
 import type { AirPlayTarget, ConnectOptions, PlayUrlOptions, RemoteControlChannels, RemoteControlOptions, SessionCloseReason, StreamAudioOptions, TimingProtocol } from './types';
@@ -279,6 +279,30 @@ export class AirPlaySession extends EventEmitter<EventMap> {
     /** Ends the session and every connection that hangs off it, without TEARDOWN. */
     async close(): Promise<void> {
         this.#end('local');
+    }
+
+    /**
+     * Lists the controllers paired with the receiver, through `POST /pair-list` on the encrypted
+     * control connection.
+     *
+     * @throws {TLV8PairingError} When the receiver refuses, for example to a controller that is no admin.
+     */
+    async listPairings(): Promise<PairingPeer[]> {
+        this.#assertOpen();
+
+        return await listPairings(this.#context, adminTransport(this.#control, '/pair-list'));
+    }
+
+    /**
+     * Removes a controller's pairing from the receiver, through `POST /pair-remove`. Removing the
+     * pairing of this session's own credentials makes them useless.
+     *
+     * @throws {TLV8PairingError} When the receiver refuses, for example to a controller that is no admin.
+     */
+    async removePairing(identifier: string): Promise<void> {
+        this.#assertOpen();
+
+        await removePairing(this.#context, adminTransport(this.#control, '/pair-remove'), identifier);
     }
 
     /**

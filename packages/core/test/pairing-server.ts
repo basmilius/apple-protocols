@@ -1,10 +1,13 @@
 /*
- * Tests HAP M1-M6 pair-setup, M1-M4 pair-verify and pair-resume in memory, including shared-secret agreement.
+ * Tests HAP M1-M6 pair-setup, M1-M4 pair-verify, pair-resume and the list and remove pairing
+ * requests in memory, including shared-secret agreement.
  * Run: bun run packages/core/test/pairing-server.ts
  */
 
+import { TLV8 } from '../src/encoding';
+import { TLV8PairingError } from '../src/errors';
+import { type AccessoryCredentials, type AccessoryIdentity, type ControllerResolver, generateAccessoryIdentity, listPairings, PairResumeCache, PairSetup, PairSetupServer, PairVerify, PairVerifyServer, removePairing } from '../src/pairing';
 import { Context } from '../src/transport';
-import { type AccessoryCredentials, type AccessoryIdentity, type ControllerResolver, generateAccessoryIdentity, PairResumeCache, PairSetup, PairSetupServer, PairVerify, PairVerifyServer } from '../src/pairing';
 
 function assert(condition: boolean, message: string): void {
     if (!condition) {
@@ -48,6 +51,7 @@ async function main(): Promise<void> {
     console.log('pair-verify ok: shared secret', keys.sharedSecret.toString('hex').slice(0, 16), '…');
 
     await resume(context, identity, credentials, resolveController);
+    await admin(context, credentials);
 
     console.log('\n✓ HAP server-side pairing interoperates with the existing client.');
 }
@@ -111,6 +115,63 @@ async function resume(context: Context, identity: AccessoryIdentity, credentials
     assert(refused, 'an accessory without resume support refuses method 6, as a native verify server does');
 
     console.log('pair-resume ok: resumed twice, fell back to pair-verify for an unknown session');
+}
+
+/** Lists and removes pairings against a responder that answers in the accessory's list format. */
+async function admin(context: Context, credentials: AccessoryCredentials): Promise<void> {
+    const pairings = new Map<string, {publicKey: Buffer; permissions: number}>([
+        [credentials.pairingId.toString(), {publicKey: credentials.publicKey, permissions: 1}],
+        ['5B7E1A8C-0000-4000-8000-000000000002', {publicKey: Buffer.alloc(32, 7), permissions: 0}]
+    ]);
+    const requests: Map<number, Buffer>[] = [];
+
+    const accessory = async (payload: Buffer): Promise<Buffer> => {
+        const request = TLV8.decode(payload);
+        requests.push(request);
+
+        const method = request.get(TLV8.Value.Method)?.[0];
+
+        if (method === TLV8.Method.RemovePairing) {
+            pairings.delete(request.get(TLV8.Value.Identifier).toString());
+
+            return TLV8.encode([[TLV8.Value.State, TLV8.State.M2]]);
+        }
+
+        const entries: [number, number | Buffer][] = [[TLV8.Value.State, TLV8.State.M2]];
+
+        [...pairings].forEach(([identifier, pairing], index) => {
+            if (index > 0) {
+                entries.push([TLV8.Value.Separator, Buffer.alloc(0)]);
+            }
+
+            entries.push([TLV8.Value.Identifier, Buffer.from(identifier)], [TLV8.Value.PublicKey, pairing.publicKey], [TLV8.Value.Permissions, pairing.permissions]);
+        });
+
+        return TLV8.encode(entries);
+    };
+
+    const listed = await listPairings(context, accessory);
+
+    assert(requests[0].get(TLV8.Value.State)[0] === 1 && requests[0].get(TLV8.Value.Method)[0] === 5, 'list sends M1 with method 5');
+    assert(listed.length === 2 && listed[0].identifier === credentials.pairingId.toString() && listed[0].publicKey.equals(credentials.publicKey), 'list decodes each pairing between separators');
+    assert(listed[0].permissions === 1 && listed[1].permissions === 0, 'list keeps the permission bits');
+
+    await removePairing(context, accessory, listed[1].identifier);
+
+    assert(requests[1].get(TLV8.Value.Method)[0] === 4 && requests[1].get(TLV8.Value.Identifier).toString() === listed[1].identifier, 'remove sends M1 with method 4 and the identifier');
+    assert((await listPairings(context, accessory)).length === 1, 'the removed pairing is gone');
+
+    let refused = false;
+
+    try {
+        await listPairings(context, async () => TLV8.encode([[TLV8.Value.State, TLV8.State.M2], [TLV8.Value.Error, TLV8.ErrorCode.Authentication]]));
+    } catch (error) {
+        refused = error instanceof TLV8PairingError;
+    }
+
+    assert(refused, 'an error TLV in M2 throws TLV8PairingError');
+
+    console.log('admin pairing ok: listed 2 pairings, removed 1');
 }
 
 main().catch((error) => {

@@ -32,6 +32,8 @@ The base of `AppleTV` and `HomePod`. Its constructor is protected. See [Apple TV
 | `connect(): Promise<void>` | Keeps the device connected until `disconnect()`. Resolves the first time it is connected or degraded; rejects when the first attempt and the quick retries failed. Works right after a `disconnect()` you did not await |
 | `disconnect(): Promise<void>` | Stops every retry, clears the announced values and emits `disconnected` at once, then resolves once every session closed. Idempotent |
 | `supports(capability: TCapability): boolean` | Whether the capability works now |
+| `listPairings(): Promise<PairingPeer[]>` | The controllers paired with the device, from its AirPlay receiver (`POST /pair-list`). `UnavailableError` without AirPlay, `TLV8PairingError` when the device refuses |
+| `removePairing(identifier: string): Promise<void>` | Removes one controller's pairing (`POST /pair-remove`). Removing the pairing of your own `credentials` makes them useless. Same errors as `listPairings()` |
 | `static pair(target: DeviceTarget, options: PairOptions = {}): Promise<Pairing>` | Starts a PIN pairing; the PIN shows on screen once this resolves. `AppleTV` and `HomePod` inherit it |
 | event `status` | Fires on every change of the status |
 | protected `reset(): void` | Clears the announced values at the start of `disconnect()`; `AppleTV` overrides it to reset power |
@@ -428,6 +430,7 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | `PlayUrlOptions` | `{position?: number; signal?: AbortSignal}` |
 | `StreamAudioOptions` | `{volume?: number; signal?: AbortSignal}`; volume is 0 to 1 |
 | `ServiceRecord` | `{name: string; port: number; txt: Readonly<Record<string, string>>}` |
+| `PairingPeer` | `{identifier: string; publicKey: Buffer; permissions: number}`: one controller pairing as the device lists it, with the permission bits as the device reports them |
 | `DiscoveredDevice` | `{id; name; address; addresses: readonly string[]; model: DeviceModel; modelName; family: DeviceFamily; mac: string \| null; auth?: AuthPlan; target: DeviceTarget; services: {airplay?; companionLink?; raop?: ServiceRecord}}` |
 | `DiscoverOptions` | `{useCache?: boolean}`; default true. The type of `@apple-protocols/core/discovery`, re-exported |
 | `OutputDevice` | `{uid: string; name: string; model: string; groupId: string \| null; isLocal: boolean; isGroupLeader: boolean; hasVolumeControl: boolean}`; a speaker or TV in the multiroom group. `isLocal` marks the device the session runs on |

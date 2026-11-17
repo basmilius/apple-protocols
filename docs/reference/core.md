@@ -105,8 +105,6 @@ The subpath exports namespaces and two types. Acronyms stay in capitals: `AES`, 
 | `class PairResumeCache` | `constructor(options?: PairResumeCacheOptions)`; `findByPeer(peer)`, `findBySessionId(sessionId: bigint)`, `save(peer, sessionId, sharedSecret): PairResumeSession`, `forget(peer)`, `remove(sessionId)`, `clear()`. In memory, one session per peer |
 | `PAIR_RESUME_TTL` | `172800000`: a resume session lasts 48 hours (milliseconds) |
 | `PAIR_RESUME_MAX_SESSIONS` | `8`: a cache drops its oldest session beyond this |
-| `listPairings(context, transport: PairingTransport): Promise<PairingPeer[]>` | M1 with method 5; the M2 lists identifier, public key and permissions per pairing, separated by TLV `0xFF`. Throws `TLV8PairingError` on an error TLV |
-| `removePairing(context, transport, identifier: string): Promise<void>` | M1 with method 4 and the identifier. Throws `TLV8PairingError` on an error TLV |
 | `generateAccessoryIdentity(): AccessoryIdentity` | A random identifier and a new Ed25519 key pair |
 | `deriveControlKeys(sharedSecret: Buffer): {accessoryToControllerKey: Buffer; controllerToAccessoryKey: Buffer}` | |
 | `TRANSIENT_PAIRING_PIN` | `'3939'` |
@@ -114,7 +112,6 @@ The subpath exports namespaces and two types. Acronyms stay in capitals: `AES`, 
 | type `AccessoryKeys` | `{pairingId; sharedSecret; accessoryToControllerKey; controllerToAccessoryKey}`, all `Buffer` |
 | type `AccessoryIdentity` | `{identifier: string; publicKey: Buffer; secretKey: Buffer}` |
 | type `PairedController` | `{identifier: string; longTermPublicKey: Buffer}` |
-| type `PairingPeer` | `{identifier: string; publicKey: Buffer; permissions: number}` |
 | type `ControllerResolver` | `(pairingId: string) => Buffer \| undefined` |
 | type `PairingOptions` | `{useAes?: boolean}` |
 | type `PairVerifyOptions` | `PairingOptions & {resumeCache?: PairResumeCache}` |

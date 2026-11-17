@@ -3,12 +3,10 @@ import { type AirPlaySession, type AirPlayTarget, connect as connectAirPlay, par
 import { MediaRemote, MediaRemoteState } from '@apple-protocols/airplay/mrp';
 import { type CompanionLinkSession, CompanionLinkState, connect as connectCompanionLink } from '@apple-protocols/companion-link';
 import { ConnectionClosedError, CredentialsError, DiscoveryError, type LogSink } from '@apple-protocols/core';
-import type { PairingPeer } from '@apple-protocols/core/pairing';
 import { type CloseReason, Context } from '@apple-protocols/core/transport';
 import { ArtworkController, type ArtworkControl } from '../artwork/artwork';
 import { accessoryCredentialsOf } from '../credentials/credentials';
 import { lookupDeviceModel, type DeviceModel } from '../deviceModel';
-import { requireSession } from '../errors';
 import { Link } from '../lifecycle/link';
 import { logSinkOf } from '../lifecycle/log';
 import { Resolver } from '../lifecycle/resolve';
@@ -205,28 +203,6 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
      */
     static async pair(target: DeviceTarget, options: PairOptions = {}): Promise<Pairing> {
         return await Pairing.start(target, options);
-    }
-
-    /**
-     * The controllers paired with the device, as its AirPlay receiver lists them. Only a controller
-     * with admin rights may ask.
-     *
-     * @throws {UnavailableError} Without an AirPlay connection.
-     * @throws {TLV8PairingError} When the device refuses.
-     */
-    async listPairings(): Promise<PairingPeer[]> {
-        return await requireSession(this.sessions.airplay, 'pairings').listPairings();
-    }
-
-    /**
-     * Removes a controller's pairing from the device. Removing the pairing of this device's own
-     * `credentials` makes them useless.
-     *
-     * @throws {UnavailableError} Without an AirPlay connection.
-     * @throws {TLV8PairingError} When the device refuses.
-     */
-    async removePairing(identifier: string): Promise<void> {
-        await requireSession(this.sessions.airplay, 'pairings').removePairing(identifier);
     }
 
     /**

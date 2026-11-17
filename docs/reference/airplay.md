@@ -34,8 +34,6 @@ See [Sessions and channels](/protocols/airplay) and [URLs and audio streams](/pr
 | `timingProtocol: TimingProtocol` | The timing every SETUP of the session announces, chosen after `/info` |
 | `hasFeature(feature: bigint): boolean` | |
 | `close(): Promise<void>` | Ends the session and every connection on it, without TEARDOWN |
-| `listPairings(): Promise<PairingPeer[]>` | `POST /pair-list` on the encrypted control connection. Throws `TLV8PairingError` when the receiver refuses, `PairingError` on a status other than 200 |
-| `removePairing(identifier: string): Promise<void>` | `POST /pair-remove` with the controller's identifier. Same errors as `listPairings()` |
 | `openRemoteControl(options?: RemoteControlOptions): Promise<RemoteControlChannels>` | SETUP, event channel, RECORD, data channel and keepalive. Throws `SetupError`, `ConnectionClosedError` |
 | `playUrl(url: string, options?: PlayUrlOptions): Promise<UrlPlayback>` | URL playback on a connection of its own. Throws `PlaybackError`, `SetupError` |
 | `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<AudioPlayback>` | An audio stream on a connection of its own, in PCM or ALAC, timed with PTP or NTP. Throws `PlaybackError`, and `SetupError` when a SETUP fails or the session has no timing (`timingProtocol` is `none`) |

@@ -71,8 +71,7 @@ export const Value = {
     SessionID: 0x0E,
 
     Name: 0x11,
-    Flags: 0x13,
-    Separator: 0xFF
+    Flags: 0x13
 } as const;
 
 /** Throws the {@link TLV8PairingError} for the error or back-off in a decoded pairing response. */

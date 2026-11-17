@@ -1,11 +1,5 @@
 /// <reference types="node" preserve="true" />
 export {
-    listPairings,
-    removePairing,
-    type PairingPeer
-} from './admin';
-
-export {
     deriveControlKeys
 } from './cipher';
 

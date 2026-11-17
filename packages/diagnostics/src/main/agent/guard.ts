@@ -3,7 +3,7 @@ import { validateRawRequest } from '../channels/media/rawCatalog';
 import { checkAction } from './actions';
 
 const DENIED: readonly InvokeChannel[] = ['app:theme', 'audio:pickFile'];
-const DESTRUCTIVE: readonly InvokeChannel[] = ['pair:forget', 'pair:remove', 'storage:removeCredentials', 'storage:removeDevice'];
+const DESTRUCTIVE: readonly InvokeChannel[] = ['pair:forget', 'storage:removeCredentials', 'storage:removeDevice'];
 
 /** A proxy advertises a device on the network and relays to a real one with stored credentials. */
 const NEEDS_AGREEMENT: readonly InvokeChannel[] = ['raw:send', 'proxy:start'];

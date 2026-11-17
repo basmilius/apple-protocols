@@ -209,24 +209,4 @@ export function registerPairingChannels(context: ChannelContext): void {
 
         context.send('discovery:changed', context.sessions.list());
     });
-
-    const connectedDevice = (deviceId: string) => {
-        const device = context.sessions.sessions.get(deviceId)?.device;
-
-        if (!device) {
-            throw new Error(`No connected device '${deviceId}'. Connect first.`);
-        }
-
-        return device;
-    };
-
-    handle('pair:list', async request => {
-        const peers = await connectedDevice(request.deviceId).listPairings();
-
-        return peers.map(peer => ({identifier: peer.identifier, publicKey: peer.publicKey.toString('hex'), permissions: peer.permissions}));
-    });
-
-    handle('pair:remove', async request => {
-        await connectedDevice(request.deviceId).removePairing(request.identifier);
-    });
 }

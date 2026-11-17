@@ -50,10 +50,6 @@ export type {
     DiscoverOptions
 } from '@apple-protocols/core/discovery';
 
-export type {
-    PairingPeer
-} from '@apple-protocols/core/pairing';
-
 export {
     WAKE_PORTS
 } from './lifecycle/resolve';

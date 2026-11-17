@@ -274,21 +274,12 @@ export type CatalogAnimatedArtwork = {
     readonly source?: 'device' | 'apple-music';
 };
 
-/** A controller pairing that a device lists, with its public key in hex. */
-export type PairingPeerInfo = {
-    readonly identifier: string;
-    readonly publicKey: string;
-    readonly permissions: number;
-};
-
 export type MediaInvokeMap = {
     'pair:start': [PairRequest, PairStatus];
     'pair:pin': [{ readonly deviceId: string; readonly pin: string }, PairStatus];
     'pair:cancel': [{ readonly deviceId: string }, void];
     'pair:status': [{ readonly deviceId: string }, PairStatus | null];
     'pair:forget': [PairRequest, void];
-    'pair:list': [{ readonly deviceId: string }, readonly PairingPeerInfo[]];
-    'pair:remove': [{ readonly deviceId: string; readonly identifier: string }, void];
 
     'audio:playUrl': [PlayUrlRequest, void];
     'audio:stopUrl': [{ readonly deviceId: string }, void];
@@ -338,8 +329,6 @@ export const MEDIA_INVOKE_CHANNELS: readonly (keyof MediaInvokeMap)[] = [
     'pair:cancel',
     'pair:status',
     'pair:forget',
-    'pair:list',
-    'pair:remove',
     'audio:playUrl',
     'audio:stopUrl',
     'audio:waitForEnd',

@@ -90,6 +90,21 @@ class Float {
 }
 
 /**
+ * A number that OPack encodes as FLOAT32, rounded to single precision.
+ */
+class Float32 {
+    get value(): number {
+        return this.#value;
+    }
+
+    readonly #value: number;
+
+    constructor(value: number) {
+        this.#value = value;
+    }
+}
+
+/**
  * A number that OPack encodes as an integer in the smallest width that holds it.
  */
 class Integer {
@@ -136,10 +151,54 @@ class SizedInteger {
 }
 
 /**
+ * A UUID of 16 bytes that OPack encodes with its own tag. The decoder returns one for every
+ * UUID, so encoding it again writes the same bytes.
+ */
+export class Uuid {
+    /** A copy of the 16 bytes, in the order of the string form. */
+    get bytes(): Uint8Array {
+        return this.#bytes.slice();
+    }
+
+    readonly #bytes: Uint8Array;
+
+    constructor(bytes: Uint8Array) {
+        this.#bytes = Uint8Array.from(bytes);
+    }
+
+    /**
+     * Returns the UUID in its uppercase string form, `XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX`.
+     */
+    toString(): string {
+        const hex = Array.from(this.#bytes, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
+
+        return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+
+    /**
+     * Returns the string form, so a UUID compares and serializes as text.
+     */
+    valueOf(): string {
+        return this.toString();
+    }
+}
+
+/** A UUID in its string form, case insensitive. */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
  * Wraps a number so OPack encodes it as FLOAT64, also when it is a whole number.
  */
 export function float(value: number): Float {
     return new Float(value);
+}
+
+/**
+ * Wraps a number so OPack encodes it as FLOAT32, in 4 bytes. The value loses precision beyond
+ * single precision.
+ */
+export function float32(value: number): Float32 {
+    return new Float32(value);
 }
 
 /**
@@ -178,8 +237,33 @@ export function sizedInteger(value: number | bigint, size: number): SizedInteger
 }
 
 /**
+ * Wraps a UUID so OPack encodes it with the UUID tag and its 16 bytes.
+ *
+ * @param value - A string in the form `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`, in any case, or the 16 bytes.
+ * @throws RangeError if the value is neither.
+ */
+export function uuid(value: string | Uint8Array): Uuid {
+    if (value instanceof Uint8Array) {
+        if (value.length !== 16) {
+            throw new RangeError(`OPack UUID has ${value.length} bytes instead of 16`);
+        }
+
+        return new Uuid(value);
+    }
+
+    if (typeof value !== 'string' || !UUID_PATTERN.test(value)) {
+        throw new RangeError(`OPack UUID ${String(value)} is not in the form xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`);
+    }
+
+    const hex = value.replaceAll('-', '');
+
+    return new Uuid(Uint8Array.from({length: 16}, (_, i) => parseInt(hex.slice(i * 2, i * 2 + 2), 16)));
+}
+
+/**
  * Decodes OPack bytes into a value. Inline integers come back as numbers, sized integers as
- * {@link sizedInteger} values, dates as `Date`, UUIDs and byte strings as `Uint8Array`.
+ * {@link sizedInteger} values, UUIDs as {@link uuid} values, dates as `Date` and byte strings
+ * as `Uint8Array`. A FLOAT32 comes back as a number.
  *
  * @throws TypeError if the buffer ends early, nests deeper than 32 containers, refers to a
  * value that does not exist or holds a tag OPack does not define.
@@ -192,9 +276,10 @@ export function decode(data: Uint8Array): any {
 
 /**
  * Encodes a value as OPack. It takes null, booleans, numbers, bigints, strings, bytes, dates,
- * arrays, plain objects and the wrappers {@link float}, {@link int} and {@link sizedInteger}.
- * A repeated string, byte string of two bytes or more, number outside -1 to 39 or date becomes
- * a reference to its first occurrence; arrays and objects are always written in full.
+ * arrays, plain objects and the wrappers {@link float}, {@link float32}, {@link int},
+ * {@link sizedInteger} and {@link uuid}. A repeated string, byte string of two bytes or more,
+ * number outside -1 to 39, date or UUID becomes a reference to its first occurrence; arrays and
+ * objects are always written in full.
  *
  * @throws TypeError if the value has an unsupported type or nests deeper than 32 containers.
  * @throws RangeError if an integer does not fit in 128 bits or a date is invalid.
@@ -420,6 +505,14 @@ function _packValue(data: any, objectList: ObjectList, depth: number): PackResul
         return {packed, shareable: true};
     }
 
+    if (data instanceof Float32) {
+        const packed = new Uint8Array(5);
+        packed[0] = TAG.FLOAT32;
+        new DataView(packed.buffer).setFloat32(1, data.value, true);
+
+        return {packed, shareable: true};
+    }
+
     if (typeof data === 'number') {
         const value = BigInt(data);
 
@@ -447,6 +540,10 @@ function _packValue(data: any, objectList: ObjectList, depth: number): PackResul
 
     if (data instanceof Uint8Array) {
         return {packed: packWithLength(TAG.BYTES_BASE, TAG.BYTES_SIZED, data), shareable: data.length >= 2};
+    }
+
+    if (data instanceof Uuid) {
+        return {packed: concat([u8(TAG.UUID), data.bytes]), shareable: true};
     }
 
     if (data instanceof Date) {
@@ -595,7 +692,7 @@ function _unpackAt(data: Uint8Array, offset: number, objectList: any[], depth: n
         newOffset = offset + 1;
     } else if (tag === TAG.UUID) {
         ensureAvailable(data, offset + 1, 16);
-        value = data.subarray(offset + 1, offset + 17);
+        value = new Uuid(data.subarray(offset + 1, offset + 17));
         newOffset = offset + 17;
         shareable = true;
     } else if (tag === TAG.DATE) {

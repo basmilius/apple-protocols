@@ -46,9 +46,17 @@ const message = OPack.decode(bytes);
 console.log(message._i);
 ```
 
-`encode()` picks the smallest encoding for a number. A negative number gets 8 bytes. `OPack.int(value)`, `OPack.float(value)` and `OPack.sizedInteger(value, size)` force a type when the device expects one. Integers are signed. `decode()` returns a sized integer as `sizedInteger`, holding a `bigint` when the value falls outside the safe number range. Dates travel as `Date`.
+`encode()` picks the smallest encoding for a number. A negative number gets 8 bytes, and a fraction gets 8 bytes as a double. `OPack.int(value)`, `OPack.float(value)`, `OPack.float32(value)` and `OPack.sizedInteger(value, size)` force a type when the device expects one. `float()` writes a double and `float32()` a single precision float of 4 bytes. Integers are signed. `decode()` returns a sized integer as `sizedInteger`, holding a `bigint` when the value falls outside the safe number range, and a float of either width as a number. Dates travel as `Date`.
 
-A repeated value becomes a reference to its first occurrence. That holds for strings, byte strings of 2 bytes or more, dates, floats and integers outside -1 to 39. Arrays and objects are always written in full. A value may sit at most 32 containers deep. `decode()` throws a `TypeError` on deeper nesting, a truncated buffer, a reference to a value that does not exist and a tag OPack does not define.
+`OPack.uuid(value)` takes a string such as `6BA7B810-9DAD-11D1-80B4-00C04FD430C8` (any case) or 16 bytes, and throws a `RangeError` on anything else. `decode()` returns a UUID as that same wrapper, so encoding it again writes the same bytes. Its `bytes` getter returns the 16 bytes and `toString()` the uppercase string form. A plain `Uint8Array` stays a byte string.
+
+```ts
+const bytes = OPack.encode({_id: OPack.uuid('6ba7b810-9dad-11d1-80b4-00c04fd430c8'), _scale: OPack.float32(0.5)});
+
+console.log(String(OPack.decode(bytes)._id)); // 6BA7B810-9DAD-11D1-80B4-00C04FD430C8
+```
+
+A repeated value becomes a reference to its first occurrence. That holds for strings, byte strings of 2 bytes or more, dates, UUIDs, floats and integers outside -1 to 39. Arrays and objects are always written in full. A value may sit at most 32 containers deep. `decode()` throws a `TypeError` on deeper nesting, a truncated buffer, a reference to a value that does not exist and a tag OPack does not define.
 
 ### Plist
 

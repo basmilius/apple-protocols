@@ -17,14 +17,14 @@ export type AudioStreamFormat = {
     encode(pcm: Buffer): Buffer;
 };
 
-const PCM: AudioStreamFormat = {
+export const PCM: AudioStreamFormat = {
     name: 'PCM 44100/16/2',
     compressionType: CompressionType.PCM,
     audioFormat: AudioFormat.PCM_44100_16_2,
     encode: (pcm) => pcm
 };
 
-const ALAC: AudioStreamFormat = {
+export const ALAC: AudioStreamFormat = {
     name: 'ALAC 44100/16/2',
     compressionType: CompressionType.ALAC,
     audioFormat: AudioFormat.ALAC_44100_16_2,
@@ -57,7 +57,7 @@ export function selectAudioFormat(info: Record<string, any>): AudioStreamFormat 
  * The bit indices of `audioFormat` the receiver takes for a realtime audio stream, or null when
  * `/info` does not say. The extended list holds the indices themselves, the older field a mask.
  */
-function advertisedFormats(info: Record<string, any>): number[] | null {
+export function advertisedFormats(info: Record<string, any>): number[] | null {
     const extended = info.supportedAudioFormatsExtended?.audioStream;
 
     if (Array.isArray(extended) && extended.length > 0) {

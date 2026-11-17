@@ -1,8 +1,13 @@
 import { ConnectionClosedError, ConnectionTimeoutError, InvalidResponseError, reporter, TimeoutError } from '@apple-protocols/core';
+import { Curve25519 } from '@apple-protocols/core/crypto';
 import { Plist } from '@apple-protocols/core/encoding';
-import { type CloseReason, Connection, type Context } from '@apple-protocols/core/transport';
+import { type CloseReason, Connection, type Context, EncryptionState } from '@apple-protocols/core/transport';
+import { chacha20DecryptFrames, chacha20Encrypt } from '../channels/encryption';
 import { HTTP_TIMEOUT } from '../const';
 import { type Method, parseResponse } from './encoding';
+
+/** Mode byte in front of the public key of `/auth-setup`. */
+const AUTH_SETUP_MODE = Buffer.from([0x01]);
 
 /** A request waiting for its response, keyed by CSeq. */
 type PendingRequest = {
@@ -36,9 +41,14 @@ const MAX_BUFFER_SIZE = 2 * 1024 * 1024;
 /**
  * RTSP over TCP with CSeq-based response tracking and binary-plist serialization of object bodies.
  * Keeps ciphertext and plaintext separate to handle partial TCP delivery.
- * Override {@link transformIncoming}, {@link transformOutgoing} and {@link getDefaultHeaders} for encryption and protocol headers.
+ * After pairing, {@link enableEncryption} switches the connection to ChaCha20-Poly1305 frames.
+ * Override {@link getDefaultHeaders} for protocol headers.
  */
 export class RtspClient extends Connection<{}> {
+    get isEncrypted(): boolean {
+        return !!this.#encryptionState;
+    }
+
     /** Decrypted plaintext waiting to be parsed as responses. */
     #buffer: Buffer = Buffer.alloc(0);
 
@@ -46,6 +56,7 @@ export class RtspClient extends Connection<{}> {
     #encryptedBuffer: Buffer = Buffer.alloc(0);
 
     #cseq: number = 0;
+    #encryptionState?: EncryptionState;
     #requests: Map<number, PendingRequest> = new Map();
 
     constructor(context: Context, address: string, port: number) {
@@ -67,18 +78,51 @@ export class RtspClient extends Connection<{}> {
     }
 
     /**
-     * Decrypts incoming TCP data before parsing; a subclass overrides it.
+     * Decrypts incoming TCP data before parsing, once {@link enableEncryption} ran.
      *
      * @returns The plaintext, with the consumed byte count when not all input
      *          was used, or `false` until a complete encrypted block arrived.
      */
     protected transformIncoming(data: Buffer): Buffer | false | {data: Buffer; consumed: number} {
-        return data;
+        if (!this.#encryptionState) {
+            return data;
+        }
+
+        return chacha20DecryptFrames(this.#encryptionState, data);
     }
 
-    /** Encrypts a formatted request before it goes to the socket; a subclass overrides it. */
+    /** Encrypts a formatted request before it goes to the socket, once {@link enableEncryption} ran. */
     protected transformOutgoing(data: Buffer): Buffer {
-        return data;
+        if (!this.#encryptionState) {
+            return data;
+        }
+
+        return chacha20Encrypt(this.#encryptionState, data);
+    }
+
+    /** Switches to ChaCha20-Poly1305 frames with the control keys from pair-verify or a transient pairing. */
+    enableEncryption(readKey: Buffer, writeKey: Buffer): void {
+        this.#encryptionState = new EncryptionState(readKey, writeKey);
+    }
+
+    /**
+     * Sends `POST /auth-setup` with a fresh Curve25519 public key behind the `0x01` mode byte. An MFi
+     * receiver accepts a stream without it but stays silent.
+     */
+    async authSetup(): Promise<Response> {
+        const {publicKey} = Curve25519.generateKeyPair();
+
+        // The receiver answers with its MFi certificate and signature; we neither read nor verify them.
+        return await this.exchange('POST', '/auth-setup', {
+            contentType: 'application/octet-stream',
+            body: Buffer.concat([AUTH_SETUP_MODE, publicKey]),
+            allowError: true
+        });
+    }
+
+    /** Sends a POST that resolves with any status; the caller checks it. */
+    async post(path: string, body?: Buffer | string | Record<string, unknown>, headers: Record<string, string> = {}, timeout: number = HTTP_TIMEOUT): Promise<Response> {
+        return await this.exchange('POST', path, {headers, body, timeout, allowError: true});
     }
 
     /**

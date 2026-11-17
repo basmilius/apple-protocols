@@ -40,6 +40,8 @@ await client.disconnect();
 | `protocol` | `RTSP/1.0` (default) or `HTTP/1.1` |
 | `timeout` | Milliseconds; 6000 by default |
 
+After a pairing, `enableEncryption(readKey, writeKey)` switches the connection to ChaCha20-Poly1305 frames. The AirPlay control channel and a RAOP connection to a receiver that pairs both use it. `post()` and `authSetup()` are the requests a pairing and an MFi receiver need.
+
 Three more protected methods are the extension points: `getDefaultHeaders()` adds headers to every request, `transformOutgoing()` encrypts a formatted request, and `transformIncoming()` decrypts incoming data. The client keeps ciphertext and plaintext in separate buffers, so a partial TCP delivery never mixes them.
 
 ## Parsing

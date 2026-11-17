@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { InvalidResponseError } from '@apple-protocols/core';
 import { DAAP, Plist } from '@apple-protocols/core/encoding';
 import type { Context } from '@apple-protocols/core/transport';
 import { AUDIO_FRAMES_PER_PACKET } from '../const';
@@ -8,26 +9,25 @@ import type { MediaMetadata } from './types';
 
 const USER_AGENT = 'AirPlay/550.10';
 
-/** Flag byte for unencrypted auth-setup mode. */
-const AUTH_SETUP_UNENCRYPTED = Buffer.from([0x01]);
+/** The audio of a RAOP stream as ANNOUNCE describes it. */
+export type AnnounceFormat = {
+    /** Sends ALAC frames instead of L16 samples. */
+    readonly alac: boolean;
 
-/** Static Curve25519 public key for the MFi-SAP `/auth-setup` of an AirPort Express. */
-const CURVE25519_PUB_KEY = Buffer.from([
-    0x59, 0x02, 0xed, 0xe9, 0x0d, 0x4e, 0xf2, 0xbd,
-    0x4c, 0xb6, 0x8a, 0x63, 0x30, 0x03, 0x82, 0x07,
-    0xa9, 0x4d, 0xbd, 0x50, 0xd8, 0xaa, 0x46, 0x5b,
-    0x5d, 0x8c, 0x01, 0x2a, 0x0c, 0x7e, 0x1d, 0x4e
-]);
-
-type AnnouncePayloadOptions = {
-    readonly sessionId: number;
-    readonly localIp: string;
-    readonly remoteIp: string;
     readonly bitsPerChannel: number;
     readonly channels: number;
 
     /** Sample rate in Hz. */
     readonly sampleRate: number;
+
+    /** Extra SDP attributes, such as the encrypted AES key and IV. */
+    readonly attributes: readonly string[];
+};
+
+type AnnouncePayloadOptions = AnnounceFormat & {
+    readonly sessionId: number;
+    readonly localIp: string;
+    readonly remoteIp: string;
 };
 
 /** HTTP Digest credentials for the challenge of a 401 WWW-Authenticate response. */
@@ -124,8 +124,9 @@ function buildAnnouncePayload(options: AnnouncePayloadOptions): string {
         `c=IN IP4 ${options.remoteIp}`,
         't=0 0',
         'm=audio 0 RTP/AVP 96',
-        `a=rtpmap:96 L16/${options.sampleRate}/${options.channels}`,
-        `a=fmtp:96 ${AUDIO_FRAMES_PER_PACKET} 0 ${options.bitsPerChannel} 40 10 14 ${options.channels} 255 0 0 ${options.sampleRate}`
+        options.alac ? 'a=rtpmap:96 AppleLossless' : `a=rtpmap:96 L16/${options.sampleRate}/${options.channels}`,
+        `a=fmtp:96 ${AUDIO_FRAMES_PER_PACKET} 0 ${options.bitsPerChannel} 40 10 14 ${options.channels} 255 0 0 ${options.sampleRate}`,
+        ...options.attributes
     ].join('\r\n') + '\r\n';
 }
 
@@ -195,21 +196,56 @@ export class RaopRtspClient extends RtspClient {
         };
     }
 
-    /** Adds digest authorization after a challenge, computed over the method and path of this request. */
+    /**
+     * Adds digest authorization after a challenge, computed over the method and path of this request.
+     * A receiver lets its nonce expire; a 401 with a new nonce gets one retry with that nonce.
+     */
     protected override async exchange(method: Method, path: string, options: ExchangeOptions = {}): Promise<Response> {
         if (!this.#digestInfo) {
             return await super.exchange(method, path, options);
         }
 
-        const authorization = getDigestPayload(method, path, this.#digestInfo, ++this.#digestNonceCount);
+        const response = await super.exchange(method, path, this.#authorize(this.#digestInfo, method, path, {...options, allowError: true}));
 
-        return await super.exchange(method, path, {
+        if (response.status === 401 && this.#renewNonce(response)) {
+            this.context.logger.debug('[raop-rtsp]', `The digest nonce expired, retrying ${method} ${path} with a new one.`);
+
+            return await super.exchange(method, path, this.#authorize(this.#digestInfo, method, path, options));
+        }
+
+        if (!response.ok && !options.allowError) {
+            throw new InvalidResponseError(`RTSP error: ${response.status} ${response.statusText}`);
+        }
+
+        return response;
+    }
+
+    #authorize(info: DigestInfo, method: Method, path: string, options: ExchangeOptions): ExchangeOptions {
+        return {
             ...options,
             headers: {
-                'Authorization': authorization,
+                'Authorization': getDigestPayload(method, path, info, ++this.#digestNonceCount),
                 ...options.headers
             }
-        });
+        };
+    }
+
+    /**
+     * Takes the nonce of a fresh challenge.
+     *
+     * @returns False when the response carries no challenge, or the nonce we already used.
+     */
+    #renewNonce(response: Response): boolean {
+        const challenge = parseDigestChallenge(response.headers.get('www-authenticate') ?? '');
+
+        if (!challenge || !this.#digestInfo || challenge.nonce === this.#digestInfo.nonce) {
+            return false;
+        }
+
+        this.#digestInfo = {...this.#digestInfo, ...challenge};
+        this.#digestNonceCount = 0;
+
+        return true;
     }
 
     /**
@@ -248,35 +284,16 @@ export class RaopRtspClient extends RtspClient {
     }
 
     /**
-     * Sends the Curve25519 public key to `/auth-setup`, which an AirPort
-     * Express with MFi-SAP encryption requires.
-     */
-    async authSetup(): Promise<void> {
-        const body = Buffer.concat([AUTH_SETUP_UNENCRYPTED, CURVE25519_PUB_KEY]);
-
-        await this.exchange('POST', '/auth-setup', {
-            contentType: 'application/octet-stream',
-            body,
-            protocol: 'HTTP/1.1'
-        });
-    }
-
-    /**
      * Sends ANNOUNCE with an SDP body for the audio format. On a 401
      * challenge with a password given, it retries with HTTP Digest
      * authentication.
-     *
-     * @param bytesPerChannel - Bytes per sample per channel, 2 for 16-bit.
-     * @param sampleRate - Sample rate in Hz.
      */
-    async announce(bytesPerChannel: number, channels: number, sampleRate: number, password?: string): Promise<Response> {
+    async announce(format: AnnounceFormat, password?: string): Promise<Response> {
         const body = buildAnnouncePayload({
+            ...format,
             sessionId: this.#sessionId,
             localIp: this.connection.localIp,
-            remoteIp: this.connection.remoteIp,
-            bitsPerChannel: 8 * bytesPerChannel,
-            channels,
-            sampleRate
+            remoteIp: this.connection.remoteIp
         });
 
         let response = await this.exchange('ANNOUNCE', this.uri, {

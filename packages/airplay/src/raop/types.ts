@@ -1,4 +1,5 @@
 import type { Socket as UdpSocket } from 'node:dgram';
+import type { AccessoryCredentials } from '@apple-protocols/core/pairing';
 import type { CloseReason, Context } from '@apple-protocols/core/transport';
 import type { TimingServer } from '../timing';
 
@@ -125,14 +126,18 @@ export interface Settings {
     };
 }
 
-/** Encryption types a RAOP receiver supports, from the `et` TXT field. */
+/** Encryption types a RAOP receiver supports, from the `et` TXT field: bit n stands for `et` value n. */
 export enum EncryptionType {
     /** The TXT record has no encryption field. */
     Unknown = 0,
     Unencrypted = 1 << 0,
 
-    /** The receiver supports MFi-SAP encryption, as the AirPort Express does. */
-    MFiSAP = 1 << 1
+    /** The AES key goes to the receiver encrypted with the AirTunes RSA public key. */
+    RSA = 1 << 1,
+
+    FairPlay = 1 << 3,
+    MFiSAP = 1 << 4,
+    FairPlaySAPv25 = 1 << 5
 }
 
 /** Metadata types a RAOP receiver supports, from the `md` TXT field. */
@@ -155,6 +160,12 @@ export type RaopConnectOptions = {
 
     /** Logger to use. Built from {@link RaopTarget.id} when omitted. */
     readonly context?: Context;
+
+    /**
+     * Long-term credentials from a PIN pairing, for pair-verify before ANNOUNCE. Without them a
+     * receiver whose feature flags say it pairs gets a transient pairing.
+     */
+    readonly credentials?: AccessoryCredentials;
 
     /** Shown on the receiver while a stream comes without metadata. Title `Streaming with Apple Protocols`, artist `Apple Protocols` and album `AirPlay` when omitted. */
     readonly metadata?: Partial<Pick<MediaMetadata, 'title' | 'artist' | 'album'>>;

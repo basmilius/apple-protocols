@@ -97,6 +97,12 @@ message AVOutputDeviceDescriptor {
     optional bool deviceIsPlaying = 81;
     optional bool wasDiscoveredInCache = 82;
     optional bool representsUGLSender = 83;
+    optional string protocolName = 84;
+    optional string protocolUID = 85;
+    optional bool isPreferredProtocol = 86;
+    repeated AVOutputDeviceDescriptor alternativeOutputDevices = 87;
+    optional string customProtocolIconIdentifier = 88;
+    optional bool disabled = 89;
 }
 
 message UpdateOutputDeviceMessage {

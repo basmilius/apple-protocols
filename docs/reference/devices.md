@@ -276,11 +276,15 @@ An interface, so `instanceof` does not work on it.
 | --- | --- |
 | `current: NowPlaying \| null` | The current item; the last announced one while a reconnect restores, null after `disconnect()` |
 | `elapsed: number` | Elapsed seconds now, extrapolated while playing |
+| `rates: readonly number[]` | The speeds `playback.setRate()` takes, sorted; empty when the app lists none |
 | `supports(command: NowPlayingCommand): boolean` | Whether the now playing app accepts the command |
 | `lyrics(): Promise<Lyrics \| null>` | Lyrics of the current item from the playback queue |
+| `languages(): Promise<Languages \| null>` | The audio and subtitle tracks of the current item from the playback queue; null without an item or when the item changed while waiting |
 | event `change: [item: NowPlaying \| null]` | The item differs from the last one emitted |
 | event `state: [state: PlaybackState, previous: PlaybackState, item: NowPlaying]` | The playback state differs from the last one announced |
 | event `artwork: [item: NowPlaying]` | The artwork of the current item changed |
+| `participants: readonly Participant[]` | The people in the shared playback session; empty outside one, cleared by `disconnect()` |
+| event `participants: [participants: readonly Participant[]]` | The participants differ from the last list announced |
 
 ### PlaybackControl
 
@@ -297,6 +301,8 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | `setRate(rate: number): Promise<void>` | 1 is normal speed |
 | `setSleepTimer(timer: SleepTimer): Promise<void>` | Pauses after a number of seconds, at `'endOfChapter'` or at `'endOfItem'`. Throws `RangeError` for seconds that are not positive. Not every app takes it; check `nowPlaying.supports('sleepTimer')` |
 | `cancelSleepTimer(): Promise<void>` | |
+| `setLanguage(option: LanguageOption): Promise<void>` | Plays the current item with this audio or subtitle track (EnableLanguageOption). Throws `RangeError` for the kind `unknown`. Check `nowPlaying.supports('language')` |
+| `disableLanguage(option: LanguageOption): Promise<void>` | Turns a track off, such as the subtitles (DisableLanguageOption). Throws `RangeError` for the kind `unknown` |
 
 ### PowerControl
 
@@ -420,7 +426,13 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | `SleepTimer` | `number \| 'endOfChapter' \| 'endOfItem'`; a number is seconds from now |
 | `NowPlaying` | The now playing snapshot; see [the fields](/guide/now-playing#the-nowplaying-snapshot) |
 | `NowPlayingSeries` | `{name: string; season: number; episode: number; episodeTitle: string}` |
-| `NowPlayingCommand` | `'play' \| 'pause' \| 'togglePlayPause' \| 'stop' \| 'next' \| 'previous' \| 'skipForward' \| 'skipBackward' \| 'seek' \| 'repeat' \| 'shuffle' \| 'rate' \| 'sleepTimer'` |
+| `NowPlayingCommand` | `'play' \| 'pause' \| 'togglePlayPause' \| 'stop' \| 'next' \| 'previous' \| 'skipForward' \| 'skipBackward' \| 'seek' \| 'repeat' \| 'shuffle' \| 'rate' \| 'sleepTimer' \| 'language'` |
+| `RadioStation` | `{name: string; id: string \| null}` |
+| `Participant` | `{id: string; name: string}`; someone in the shared playback session |
+| `LanguageKind` | `'audio' \| 'subtitles' \| 'unknown'`; `subtitles` is any text track, captions included |
+| `LanguageOption` | `{id: string; kind: LanguageKind; language: string; name: string; characteristics: readonly string[]}`; `language` is a BCP 47 tag |
+| `LanguageGroup` | `{kind: LanguageKind; options: readonly LanguageOption[]; defaultOption: LanguageOption \| null; allowsNone: boolean}` |
+| `Languages` | `{groups: readonly LanguageGroup[]; current: readonly LanguageOption[]}` |
 | `QueueItem` | `{id: string; title: string; artist: string; album: string; albumArtist: string; duration: number; kind: MediaKind; isExplicit: boolean; contentIdentifier: string; isCurrent: boolean}`; `id` is the content item identifier the queue commands take, `duration` is in seconds |
 | `QueueRange` | `{before?: number; after?: number}`; items before and after the current one |
 | `QueuePosition` | `{after: string} \| {before: string}`, an item id |

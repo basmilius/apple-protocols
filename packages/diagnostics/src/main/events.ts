@@ -3,7 +3,7 @@
 export const DEVICE_EVENTS = ['status'] as const;
 
 /** The events of `device.nowPlaying`; queue, volume, power and text each have one `change` event. */
-export const STATE_EVENTS = ['change', 'state', 'artwork'] as const;
+export const STATE_EVENTS = ['change', 'state', 'artwork', 'participants'] as const;
 
 export const AIRPLAY_STATE_EVENTS = [
     'activePlayerChanged',
@@ -26,6 +26,7 @@ export const AIRPLAY_STATE_EVENTS = [
 export const DATA_STREAM_EVENTS = [
     'rawMessage',
     'configureConnection',
+    'configureConnectionService',
     'deviceInfo',
     'deviceInfoUpdate',
     'keyboard',
@@ -89,7 +90,10 @@ export const DATA_STREAM_EVENTS = [
     'gameController',
     'gameControllerProperties',
     'registerGameController',
-    'registerGameControllerResponse'
+    'registerGameControllerResponse',
+    'unregisterGameController',
+    'registerForGameControllerEvents',
+    'registerHIDDeviceResult'
 ] as const;
 
 export const EVENT_STREAM_EVENTS = ['command', 'duckAudio', 'unduckAudio', 'sessionDied'] as const;

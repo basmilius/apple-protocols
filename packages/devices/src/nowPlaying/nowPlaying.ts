@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import type { Client, MediaRemote, MediaRemoteState } from '@apple-protocols/airplay/mrp';
+import type { Client, MediaRemote, MediaRemoteState, Proto } from '@apple-protocols/airplay/mrp';
 import { UnavailableError } from '../errors';
-import type { Lyrics, NowPlaying, NowPlayingCommand, PlaybackState } from '../types';
-import { COMMANDS, playbackStateOf, toNowPlaying } from './snapshot';
+import type { Languages, Lyrics, NowPlaying, NowPlayingCommand, Participant, PlaybackState } from '../types';
+import { COMMANDS, playbackStateOf, toLanguages, toNowPlaying } from './snapshot';
 
 /**
  * How long a new session may take to report the item again. A device names the app, then sends
@@ -30,6 +30,9 @@ export type NowPlayingEventMap = {
 
     /** The artwork of the current item changed: another URL, or image bytes that arrived. */
     artwork: [item: NowPlaying];
+
+    /** The participants differ from the last list this object announced. */
+    participants: [participants: readonly Participant[]];
 };
 
 /** The identifier, URL, item bytes and SET_ARTWORK bytes of the artwork, each null while unknown. */
@@ -72,11 +75,31 @@ export interface NowPlayingControl extends EventEmitter<NowPlayingEventMap> {
     /** The elapsed seconds now, extrapolated from the playback rate while playing. */
     readonly elapsed: number;
 
+    /**
+     * The speeds `playback.setRate()` takes, sorted, where 1 is normal; empty when the app lists
+     * none. During a restore it answers as the held item did.
+     */
+    readonly rates: readonly number[];
+
+    /**
+     * The people in the shared playback session, as the device last reported them; empty outside
+     * one. It survives a reconnect until the device reports again.
+     */
+    readonly participants: readonly Participant[];
+
     /** Checks whether the now-playing app accepts the command. During a restore it answers as the held item did. */
     supports(command: NowPlayingCommand): boolean;
 
     /** Fetches the lyrics of the current item from the playback queue. */
     lyrics(): Promise<Lyrics | null>;
+
+    /**
+     * Fetches the audio and subtitle tracks of the current item from the playback queue. Pass one
+     * of them to `playback.setLanguage()` or `playback.disableLanguage()`.
+     *
+     * @returns Null without a current item, or when the item changed while waiting.
+     */
+    languages(): Promise<Languages | null>;
 }
 
 export class NowPlayingController extends EventEmitter<NowPlayingEventMap> implements NowPlayingControl {
@@ -90,14 +113,24 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
         return this.#restoring ? this.#heldElapsed : this.#state.nowPlayingClient?.elapsedTime ?? 0;
     }
 
+    get rates(): readonly number[] {
+        return this.#restoring ? this.#heldRates : this.#state.nowPlayingClient?.supportedRates ?? [];
+    }
+
+    get participants(): readonly Participant[] {
+        return this.#participants;
+    }
+
     readonly #remote: () => MediaRemote | undefined;
     readonly #state: MediaRemoteState;
     #artwork?: ArtworkParts;
     #deadline?: NodeJS.Timeout;
     #heldCommands: ReadonlySet<NowPlayingCommand> = new Set();
     #heldElapsed: number = 0;
+    #heldRates: readonly number[] = [];
     #last?: NowPlaying | null;
     #lastState: PlaybackState = 'unknown';
+    #participants: readonly Participant[] = [];
 
     /** Indexes of the artwork parts the current session reported; the others keep the announced value. */
     readonly #reported: Set<number> = new Set();
@@ -114,6 +147,7 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
         state.on('nowPlayingChanged', client => this.#onNowPlayingChanged(client));
         state.on('playbackStateChanged', client => this.#onPlaybackStateChanged(client));
         state.on('artworkChanged', client => this.#onArtworkChanged(client));
+        state.on('participantsChanged', participants => this.#onParticipantsChanged(participants));
     }
 
     /** Checks whether the now-playing app accepts the command. During a restore it answers as the held item did. */
@@ -148,6 +182,23 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
         };
     }
 
+    async languages(): Promise<Languages | null> {
+        const remote = this.#remote();
+
+        if (!remote) {
+            throw new UnavailableError('nowPlaying', 'disconnected');
+        }
+
+        // Without artwork, so the reply stays small; the item keeps the artwork it had.
+        const item = await remote.playbackQueue.requestAssets({includeLanguageOptions: true}, 0, 0);
+
+        if (!item) {
+            return null;
+        }
+
+        return toLanguages(item);
+    }
+
     /**
      * Holds the announced values while the device clears the model for a new session. The hold lasts
      * until that session reports the same item, another item settled for {@link RESTORE_SETTLE}, or
@@ -158,6 +209,7 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
             const client = this.#state.nowPlayingClient;
 
             this.#heldElapsed = client?.elapsedTime ?? 0;
+            this.#heldRates = client?.supportedRates ?? [];
             this.#heldCommands = new Set((Object.keys(COMMANDS) as NowPlayingCommand[]).filter(command => client?.isCommandSupported(COMMANDS[command]) ?? false));
         }
 
@@ -197,8 +249,10 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
         this.#artwork = undefined;
         this.#heldCommands = new Set();
         this.#heldElapsed = 0;
+        this.#heldRates = [];
         this.#last = undefined;
         this.#lastState = 'unknown';
+        this.#participants = [];
         this.#reported.clear();
     }
 
@@ -234,6 +288,20 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
 
         this.#artwork = artwork;
         this.emit('artwork', toNowPlaying(client));
+    }
+
+    #onParticipantsChanged(participants: Proto.PlaybackQueueParticipant[]): void {
+        const next = participants.map(participant => ({
+            id: participant.identifier ?? participant.identity?.identifier ?? '',
+            name: participant.identity?.displayName ?? ''
+        }));
+
+        if (JSON.stringify(next) === JSON.stringify(this.#participants)) {
+            return;
+        }
+
+        this.#participants = next;
+        this.emit('participants', next);
     }
 
     #onNowPlayingChanged(client: Client | null): void {

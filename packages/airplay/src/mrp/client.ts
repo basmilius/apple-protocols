@@ -1,4 +1,4 @@
-import { DEFAULT_PLAYER_ID, Player } from './player';
+import { DEFAULT_PLAYER_ID, Player, supportedRatesOf } from './player';
 import * as Proto from './proto';
 
 /**
@@ -132,6 +132,27 @@ export class Client {
         return this.activePlayer?.repeatMode ?? Proto.RepeatMode_Enum.Unknown;
     }
 
+    get isExplicit(): boolean {
+        return this.activePlayer?.isExplicit ?? false;
+    }
+
+    get radioStationName(): string {
+        return this.activePlayer?.radioStationName ?? '';
+    }
+
+    get radioStationIdentifier(): bigint {
+        return this.activePlayer?.radioStationIdentifier ?? 0n;
+    }
+
+    get isInTransition(): boolean {
+        return this.activePlayer?.isInTransition ?? false;
+    }
+
+    /** The rates ChangePlaybackRate accepts, from the active player or the client defaults; see {@link supportedRatesOf}. */
+    get supportedRates(): number[] {
+        return supportedRatesOf(this.findCommand(Proto.Command.ChangePlaybackRate));
+    }
+
     /** The elapsed time in seconds, extrapolated to now. */
     get elapsedTime(): number {
         return this.activePlayer?.elapsedTime ?? 0;
@@ -172,6 +193,14 @@ export class Client {
 
     get currentItemLyrics(): Proto.LyricsItem | null {
         return this.activePlayer?.currentItemLyrics ?? null;
+    }
+
+    get availableLanguageOptions(): Proto.LanguageOptionGroup[] {
+        return this.activePlayer?.availableLanguageOptions ?? [];
+    }
+
+    get currentLanguageOptions(): Proto.LanguageOption[] {
+        return this.activePlayer?.currentLanguageOptions ?? [];
     }
 
     readonly #bundleIdentifier: string;

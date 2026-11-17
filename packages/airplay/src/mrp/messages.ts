@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { create, DescExtension, type Extendee, type ExtensionValueShape, getExtension as _getExtension, setExtension } from '@bufbuild/protobuf';
 import type { ResolvedIdentity } from '../identity';
 import { uint16ToBE } from '../utils';
+import { archiveLanguageOption, type LanguageOptionFields } from './languageOption';
 import * as Proto from './proto';
 
 /** A ProtocolMessage without extension, with a random `identifier` that the data channel matches replies on. */
@@ -40,6 +41,28 @@ export function configureConnection(groupId: string): [Proto.ProtocolMessage, De
     const protocolMessage = protocol(Proto.ProtocolMessage_Type.CONFIGURE_CONNECTION_MESSAGE);
     const message = create(Proto.ConfigureConnectionMessageSchema, {
         groupID: groupId
+    });
+
+    setExtension(protocolMessage, Proto.configureConnectionMessage, message);
+
+    return [
+        protocolMessage,
+        Proto.configureConnectionMessage
+    ];
+}
+
+/**
+ * CONFIGURE_CONNECTION_SERVICE (133), which names the service a connection is for and the output
+ * device it comes from. It carries a CONFIGURE_CONNECTION message with an empty group ID, as a
+ * native sender writes it.
+ */
+export function configureConnectionService(serviceName: string, sourceOutputDeviceUID: string, sourceOutputDeviceName: string): [Proto.ProtocolMessage, DescExtension] {
+    const protocolMessage = protocol(Proto.ProtocolMessage_Type.CONFIGURE_CONNECTION_SERVICE_MESSAGE);
+    const message = create(Proto.ConfigureConnectionMessageSchema, {
+        groupID: '',
+        serviceName,
+        sourceOutputDeviceUID,
+        sourceOutputDeviceName
     });
 
     setExtension(protocolMessage, Proto.configureConnectionMessage, message);
@@ -197,7 +220,7 @@ export function notification(notification: string): [Proto.ProtocolMessage, Desc
 export type PlaybackQueueAssetOptions = Pick<Proto.PlaybackQueueRequestMessage,
     'contentItemIdentifiers' | 'playerPath' | 'includeAvailableArtworkFormats' |
     'requestedAnimatedArtworkPreviewFrameFormats' | 'requestedAnimatedArtworkAssetURLFormats' |
-    'includeLyrics' | 'includeSections' | 'includeAlignments' | 'includeParticipants'>;
+    'includeLyrics' | 'includeSections' | 'includeAlignments' | 'includeParticipants' | 'includeLanguageOptions'>;
 
 /**
  * PLAYBACK_QUEUE_REQUEST, which asks for queue metadata and assets. Animated artwork formats
@@ -344,6 +367,14 @@ export function sendCommandWithRepeatMode(command: Proto.Command, repeatMode: Pr
  */
 export function sendCommandWithContentItem(command: Proto.Command, contentItemID: string, insertAfterContentItemID?: string): [Proto.ProtocolMessage, DescExtension] {
     return sendCommand(command, create(Proto.CommandOptionsSchema, {contentItemID, insertAfterContentItemID}));
+}
+
+/**
+ * An EnableLanguageOption or DisableLanguageOption command, which turns an audio track or
+ * subtitles of the current item on or off.
+ */
+export function sendCommandWithLanguageOption(command: Proto.Command.EnableLanguageOption | Proto.Command.DisableLanguageOption, option: LanguageOptionFields): [Proto.ProtocolMessage, DescExtension] {
+    return sendCommand(command, create(Proto.CommandOptionsSchema, {languageOption: archiveLanguageOption(option)}));
 }
 
 /** A ChangeQueueEndAction command, which sets what the app does once the queue runs out. */

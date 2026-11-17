@@ -222,6 +222,87 @@ export type NowPlaying = {
 
     readonly isAlwaysLive: boolean;
     readonly isAdvertisement: boolean;
+
+    /** A second line under the title, such as a podcast or a show; empty when the app sends none. */
+    readonly subtitle: string;
+
+    /** The year of the album as the app writes it; empty when unknown. */
+    readonly albumYear: string;
+
+    /** The release date in epoch milliseconds, or null when the app sends none. */
+    readonly releaseDate: number | null;
+
+    /** The number of tracks on the disc, 0 when unknown. */
+    readonly trackCount: number;
+
+    /** The number of discs in the album, 0 when unknown. */
+    readonly discCount: number;
+
+    /** The number of chapters of the item, 0 when it has none or the app does not say. */
+    readonly chapterCount: number;
+
+    /** Whether the user marked the item as liked in the app. */
+    readonly isLiked: boolean;
+
+    /** Whether the app is moving from this item to the next. */
+    readonly isInTransition: boolean;
+
+    /** The radio station that plays, or null outside a station. */
+    readonly radioStation: RadioStation | null;
+};
+
+/** Someone in the shared playback session of the now-playing app, such as a SharePlay call. */
+export type Participant = {
+    readonly id: string;
+
+    /** The name the device shows; empty when it has none. */
+    readonly name: string;
+};
+
+export type RadioStation = {
+    readonly name: string;
+
+    /** The station id of the app; null when it sends only a name. */
+    readonly id: string | null;
+};
+
+/** `audio` is a spoken or sung language, `subtitles` any text track, captions included. */
+export type LanguageKind = 'audio' | 'subtitles' | 'unknown';
+
+/** An audio track or a subtitle track of the current item. */
+export type LanguageOption = {
+    /** The identifier the app gives the track. */
+    readonly id: string;
+
+    readonly kind: LanguageKind;
+
+    /** The BCP 47 language tag, such as `en` or `nl-NL`; empty when the track has none. */
+    readonly language: string;
+
+    /** The name the app shows for the track. */
+    readonly name: string;
+
+    /** The media characteristics of the track, such as `public.accessibility.describes-video`. */
+    readonly characteristics: readonly string[];
+};
+
+/** The tracks of one kind the item offers, of which one plays at a time. */
+export type LanguageGroup = {
+    readonly kind: LanguageKind;
+    readonly options: readonly LanguageOption[];
+
+    /** The track the item starts with, or null when the app names none. */
+    readonly defaultOption: LanguageOption | null;
+
+    /** Whether the group may play without any of its tracks, as subtitles may be off. */
+    readonly allowsNone: boolean;
+};
+
+export type Languages = {
+    readonly groups: readonly LanguageGroup[];
+
+    /** The tracks the item plays with now. */
+    readonly current: readonly LanguageOption[];
 };
 
 export type NowPlayingCommand =
@@ -237,7 +318,8 @@ export type NowPlayingCommand =
     | 'repeat'
     | 'shuffle'
     | 'rate'
-    | 'sleepTimer';
+    | 'sleepTimer'
+    | 'language';
 
 /** One item of the playback queue of the now-playing app. */
 export type QueueItem = {

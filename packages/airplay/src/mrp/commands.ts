@@ -1,6 +1,7 @@
 import type { DescExtension } from '@bufbuild/protobuf';
 import { CommandError } from '@apple-protocols/core';
 import type { DataChannel } from '../channels/data';
+import type { LanguageOptionFields } from './languageOption';
 import * as Messages from './messages';
 import * as Proto from './proto';
 
@@ -208,6 +209,16 @@ export class Commands {
 
     async changeQueueEndAction(action: Proto.QueueEndAction_Enum): Promise<void> {
         await this.#exchange(Messages.sendCommandWithQueueEndAction(action));
+    }
+
+    /** Turns on an audio track or subtitles of the current item, as one of its available language options. */
+    async enableLanguageOption(option: LanguageOptionFields): Promise<void> {
+        await this.#exchange(Messages.sendCommandWithLanguageOption(Proto.Command.EnableLanguageOption, option));
+    }
+
+    /** Turns off a language option the current item plays with, such as its subtitles. */
+    async disableLanguageOption(option: LanguageOptionFields): Promise<void> {
+        await this.#exchange(Messages.sendCommandWithLanguageOption(Proto.Command.DisableLanguageOption, option));
     }
 
     async #exchange(message: [Proto.ProtocolMessage, DescExtension]): Promise<Proto.SendCommandResultMessage | undefined> {

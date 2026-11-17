@@ -180,6 +180,14 @@ const DATA_STREAM_ENTRIES: readonly RawEntry[] = [
             )
     ),
     dataStream('configureConnection', 'configureConnection', 'Session', 'Attaches this connection to a multi-room group. Nothing in the SDK calls it.', [string('groupId', 'Group identifier')], args => Messages.configureConnection(asString(args, 'groupId'))),
+    dataStream(
+        'configureConnectionService',
+        'configureConnectionService',
+        'Session',
+        'Names the service of this connection and the output device it comes from (type 133). Nothing in the SDK calls it.',
+        [string('serviceName', 'Service name'), string('sourceOutputDeviceUID', 'Source output device UID'), string('sourceOutputDeviceName', 'Source output device name')],
+        args => Messages.configureConnectionService(asString(args, 'serviceName'), asString(args, 'sourceOutputDeviceUID'), asString(args, 'sourceOutputDeviceName'))
+    ),
     dataStream('setConnectionState', 'setConnectionState', 'Session', 'Reports whether this client considers itself connected.', [choice('state', 'State', Proto.SetConnectionStateMessage_ConnectionState, Proto.SetConnectionStateMessage_ConnectionState.Connected)], args =>
         Messages.setConnectionState(asNumber(args, 'state'))
     ),

@@ -65,4 +65,6 @@ message GroupTopologyModificationRequest {
     optional bool shouldNotPauseIfLastDeviceRemoved = 9;
     optional bool shouldWaitForUpdatedOutputDevices = 10;
     optional bool suppressErrorDialog = 11;
+    optional int32 protocolSelectionBehavior = 12;
+    optional string protocolUID = 13;
 }

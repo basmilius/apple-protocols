@@ -36,15 +36,17 @@ A `MediaRemote` lives as long as its session.
 | Part | Class | What it does |
 | --- | --- | --- |
 | `hid` | `Hid` | Keys as USB HID events: `up()`, `select()`, `home()`, `playPause()`, `volumeUp()`, `wake()`, `suspend()` and more; `press()`, `longPress()` and `doublePress()` take a usage page and usage |
-| `commands` | `Commands` | Playback commands to the now playing app: `play()`, `pause()`, `nextTrack()`, `seekToPosition()`, `setShuffleMode()`, `setRepeatMode()`, `changePlaybackRate()`, `likeTrack()`, `setSleepTimer()` and more |
+| `commands` | `Commands` | Playback commands to the now playing app: `play()`, `pause()`, `nextTrack()`, `seekToPosition()`, `setShuffleMode()`, `setRepeatMode()`, `changePlaybackRate()`, `likeTrack()`, `setSleepTimer()`, `enableLanguageOption()` and more |
 | `volume` | `Volume` | 0 to 1: `get()`, `set()`, `up()`, `down()`, `mute()`, `fade()`; per output device with `setForDevice()`, `getForDevice()` and `capabilitiesOf()` |
 | `keyboard` | `Keyboard` | Text input through the remote text input session: `set()`, `append()`, `clear()` |
 | `outputDevices` | `OutputDevices` | The output context: `add()`, `remove()`, `set()`, plus listening mode and conversation detection of a HomePod |
-| `playbackQueue` | `PlaybackQueue` | `request()` the queue, `requestAssets()` for lyrics and artwork formats of the current item |
+| `playbackQueue` | `PlaybackQueue` | `request()` the queue, `requestAssets()` for lyrics, artwork formats and language options of the current item |
 | `artwork` | `Artwork` | `get(width, height)` and `getAnimated(width, height)` |
 | `state` | `MediaRemoteState` | The model the messages feed |
 
 `wake()` on the `MediaRemote` sends WAKE_DEVICE.
+
+EnableLanguageOption (53) and DisableLanguageOption (54) carry the option in the `languageOption` bytes of the command options, as a keyed archive of an `MRLanguageOption` (the keys `kMRLanguageOptionType`, `kMRLanguageOptionLanguageTag`, `KMRLanguageOptionCharacteristics`, `kMRLanguageOptionDisplayName`, `kMRLanguageOptionIdentifier`). The receiver does not read a plain protobuf there. Type 0 is an audio track, 1 a text track. The tracks themselves come from a playback queue request with `includeLanguageOptions`, in `availableLanguageOptions` and `currentLanguageOptions` of the content item.
 
 A command the app refuses rejects with `SendCommandError`, which has the `sendError`, the `handlerReturnStatus` and the receiver's `description`. A receiver reports the refusal in the top level fields of SEND_COMMAND_RESULT, in its nested command result, or in both; the error reads either. A reply without a result counts as success.
 

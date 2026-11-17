@@ -112,6 +112,24 @@ function queuePosition(value: unknown): boolean {
     return keys.length === 1 && (keys[0] === 'after' || keys[0] === 'before') && string(value[keys[0]]);
 }
 
+/** A `LanguageOption` as `nowPlaying.languages` returns it. */
+function languageOption(value: unknown): boolean {
+    if (!isRecord(value)) {
+        return false;
+    }
+
+    const {id, kind, language, name, characteristics, ...rest} = value;
+
+    return Object.keys(rest).length === 0
+        && string(id)
+        && oneOf('audio', 'subtitles')(kind)
+        && string(language)
+        && string(name)
+        && Array.isArray(characteristics)
+        && characteristics.length <= 32
+        && characteristics.every(string);
+}
+
 // `volumeUp` raises the volume, so it needs a confirm like `volume.up`; checkAction asks for it.
 register('device', 'remote.press', {args: [oneOf(...REMOTE_KEYS, 'volumeUp'), pressOptions], optional: 1});
 
@@ -143,8 +161,11 @@ register('device', 'playback.setShuffle', {args: [oneOf('off', 'albums', 'songs'
 register('device', 'playback.setRepeat', {args: [oneOf('off', 'one', 'all')]});
 register('device', 'playback.setSleepTimer', {args: [value => number(1, 86400)(value) || oneOf('endOfChapter', 'endOfItem')(value)]});
 register('device', 'playback.cancelSleepTimer', {args: []});
+register('device', 'playback.setLanguage', {args: [languageOption]});
+register('device', 'playback.disableLanguage', {args: [languageOption]});
 register('device', 'nowPlaying.lyrics', {args: []});
-register('device', 'nowPlaying.supports', {args: [oneOf('play', 'pause', 'togglePlayPause', 'stop', 'next', 'previous', 'skipForward', 'skipBackward', 'seek', 'repeat', 'shuffle', 'rate', 'sleepTimer')]});
+register('device', 'nowPlaying.languages', {args: []});
+register('device', 'nowPlaying.supports', {args: [oneOf('play', 'pause', 'togglePlayPause', 'stop', 'next', 'previous', 'skipForward', 'skipBackward', 'seek', 'repeat', 'shuffle', 'rate', 'sleepTimer', 'language')]});
 register('device', 'queue.refresh', {args: [queueRange], optional: 1});
 register('device', 'queue.supports', {args: [oneOf('play', 'remove', 'move', 'clearUpNext', 'endAction')]});
 register('device', 'queue.play', {args: [string]});
@@ -189,7 +210,7 @@ register('device', 'multiroom.mute', {args: [string]});
 register('device', 'multiroom.unmute', {args: [string], confirm: true});
 
 const reads = new Map<string, readonly string[]>([
-    ['device', ['id', 'name', 'address', 'model', 'modelName', 'status', 'nowPlaying.current', 'nowPlaying.elapsed', 'volume.level', 'volume.muted', 'volume.available', 'volume.mode', 'power.state', 'text.state', 'gamepad.active', 'multiroom.clusterId', 'multiroom.isLeader', 'multiroom.isClusterAware', 'multiroom.outputs', 'queue.items', 'queue.endAction', 'queue.supportedEndActions']],
+    ['device', ['id', 'name', 'address', 'model', 'modelName', 'status', 'nowPlaying.current', 'nowPlaying.elapsed', 'nowPlaying.rates', 'nowPlaying.participants', 'volume.level', 'volume.muted', 'volume.available', 'volume.mode', 'power.state', 'text.state', 'gamepad.active', 'multiroom.clusterId', 'multiroom.isLeader', 'multiroom.isClusterAware', 'multiroom.outputs', 'queue.items', 'queue.endAction', 'queue.supportedEndActions']],
     ['airplay', ['isOpen', 'info', 'features', 'supportsUrlPlayback']],
     ['mediaRemote', ['state.volume', 'state.volumeAvailable', 'state.volumeCapabilities', 'state.outputDeviceUID', 'state.outputDevices', 'state.nowPlayingClient', 'state.keyboardState', 'state.keyboardAttributes', 'state.clusterID', 'state.isClusterLeader']],
     ['companionLink', ['isOpen', 'sourceVersion', 'state']]

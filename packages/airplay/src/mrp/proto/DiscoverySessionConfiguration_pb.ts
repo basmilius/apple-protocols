@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file DiscoverySessionConfiguration.proto.
  */
 export const file_DiscoverySessionConfiguration: GenFile = /*@__PURE__*/
-  fileDesc("CiNEaXNjb3ZlcnlTZXNzaW9uQ29uZmlndXJhdGlvbi5wcm90byL1AQodRGlzY292ZXJ5U2Vzc2lvbkNvbmZpZ3VyYXRpb24SEAoIZmVhdHVyZXMYASABKAMSFwoPb3V0cHV0RGV2aWNlVUlEGAIgASgJEhkKEXJvdXRpbmdDb250ZXh0VUlEGAMgASgJEhcKD3RhcmdldFNlc3Npb25JRBgEIAEoAxIaChJhbHdheXNBbGxvd1VwZGF0ZXMYBSABKAgSHgoWY2FjaGVkRGlzY292ZXJ5RW5hYmxlZBgGIAEoCBIYChBlbmFibGVUaHJvdHRsaW5nGAcgASgIEh8KF3BvcHVsYXRlc0V4dGVybmFsRGV2aWNlGAggASgI");
+  fileDesc("CiNEaXNjb3ZlcnlTZXNzaW9uQ29uZmlndXJhdGlvbi5wcm90byK/AgodRGlzY292ZXJ5U2Vzc2lvbkNvbmZpZ3VyYXRpb24SEAoIZmVhdHVyZXMYASABKAMSFwoPb3V0cHV0RGV2aWNlVUlEGAIgASgJEhkKEXJvdXRpbmdDb250ZXh0VUlEGAMgASgJEhcKD3RhcmdldFNlc3Npb25JRBgEIAEoAxIaChJhbHdheXNBbGxvd1VwZGF0ZXMYBSABKAgSHgoWY2FjaGVkRGlzY292ZXJ5RW5hYmxlZBgGIAEoCBIYChBlbmFibGVUaHJvdHRsaW5nGAcgASgIEh8KF3BvcHVsYXRlc0V4dGVybmFsRGV2aWNlGAggASgIEiYKHmRpc2NvdmVyc0N1c3RvbVByb3RvY29sRGV2aWNlcxgJIAEoCBIgChhkaXNjb3ZlcnNEaXNhYmxlZERldmljZXMYCiABKAg");
 
 /**
  * @generated from message DiscoverySessionConfiguration
@@ -55,6 +55,16 @@ export type DiscoverySessionConfiguration = Message<"DiscoverySessionConfigurati
    * @generated from field: optional bool populatesExternalDevice = 8;
    */
   populatesExternalDevice: boolean;
+
+  /**
+   * @generated from field: optional bool discoversCustomProtocolDevices = 9;
+   */
+  discoversCustomProtocolDevices: boolean;
+
+  /**
+   * @generated from field: optional bool discoversDisabledDevices = 10;
+   */
+  discoversDisabledDevices: boolean;
 };
 
 /**

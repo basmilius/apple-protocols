@@ -35,6 +35,10 @@ export {
 } from './keyboard';
 
 export {
+    type LanguageOptionFields
+} from './languageOption';
+
+export {
     OutputDevices
 } from './outputDevices';
 

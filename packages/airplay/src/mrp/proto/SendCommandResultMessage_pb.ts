@@ -4,17 +4,21 @@
 
 import type { GenEnum, GenExtension, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, extDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Error } from "./Error_pb";
+import { file_Error } from "./Error_pb";
 import type { ProtocolMessage } from "./ProtocolMessage_pb";
 import { file_ProtocolMessage } from "./ProtocolMessage_pb";
 import type { PlayerPath } from "./PlayerPath_pb";
 import { file_PlayerPath } from "./PlayerPath_pb";
+import type { SendCommandResultHandlerDialog } from "./SendCommandResultHandlerDialog_pb";
+import { file_SendCommandResultHandlerDialog } from "./SendCommandResultHandlerDialog_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file SendCommandResultMessage.proto.
  */
 export const file_SendCommandResultMessage: GenFile = /*@__PURE__*/
-  fileDesc("Ch5TZW5kQ29tbWFuZFJlc3VsdE1lc3NhZ2UucHJvdG8i/AEKCVNlbmRFcnJvciLuAQoERW51bRILCgdOb0Vycm9yEAASFwoTQXBwbGljYXRpb25Ob3RGb3VuZBABEhQKEENvbm5lY3Rpb25GYWlsZWQQAhILCgdJZ25vcmVkEAMSHQoZQ291bGROb3RMYXVuY2hBcHBsaWNhdGlvbhAEEgwKCFRpbWVkT3V0EAUSFgoST3JpZ2luRG9lc05vdEV4aXN0EAYSEgoOSW52YWxpZE9wdGlvbnMQBxIVChFOb0NvbW1hbmRIYW5kbGVycxAIEhsKF0FwcGxpY2F0aW9uTm90SW5zdGFsbGVkEAkSEAoMTm90U3VwcG9ydGVkEAoi8wMKE0hhbmRsZXJSZXR1cm5TdGF0dXMi2wMKBEVudW0SCwoHU3VjY2VzcxAAEhEKDU5vU3VjaENvbnRlbnQQARIRCg1Db21tYW5kRmFpbGVkEAISHgoaTm9BY3Rpb25hYmxlTm93UGxheWluZ0l0ZW0QChISCg5EZXZpY2VOb3RGb3VuZBAUEg8KC1VJS2l0TGVnYWN5EAMSFAoQU2tpcEFkUHJvaGliaXRlZBBkEhYKElF1ZXVlSXNVc2VyQ3VyYXRlZBBlEh0KGVVzZXJNb2RpZmllZFF1ZXVlRGlzYWJsZWQQZhIzCi9Vc2VyUXVldWVNb2RpZmljYXRpb25Ob3RTdXBwb3J0ZWRGb3JDdXJyZW50SXRlbRBnEiYKIlN1YnNjcmlwdGlvblJlcXVpcmVkRm9yU2hhcmVkUXVldWUQaBIhCh1JbnNlcnRpb25Qb3NpdGlvbk5vdFNwZWNpZmllZBBpEhwKGEludmFsaWRJbnNlcnRpb25Qb3NpdGlvbhBqEiAKHFJlcXVlc3RQYXJhbWV0ZXJzT3V0T2ZCb3VuZHMQaxIUChBTa2lwTGltaXRSZWFjaGVkEGwSGgoVQXV0aGVudGljYXRpb25GYWlsdXJlEJEDEhwKF01lZGlhU2VydmljZVVuYXZhaWxhYmxlEPUDIvUDChVTZW5kQ29tbWFuZFN0YXR1c0NvZGUi2wMKBEVudW0SCwoHU3VjY2VzcxAAEhEKDU5vU3VjaENvbnRlbnQQARIRCg1Db21tYW5kRmFpbGVkEAISHgoaTm9BY3Rpb25hYmxlTm93UGxheWluZ0l0ZW0QChISCg5EZXZpY2VOb3RGb3VuZBAUEg8KC1VJS2l0TGVnYWN5EAMSFAoQU2tpcEFkUHJvaGliaXRlZBBkEhYKElF1ZXVlSXNVc2VyQ3VyYXRlZBBlEh0KGVVzZXJNb2RpZmllZFF1ZXVlRGlzYWJsZWQQZhIzCi9Vc2VyUXVldWVNb2RpZmljYXRpb25Ob3RTdXBwb3J0ZWRGb3JDdXJyZW50SXRlbRBnEiYKIlN1YnNjcmlwdGlvblJlcXVpcmVkRm9yU2hhcmVkUXVldWUQaBIhCh1JbnNlcnRpb25Qb3NpdGlvbk5vdFNwZWNpZmllZBBpEhwKGEludmFsaWRJbnNlcnRpb25Qb3NpdGlvbhBqEiAKHFJlcXVlc3RQYXJhbWV0ZXJzT3V0T2ZCb3VuZHMQaxIUChBTa2lwTGltaXRSZWFjaGVkEGwSGgoVQXV0aGVudGljYXRpb25GYWlsdXJlEJEDEhwKF01lZGlhU2VydmljZVVuYXZhaWxhYmxlEPUDIkMKFVNlbmRDb21tYW5kUmVzdWx0VHlwZSIqCgRFbnVtEgoKBkRpYWxvZxABEgkKBUVycm9yEAISCwoGQ3VzdG9tEOcHIqEBChdTZW5kQ29tbWFuZFJlc3VsdFN0YXR1cxIvCgpzdGF0dXNDb2RlGAEgASgOMhsuU2VuZENvbW1hbmRTdGF0dXNDb2RlLkVudW0SKQoEdHlwZRgCIAEoDjIbLlNlbmRDb21tYW5kUmVzdWx0VHlwZS5FbnVtEhIKCmN1c3RvbURhdGEYBSABKAwSFgoOY3VzdG9tRGF0YVR5cGUYBiABKAkihAEKEVNlbmRDb21tYW5kUmVzdWx0Eh8KCnBsYXllclBhdGgYASABKAsyCy5QbGF5ZXJQYXRoEiIKCXNlbmRFcnJvchgCIAEoDjIPLlNlbmRFcnJvci5FbnVtEioKCHN0YXR1c2VzGAMgAygLMhguU2VuZENvbW1hbmRSZXN1bHRTdGF0dXMi9wEKGFNlbmRDb21tYW5kUmVzdWx0TWVzc2FnZRIiCglzZW5kRXJyb3IYASABKA4yDy5TZW5kRXJyb3IuRW51bRI2ChNoYW5kbGVyUmV0dXJuU3RhdHVzGAIgASgOMhkuSGFuZGxlclJldHVyblN0YXR1cy5FbnVtEiAKGGhhbmRsZXJSZXR1cm5TdGF0dXNEYXRhcxgDIAMoDBIRCgljb21tYW5kSUQYBCABKAkSHwoKcGxheWVyUGF0aBgFIAEoCzILLlBsYXllclBhdGgSKQoNY29tbWFuZFJlc3VsdBgGIAEoCzISLlNlbmRDb21tYW5kUmVzdWx0OmcKGHNlbmRDb21tYW5kUmVzdWx0TWVzc2FnZRIQLlByb3RvY29sTWVzc2FnZRgHIAEoCzIZLlNlbmRDb21tYW5kUmVzdWx0TWVzc2FnZVIYc2VuZENvbW1hbmRSZXN1bHRNZXNzYWdl", [file_ProtocolMessage, file_PlayerPath]);
+  fileDesc("Ch5TZW5kQ29tbWFuZFJlc3VsdE1lc3NhZ2UucHJvdG8i/AEKCVNlbmRFcnJvciLuAQoERW51bRILCgdOb0Vycm9yEAASFwoTQXBwbGljYXRpb25Ob3RGb3VuZBABEhQKEENvbm5lY3Rpb25GYWlsZWQQAhILCgdJZ25vcmVkEAMSHQoZQ291bGROb3RMYXVuY2hBcHBsaWNhdGlvbhAEEgwKCFRpbWVkT3V0EAUSFgoST3JpZ2luRG9lc05vdEV4aXN0EAYSEgoOSW52YWxpZE9wdGlvbnMQBxIVChFOb0NvbW1hbmRIYW5kbGVycxAIEhsKF0FwcGxpY2F0aW9uTm90SW5zdGFsbGVkEAkSEAoMTm90U3VwcG9ydGVkEAoixwQKE0hhbmRsZXJSZXR1cm5TdGF0dXMirwQKBEVudW0SCwoHU3VjY2VzcxAAEhEKDU5vU3VjaENvbnRlbnQQARIRCg1Db21tYW5kRmFpbGVkEAISHgoaTm9BY3Rpb25hYmxlTm93UGxheWluZ0l0ZW0QChISCg5EZXZpY2VOb3RGb3VuZBAUEg8KC1VJS2l0TGVnYWN5EAMSFAoQU2tpcEFkUHJvaGliaXRlZBBkEhYKElF1ZXVlSXNVc2VyQ3VyYXRlZBBlEh0KGVVzZXJNb2RpZmllZFF1ZXVlRGlzYWJsZWQQZhIzCi9Vc2VyUXVldWVNb2RpZmljYXRpb25Ob3RTdXBwb3J0ZWRGb3JDdXJyZW50SXRlbRBnEiYKIlN1YnNjcmlwdGlvblJlcXVpcmVkRm9yU2hhcmVkUXVldWUQaBIhCh1JbnNlcnRpb25Qb3NpdGlvbk5vdFNwZWNpZmllZBBpEhwKGEludmFsaWRJbnNlcnRpb25Qb3NpdGlvbhBqEiAKHFJlcXVlc3RQYXJhbWV0ZXJzT3V0T2ZCb3VuZHMQaxIUChBTa2lwTGltaXRSZWFjaGVkEGwSKwonQ2Fubm90TW9kaWZ5UXVldWVXaXRoUGxheWJhY2tUb2tlbkl0ZW1zEG0SGgoVQXV0aGVudGljYXRpb25GYWlsdXJlEJEDEhcKElVuc3VwcG9ydGVkQ29tbWFuZBCUAxIcChdNZWRpYVNlcnZpY2VVbmF2YWlsYWJsZRD1AxIMCgdUaW1lb3V0EKsEIskEChVTZW5kQ29tbWFuZFN0YXR1c0NvZGUirwQKBEVudW0SCwoHU3VjY2VzcxAAEhEKDU5vU3VjaENvbnRlbnQQARIRCg1Db21tYW5kRmFpbGVkEAISHgoaTm9BY3Rpb25hYmxlTm93UGxheWluZ0l0ZW0QChISCg5EZXZpY2VOb3RGb3VuZBAUEg8KC1VJS2l0TGVnYWN5EAMSFAoQU2tpcEFkUHJvaGliaXRlZBBkEhYKElF1ZXVlSXNVc2VyQ3VyYXRlZBBlEh0KGVVzZXJNb2RpZmllZFF1ZXVlRGlzYWJsZWQQZhIzCi9Vc2VyUXVldWVNb2RpZmljYXRpb25Ob3RTdXBwb3J0ZWRGb3JDdXJyZW50SXRlbRBnEiYKIlN1YnNjcmlwdGlvblJlcXVpcmVkRm9yU2hhcmVkUXVldWUQaBIhCh1JbnNlcnRpb25Qb3NpdGlvbk5vdFNwZWNpZmllZBBpEhwKGEludmFsaWRJbnNlcnRpb25Qb3NpdGlvbhBqEiAKHFJlcXVlc3RQYXJhbWV0ZXJzT3V0T2ZCb3VuZHMQaxIUChBTa2lwTGltaXRSZWFjaGVkEGwSKwonQ2Fubm90TW9kaWZ5UXVldWVXaXRoUGxheWJhY2tUb2tlbkl0ZW1zEG0SGgoVQXV0aGVudGljYXRpb25GYWlsdXJlEJEDEhcKElVuc3VwcG9ydGVkQ29tbWFuZBCUAxIcChdNZWRpYVNlcnZpY2VVbmF2YWlsYWJsZRD1AxIMCgdUaW1lb3V0EKsEIkMKFVNlbmRDb21tYW5kUmVzdWx0VHlwZSIqCgRFbnVtEgoKBkRpYWxvZxABEgkKBUVycm9yEAISCwoGQ3VzdG9tEOcHIukBChdTZW5kQ29tbWFuZFJlc3VsdFN0YXR1cxIvCgpzdGF0dXNDb2RlGAEgASgOMhsuU2VuZENvbW1hbmRTdGF0dXNDb2RlLkVudW0SKQoEdHlwZRgCIAEoDjIbLlNlbmRDb21tYW5kUmVzdWx0VHlwZS5FbnVtEi8KBmRpYWxvZxgDIAEoCzIfLlNlbmRDb21tYW5kUmVzdWx0SGFuZGxlckRpYWxvZxIVCgVlcnJvchgEIAEoCzIGLkVycm9yEhIKCmN1c3RvbURhdGEYBSABKAwSFgoOY3VzdG9tRGF0YVR5cGUYBiABKAkiuQEKEVNlbmRDb21tYW5kUmVzdWx0Eh8KCnBsYXllclBhdGgYASABKAsyCy5QbGF5ZXJQYXRoEiIKCXNlbmRFcnJvchgCIAEoDjIPLlNlbmRFcnJvci5FbnVtEioKCHN0YXR1c2VzGAMgAygLMhguU2VuZENvbW1hbmRSZXN1bHRTdGF0dXMSHAoUc2VuZEVycm9yRGVzY3JpcHRpb24YBCABKAkSFQoFZXJyb3IYBSABKAsyBi5FcnJvciL3AQoYU2VuZENvbW1hbmRSZXN1bHRNZXNzYWdlEiIKCXNlbmRFcnJvchgBIAEoDjIPLlNlbmRFcnJvci5FbnVtEjYKE2hhbmRsZXJSZXR1cm5TdGF0dXMYAiADKA4yGS5IYW5kbGVyUmV0dXJuU3RhdHVzLkVudW0SIAoYaGFuZGxlclJldHVyblN0YXR1c0RhdGFzGAMgAygMEhEKCWNvbW1hbmRJRBgEIAEoCRIfCgpwbGF5ZXJQYXRoGAUgASgLMgsuUGxheWVyUGF0aBIpCg1jb21tYW5kUmVzdWx0GAYgASgLMhIuU2VuZENvbW1hbmRSZXN1bHQ6ZwoYc2VuZENvbW1hbmRSZXN1bHRNZXNzYWdlEhAuUHJvdG9jb2xNZXNzYWdlGAcgASgLMhkuU2VuZENvbW1hbmRSZXN1bHRNZXNzYWdlUhhzZW5kQ29tbWFuZFJlc3VsdE1lc3NhZ2U", [file_Error, file_ProtocolMessage, file_PlayerPath, file_SendCommandResultHandlerDialog]);
 
 /**
  * @generated from message SendError
@@ -190,14 +194,29 @@ export enum HandlerReturnStatus_Enum {
   SkipLimitReached = 108,
 
   /**
+   * @generated from enum value: CannotModifyQueueWithPlaybackTokenItems = 109;
+   */
+  CannotModifyQueueWithPlaybackTokenItems = 109,
+
+  /**
    * @generated from enum value: AuthenticationFailure = 401;
    */
   AuthenticationFailure = 401,
 
   /**
+   * @generated from enum value: UnsupportedCommand = 404;
+   */
+  UnsupportedCommand = 404,
+
+  /**
    * @generated from enum value: MediaServiceUnavailable = 501;
    */
   MediaServiceUnavailable = 501,
+
+  /**
+   * @generated from enum value: Timeout = 555;
+   */
+  Timeout = 555,
 }
 
 /**
@@ -299,14 +318,29 @@ export enum SendCommandStatusCode_Enum {
   SkipLimitReached = 108,
 
   /**
+   * @generated from enum value: CannotModifyQueueWithPlaybackTokenItems = 109;
+   */
+  CannotModifyQueueWithPlaybackTokenItems = 109,
+
+  /**
    * @generated from enum value: AuthenticationFailure = 401;
    */
   AuthenticationFailure = 401,
 
   /**
+   * @generated from enum value: UnsupportedCommand = 404;
+   */
+  UnsupportedCommand = 404,
+
+  /**
    * @generated from enum value: MediaServiceUnavailable = 501;
    */
   MediaServiceUnavailable = 501,
+
+  /**
+   * @generated from enum value: Timeout = 555;
+   */
+  Timeout = 555,
 }
 
 /**
@@ -369,9 +403,16 @@ export type SendCommandResultStatus = Message<"SendCommandResultStatus"> & {
   type: SendCommandResultType_Enum;
 
   /**
-   * optional ... dialog = 3;
-   * optional ... error = 4;
-   *
+   * @generated from field: optional SendCommandResultHandlerDialog dialog = 3;
+   */
+  dialog?: SendCommandResultHandlerDialog | undefined;
+
+  /**
+   * @generated from field: optional Error error = 4;
+   */
+  error?: Error | undefined;
+
+  /**
    * @generated from field: optional bytes customData = 5;
    */
   customData: Uint8Array;
@@ -407,6 +448,16 @@ export type SendCommandResult = Message<"SendCommandResult"> & {
    * @generated from field: repeated SendCommandResultStatus statuses = 3;
    */
   statuses: SendCommandResultStatus[];
+
+  /**
+   * @generated from field: optional string sendErrorDescription = 4;
+   */
+  sendErrorDescription: string;
+
+  /**
+   * @generated from field: optional Error error = 5;
+   */
+  error?: Error | undefined;
 };
 
 /**
@@ -426,9 +477,11 @@ export type SendCommandResultMessage = Message<"SendCommandResultMessage"> & {
   sendError: SendError_Enum;
 
   /**
-   * @generated from field: optional HandlerReturnStatus.Enum handlerReturnStatus = 2;
+   * One status per handler that answered, each written as its own varint.
+   *
+   * @generated from field: repeated HandlerReturnStatus.Enum handlerReturnStatus = 2;
    */
-  handlerReturnStatus: HandlerReturnStatus_Enum;
+  handlerReturnStatus: HandlerReturnStatus_Enum[];
 
   /**
    * @generated from field: repeated bytes handlerReturnStatusDatas = 3;

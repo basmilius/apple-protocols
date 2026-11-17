@@ -13,13 +13,45 @@ const COMMAND_TIMEOUT = 15_000;
 /** The receiver refused a SendCommand. */
 export class SendCommandError extends CommandError {
     readonly sendError: Proto.SendError_Enum;
+
+    /** The first status of a handler that did not succeed, `Success` when every handler did. */
     readonly handlerReturnStatus: Proto.HandlerReturnStatus_Enum;
 
-    constructor(sendError: Proto.SendError_Enum, handlerReturnStatus: Proto.HandlerReturnStatus_Enum) {
-        super(`SendCommand failed: sendError=${Proto.SendError_Enum[sendError]}, handlerReturnStatus=${Proto.HandlerReturnStatus_Enum[handlerReturnStatus]}`);
+    /** The receiver's own words for the send error, when it gave them. */
+    readonly description: string | null;
+
+    constructor(sendError: Proto.SendError_Enum, handlerReturnStatus: Proto.HandlerReturnStatus_Enum, description: string | null = null) {
+        super(`SendCommand failed: sendError=${Proto.SendError_Enum[sendError] ?? sendError}, handlerReturnStatus=${Proto.HandlerReturnStatus_Enum[handlerReturnStatus] ?? handlerReturnStatus}${description ? ` (${description})` : ''}`);
         this.name = 'SendCommandError';
         this.sendError = sendError;
         this.handlerReturnStatus = handlerReturnStatus;
+        this.description = description;
+    }
+
+    /**
+     * Reads the refusal from a result, or returns null when the command went through. A receiver
+     * reports in the top level fields, in the nested command result, or in both.
+     */
+    static from(result: Proto.SendCommandResultMessage): SendCommandError | null {
+        const nested = result.commandResult;
+        const sendError = result.sendError !== Proto.SendError_Enum.NoError
+            ? result.sendError
+            : nested?.sendError ?? Proto.SendError_Enum.NoError;
+
+        if (sendError === Proto.SendError_Enum.NoError) {
+            return null;
+        }
+
+        // Both lists use the same status codes.
+        const statuses: number[] = [
+            ...result.handlerReturnStatus,
+            ...(nested?.statuses ?? []).map(status => status.statusCode)
+        ];
+
+        const status = statuses.find(code => code !== Proto.HandlerReturnStatus_Enum.Success) ?? Proto.HandlerReturnStatus_Enum.Success;
+        const description = nested?.sendErrorDescription || nested?.error?.localizedDescription || null;
+
+        return new SendCommandError(sendError, status, description);
     }
 }
 
@@ -163,8 +195,10 @@ export class Commands {
             return undefined;
         }
 
-        if (result.sendError !== Proto.SendError_Enum.NoError) {
-            throw new SendCommandError(result.sendError, result.handlerReturnStatus);
+        const error = SendCommandError.from(result);
+
+        if (error) {
+            throw error;
         }
 
         return result;

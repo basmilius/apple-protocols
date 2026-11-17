@@ -22,17 +22,22 @@ export class CommandRefusedError extends CommandError {
     /** What the handler answered, such as `noActionableNowPlayingItem` or `commandFailed`; `success` when it did not fail. */
     readonly status: string;
 
-    constructor(reason: string, status: string) {
-        super(`The device refused the command (reason: ${reason}, status: ${status}).`);
+    /** The device's own explanation of the refusal, null when it gave none. */
+    readonly description: string | null;
+
+    constructor(reason: string, status: string, description: string | null = null) {
+        super(`The device refused the command (reason: ${reason}, status: ${status})${description ? `: ${description}` : '.'}`);
         this.name = 'CommandRefusedError';
         this.reason = reason;
         this.status = status;
+        this.description = description;
     }
 
     static from(error: SendCommandError): CommandRefusedError {
         const refused = new CommandRefusedError(
             nameOf(Proto.SendError_Enum[error.sendError], error.sendError),
-            nameOf(Proto.HandlerReturnStatus_Enum[error.handlerReturnStatus], error.handlerReturnStatus)
+            nameOf(Proto.HandlerReturnStatus_Enum[error.handlerReturnStatus], error.handlerReturnStatus),
+            error.description
         );
 
         refused.cause = error;

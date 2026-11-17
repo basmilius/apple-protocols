@@ -1,7 +1,9 @@
 syntax = "proto2";
 
+import "Error.proto";
 import "ProtocolMessage.proto";
 import "PlayerPath.proto";
+import "SendCommandResultHandlerDialog.proto";
 
 extend ProtocolMessage {
     optional SendCommandResultMessage sendCommandResultMessage = 7;
@@ -40,8 +42,11 @@ message HandlerReturnStatus {
         InvalidInsertionPosition = 106;
         RequestParametersOutOfBounds = 107;
         SkipLimitReached = 108;
+        CannotModifyQueueWithPlaybackTokenItems = 109;
         AuthenticationFailure = 401;
+        UnsupportedCommand = 404;
         MediaServiceUnavailable = 501;
+        Timeout = 555;
     }
 }
 
@@ -62,8 +67,11 @@ message SendCommandStatusCode {
         InvalidInsertionPosition = 106;
         RequestParametersOutOfBounds = 107;
         SkipLimitReached = 108;
+        CannotModifyQueueWithPlaybackTokenItems = 109;
         AuthenticationFailure = 401;
+        UnsupportedCommand = 404;
         MediaServiceUnavailable = 501;
+        Timeout = 555;
     }
 }
 
@@ -78,8 +86,8 @@ message SendCommandResultType {
 message SendCommandResultStatus {
     optional SendCommandStatusCode.Enum statusCode = 1;
     optional SendCommandResultType.Enum type = 2;
-    // optional ... dialog = 3;
-    // optional ... error = 4;
+    optional SendCommandResultHandlerDialog dialog = 3;
+    optional Error error = 4;
     optional bytes customData = 5;
     optional string customDataType = 6;
 }
@@ -88,11 +96,15 @@ message SendCommandResult {
     optional PlayerPath playerPath = 1;
     optional SendError.Enum sendError = 2;
     repeated SendCommandResultStatus statuses = 3;
+    optional string sendErrorDescription = 4;
+    optional Error error = 5;
 }
 
 message SendCommandResultMessage {
     optional SendError.Enum sendError = 1;
-    optional HandlerReturnStatus.Enum handlerReturnStatus = 2;
+
+    // One status per handler that answered, each written as its own varint.
+    repeated HandlerReturnStatus.Enum handlerReturnStatus = 2;
     repeated bytes handlerReturnStatusDatas = 3;
     optional string commandID = 4;
     optional PlayerPath playerPath = 5;

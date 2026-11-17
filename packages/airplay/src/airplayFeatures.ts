@@ -53,17 +53,36 @@ export const AirPlayFeatureFlags: Record<string, bigint> = {
 
 export type AirPlayFeatureFlagName = string;
 
-/** The pairing an AirPlay device requires before it accepts a connection. */
-export type PairingRequirement = 'none' | 'pin' | 'transient' | 'homekit';
+/**
+ * How a receiver wants a client to authenticate, read from what it advertises. It is a forecast:
+ * the receiver decides at connect time, and a refused transient pairing fails with a
+ * `CredentialsError`.
+ */
+export type AuthPlan = {
+    /**
+     * What a client without credentials should do: `transient` connects as is, `pin` needs a PIN
+     * pairing first.
+     */
+    readonly pairing: 'transient' | 'pin';
+
+    /** Whether the receiver asks for a password. An AirPlay 2 session cannot answer one; RAOP can. */
+    readonly password: boolean;
+
+    /** Whether a home manages who may connect. It says nothing about the pairing a client needs. */
+    readonly homeAccessControl: boolean;
+};
 
 /** Password protection bit of the `sf` (status flags) TXT field. */
 const PASSWORD_BIT = 0x80n;
 
-/** Legacy pairing bit of the `sf` TXT field; it requires a PIN. */
-const LEGACY_PAIRING_BIT = 0x200n;
+/** One-time pairing bit of the `sf` TXT field; it requires a PIN. */
+const ONE_TIME_PAIRING_BIT = 0x200n;
 
 /** PIN required bit of the `sf` TXT field. */
 const PIN_REQUIRED_BIT = 0x8n;
+
+/** Bit of the `sf` TXT field of a receiver that was set up with home access control. */
+const HOME_ACCESS_CONTROL_BIT = 0x400n;
 
 export function hasFeatureFlag(features: bigint, flag: bigint): boolean {
     return (features & flag) === flag;
@@ -108,37 +127,17 @@ export function getProtocolVersion(txt: Record<string, string>): 1 | 2 {
 }
 
 /**
- * Reads the pairing requirement from the feature and status flags of the
- * mDNS TXT record. The order of precedence is HomeKit, PIN required,
- * transient (system) pairing, legacy PIN, none.
+ * Reads the {@link AuthPlan} from the status flags of the mDNS TXT record. Only the status flags
+ * count: a feature flag says what a receiver can do, not what it demands.
  */
-export function getPairingRequirement(txt: Record<string, string>): PairingRequirement {
-    const featuresStr = txt.features ?? txt.ft;
-
-    if (!featuresStr) {
-        return 'none';
-    }
-
-    const features = parseFeatures(featuresStr);
+export function getAuthPlan(txt: Record<string, string>): AuthPlan {
     const sf = parseStatusFlags(txt);
 
-    if (hasFeatureFlag(features, AirPlayFeatureFlags.SupportsHKPairingAndAccessControl)) {
-        return 'homekit';
-    }
-
-    if ((sf & PIN_REQUIRED_BIT) !== 0n) {
-        return 'pin';
-    }
-
-    if (hasFeatureFlag(features, AirPlayFeatureFlags.SupportsSystemPairing)) {
-        return 'transient';
-    }
-
-    if ((sf & LEGACY_PAIRING_BIT) !== 0n) {
-        return 'pin';
-    }
-
-    return 'none';
+    return {
+        pairing: (sf & (PIN_REQUIRED_BIT | ONE_TIME_PAIRING_BIT)) !== 0n ? 'pin' : 'transient',
+        password: isPasswordRequired(txt),
+        homeAccessControl: (sf & HOME_ACCESS_CONTROL_BIT) !== 0n
+    };
 }
 
 /** True when the `pw` TXT field or the password bit of the `sf` status flags is set. */

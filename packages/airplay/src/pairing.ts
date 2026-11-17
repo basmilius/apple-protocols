@@ -1,32 +1,60 @@
-import { ConnectionClosedError, PairingError } from '@apple-protocols/core';
+import { ConnectionClosedError, CredentialsError, PairingError } from '@apple-protocols/core';
 import { type AccessoryCredentials, type AccessoryKeys, deriveControlKeys, PairSetup, type PairingTransport, PairVerify } from '@apple-protocols/core/pairing';
 import { Context } from '@apple-protocols/core/transport';
 import { ControlChannel } from './channels/control';
 import { DEFAULT_PORT } from './const';
+import { resolveIdentity } from './identity';
 import { fetchInfo } from './info';
 import type { AirPlayTarget, PairOptions } from './types';
 
 /** `X-Apple-HKP` is 3 for a PIN pairing and pair-verify, 4 for a transient pairing. */
 type HkpMode = 3 | 4;
 
-/** Posts each pairing message as an octet-stream body; the HTTP status is not checked, the TLV carries errors. */
-function rtspTransport(control: ControlChannel, path: string, hkp: HkpMode): PairingTransport {
+const AUTHORIZATION_REQUIRED = 470;
+
+/**
+ * The headers of every pairing request. The receiver shows the client name in its pairing prompt,
+ * and the name in M5 arrives after that prompt.
+ */
+function pairingHeaders(context: Context, hkp: HkpMode): Record<string, string> {
+    return {
+        'Content-Type': 'application/octet-stream',
+        'X-Apple-Client-Name': resolveIdentity(context).name,
+        'X-Apple-HKP': hkp.toString()
+    };
+}
+
+/**
+ * A receiver that wants a PIN pairing answers a transient one with 470 Connection Authorization
+ * Required. A Mac answers the same when nobody accepts its prompt within about five seconds.
+ *
+ * @throws {CredentialsError} On that answer to a transient pairing.
+ */
+function assertAuthorized(response: Response, hkp: HkpMode): void {
+    if (hkp === 4 && response.status === AUTHORIZATION_REQUIRED) {
+        throw new CredentialsError('The receiver did not authorize a transient pairing; it needs credentials from a PIN pairing, or someone to accept the request on the receiver.');
+    }
+}
+
+/**
+ * Posts each pairing message as an octet-stream body. Apart from a refused transient pairing the
+ * HTTP status is not checked, the TLV carries errors.
+ */
+function rtspTransport(control: ControlChannel, context: Context, path: string, hkp: HkpMode): PairingTransport {
     return async (payload) => {
-        const response = await control.post(path, payload, {
-            'Content-Type': 'application/octet-stream',
-            'X-Apple-HKP': hkp.toString()
-        });
+        const response = await control.post(path, payload, pairingHeaders(context, hkp));
+
+        assertAuthorized(response, hkp);
 
         return Buffer.from(await response.arrayBuffer());
     };
 }
 
 /** `/pair-pin-start` goes first for both a PIN and a transient pairing. */
-async function pinStart(control: ControlChannel, hkp: HkpMode): Promise<void> {
-    const response = await control.post('/pair-pin-start', null, {
-        'Content-Type': 'application/octet-stream',
-        'X-Apple-HKP': hkp.toString()
-    });
+async function pinStart(control: ControlChannel, context: Context, hkp: HkpMode): Promise<void> {
+    const response = await control.post('/pair-pin-start', null, pairingHeaders(context, hkp));
+
+    assertAuthorized(response, hkp);
 
     if (response.status !== 200) {
         throw new PairingError(`Cannot start pairing session. ${response.status} ${response.statusText} ${await response.text()}`);
@@ -35,7 +63,7 @@ async function pinStart(control: ControlChannel, hkp: HkpMode): Promise<void> {
 
 /** Pair-verify over `/pair-verify`, followed by the control keys. */
 export async function verifyPairing(control: ControlChannel, context: Context, credentials: AccessoryCredentials): Promise<AccessoryKeys> {
-    const verify = new PairVerify(context, rtspTransport(control, '/pair-verify', 3));
+    const verify = new PairVerify(context, rtspTransport(control, context, '/pair-verify', 3));
     const keys = await verify.start(credentials);
 
     return {
@@ -47,10 +75,10 @@ export async function verifyPairing(control: ControlChannel, context: Context, c
 
 /** Pair-setup M1 to M4 with the transient flag, for receivers that need no PIN (HomePod). */
 export async function transientPairing(control: ControlChannel, context: Context): Promise<AccessoryKeys> {
-    const setup = new PairSetup(context, rtspTransport(control, '/pair-setup', 4));
+    const setup = new PairSetup(context, rtspTransport(control, context, '/pair-setup', 4));
 
     await setup.start();
-    await pinStart(control, 4);
+    await pinStart(control, context, 4);
 
     return await setup.transient();
 }
@@ -77,10 +105,10 @@ export async function pair(target: AirPlayTarget, options: PairOptions = {}): Pr
         await control.connect();
         await fetchInfo(control, context);
 
-        const setup = new PairSetup(context, rtspTransport(control, '/pair-setup', 3));
+        const setup = new PairSetup(context, rtspTransport(control, context, '/pair-setup', 3));
 
         await setup.start();
-        await pinStart(control, 3);
+        await pinStart(control, context, 3);
 
         return new PinPairing(control, setup);
     } catch (err) {

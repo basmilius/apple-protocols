@@ -55,7 +55,7 @@ console.log(session.info.name, session.features.toString(16), session.supportsUr
 | --- | --- |
 | `credentials` | Long-term credentials for pair-verify. Without them the session pairs transiently |
 | `context` | A `Context` with the logger and identity to use |
-| `identity` | Overrides of the identity this client presents; ignored when you pass a context. The name defaults to `Apple Protocols` and goes into SETUP, URL playback, the MRP device info and the pair-setup M5 message |
+| `identity` | Overrides of the identity this client presents; ignored when you pass a context. The name defaults to `Apple Protocols` and goes into SETUP, URL playback, the MRP device info, the pair-setup M5 message and the `X-Apple-Client-Name` header of the pairing requests, which the receiver shows in its pairing prompt |
 | `timing` | A listening `TimingServer` to announce in every SETUP. Without one, SETUP announces no timing |
 | `signal` | Ends the session, or interrupts the handshake, when aborted |
 
@@ -114,7 +114,7 @@ console.log(response.status, Buffer.from(await response.arrayBuffer()));
 
 ## Feature flags
 
-`parseFeatures()` reads the `features` TXT value. `AirPlayFeatureFlags` names the bits, `hasFeatureFlag()` tests one and `describeFlags()` lists the names that are set. `getPairingRequirement(txt)`, `isPasswordRequired(txt)`, `isRemoteControlSupported(txt)` and `getProtocolVersion(txt)` read a TXT record.
+`parseFeatures()` reads the `features` TXT value. `AirPlayFeatureFlags` names the bits, `hasFeatureFlag()` tests one and `describeFlags()` lists the names that are set. `getAuthPlan(txt)`, `isPasswordRequired(txt)`, `isRemoteControlSupported(txt)` and `getProtocolVersion(txt)` read a TXT record. `getAuthPlan()` reads only the status flags, because a feature flag says what a receiver can do and not what it demands. It is a forecast: a receiver that wants a PIN answers a transient pairing with 470, and `connect()` then throws a `CredentialsError`.
 
 ```ts
 import { AirPlayFeatureFlags, describeFlags, hasFeatureFlag, parseFeatures } from '@apple-protocols/airplay';

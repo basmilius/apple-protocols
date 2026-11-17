@@ -1,7 +1,7 @@
 import {
     AirPlayFeatureFlags,
     describeFlags,
-    getPairingRequirement,
+    getAuthPlan,
     getProtocolVersion,
     isPasswordRequired,
     isRemoteControlSupported,
@@ -48,7 +48,7 @@ export const FEATURE_TOOLS: readonly ToolDefinition[] = [
                 bits: mask.toString(2).padStart(64, '0'),
                 flagCount: flags.length,
                 flags,
-                pairing: getPairingRequirement(txt),
+                pairing: getAuthPlan(txt).pairing,
                 protocolVersion: getProtocolVersion(txt),
                 passwordRequired: isPasswordRequired(txt),
                 remoteControlSupported: isRemoteControlSupported(txt)

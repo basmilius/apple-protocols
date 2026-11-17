@@ -10,7 +10,7 @@ See [Sessions and channels](/protocols/airplay) and [URLs and audio streams](/pr
 
 | Export | Description |
 | --- | --- |
-| `connect(target: AirPlayTarget, options?: ConnectOptions): Promise<AirPlaySession>` | TCP, `GET /info`, pair-verify or a transient pairing, then encryption. Throws `PairingError`, `ConnectionClosedError` |
+| `connect(target: AirPlayTarget, options?: ConnectOptions): Promise<AirPlaySession>` | TCP, `GET /info`, pair-verify or a transient pairing, then encryption. Throws `PairingError`, `ConnectionClosedError`, and `CredentialsError` when the receiver refuses a transient pairing (470) and needs a PIN pairing |
 | `pair(target: AirPlayTarget, options?: PairOptions): Promise<PinPairing>` | Starts a PIN pairing; the receiver shows its PIN once this resolves |
 
 ### AirPlaySession
@@ -164,7 +164,7 @@ Experimental IEEE 1588 grandmaster for receivers with PTP support.
 | `hasFeatureFlag(features: bigint, flag: bigint): boolean` | |
 | `describeFlags(features: bigint): AirPlayFeatureFlagName[]` | The names of the flags that are set |
 | `getProtocolVersion(txt: Record<string, string>): 1 \| 2` | |
-| `getPairingRequirement(txt: Record<string, string>): PairingRequirement` | `'none' \| 'pin' \| 'transient' \| 'homekit'` |
+| `getAuthPlan(txt: Record<string, string>): AuthPlan` | How the receiver wants a client to authenticate, from its status flags. A forecast; the receiver decides at connect time |
 | `isPasswordRequired(txt: Record<string, string>): boolean` | |
 | `isRemoteControlSupported(txt: Record<string, string>): boolean` | |
 | `generateActiveRemoteId(): string`, `generateDacpId(): string`, `generateSessionId(): string` | Random identifiers for RTSP headers |
@@ -191,7 +191,7 @@ Experimental IEEE 1588 grandmaster for receivers with PTP support.
 | `EventChannelEventMap` | `command`, `playQueue`, `duckAudio`, `unduckAudio`, `sessionDied` |
 | `AirPlayDiscoveryResult` | `DiscoveryResult & {features?: bigint}` |
 | `AirPlayFeatureFlagName` | `string` |
-| `PairingRequirement` | `'none' \| 'pin' \| 'transient' \| 'homekit'` |
+| `AuthPlan` | `{pairing: 'transient' \| 'pin'; password: boolean; homeAccessControl: boolean}`. `pairing` is `pin` when the status flags ask for a PIN or a one-time pairing. `password` is one an AirPlay 2 session cannot answer; RAOP can. `homeAccessControl` says a home manages access, not which pairing a client needs |
 
 ## Client identity
 

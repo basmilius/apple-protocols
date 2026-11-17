@@ -2,7 +2,7 @@ import { Discovery, mdnsMulticast, mdnsUnicast } from '@apple-protocols/core/dis
 import {
     AIRPLAY_SERVICE,
     describeFlags,
-    getPairingRequirement,
+    getAuthPlan,
     getProtocolVersion,
     isPasswordRequired,
     isRemoteControlSupported,
@@ -55,7 +55,7 @@ function toRecord(name: string, service: string, address: string, port: number, 
         features: decodeFeatures(txt.features ?? txt.ft),
         model,
         modelName: model.length === 0 ? '' : getDeviceModelName(lookupDeviceModel(model)),
-        pairing: getPairingRequirement(txt),
+        pairing: getAuthPlan(txt).pairing,
         protocolVersion: getProtocolVersion(txt),
         passwordRequired: isPasswordRequired(txt),
         remoteControl: isRemoteControlSupported(txt)

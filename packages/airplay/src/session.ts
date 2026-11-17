@@ -72,6 +72,7 @@ type SessionParts = {
  * the credentials or a transient pairing without, then encryption of the control channel.
  *
  * @throws {ConnectionClosedError} When the signal aborts during the handshake.
+ * @throws {CredentialsError} When the receiver refuses a transient pairing and needs a PIN pairing.
  * @throws {PairingError} When pairing fails.
  */
 export async function connect(target: AirPlayTarget, options: ConnectOptions = {}): Promise<AirPlaySession> {

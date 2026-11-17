@@ -55,13 +55,13 @@ export type {
 export {
     AirPlayFeatureFlags,
     describeFlags,
-    getPairingRequirement,
+    getAuthPlan,
     getProtocolVersion,
     hasFeatureFlag,
     isPasswordRequired,
     isRemoteControlSupported,
     type AirPlayFeatureFlagName,
-    type PairingRequirement
+    type AuthPlan
 } from './airplayFeatures';
 
 export {

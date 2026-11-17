@@ -4,7 +4,7 @@ import type { AudioSourceSpec, DiscoveredDeviceInfo, GroupMemberStatus, GroupSta
 import { invoke, on } from '@/client';
 import { DEFAULT_SOURCE, SourcePicker } from '@/panels/shared-media/SourcePicker';
 import { useDevices } from '@/state/devices';
-import { Banner, Button, Checkbox, EmptyState, Icon, IconButton, ICONS, PanelBody, RelativeTime, Section, Slider, StatusBar, StatusPill, Table, useAsyncAction } from '@/ui';
+import { Banner, Button, Checkbox, EmptyState, Icon, IconButton, ICONS, PanelBody, RelativeTime, Section, Slider, StatusBar, StatusPill, Table, Toggle, useAsyncAction } from '@/ui';
 
 const DEFAULT_VOLUME_DB = -20;
 
@@ -60,6 +60,7 @@ export function GroupPanel() {
     const [source, setSource] = useState<AudioSourceSpec>(DEFAULT_SOURCE);
     const [chosen, setChosen] = useState<readonly string[]>([]);
     const [volumes, setVolumes] = useState<Readonly<Record<string, number>>>({});
+    const [forceNtp, setForceNtp] = useState(false);
     const action = useAsyncAction();
 
     const playing = status?.playing === true;
@@ -74,7 +75,7 @@ export function GroupPanel() {
     };
 
     const start = (): void => {
-        void action.run(() => invoke('group:start', {source, members: picked.map(deviceId => ({deviceId, volumeDb: volumeOf(deviceId)}))}));
+        void action.run(() => invoke('group:start', {source, forceNtp, members: picked.map(deviceId => ({deviceId, volumeDb: volumeOf(deviceId)}))}));
     };
 
     return (
@@ -143,6 +144,11 @@ export function GroupPanel() {
             <Section title="Source" icon={ICONS.source}>
                 <SourcePicker value={source} onValueChange={setSource} disabled={playing}/>
             </Section>
+
+            <label className="flex items-center gap-2 text-xs text-text-muted">
+                <Toggle label="Force NTP timing" checked={forceNtp} onCheckedChange={setForceNtp} disabled={playing}/>
+                Force NTP timing: every member gets its own connection without PTP, as on a host that cannot bind UDP 319 and 320.
+            </label>
 
             <div className="flex flex-wrap items-center gap-2">
                 <Button variant="primary" size="sm" disabled={playing || action.busy || picked.length < 2} onClick={start}>

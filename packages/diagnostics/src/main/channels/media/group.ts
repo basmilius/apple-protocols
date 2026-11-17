@@ -1,4 +1,5 @@
-import { type GroupDevice, type GroupPlayback, Receiver, streamAudioGroup } from '@apple-protocols/devices';
+import type { TimingServer } from '@apple-protocols/airplay';
+import { Credentials, type GroupDevice, type GroupPlayback, Receiver, streamAudioGroup } from '@apple-protocols/devices';
 import type { GroupMemberRequest, GroupMemberState, GroupStatus } from '@shared/contract';
 import { handle } from '../../ipc';
 import type { ChannelContext } from '../context';
@@ -23,6 +24,8 @@ type GroupState = {
     source: string | null;
     startedAt: number | null;
     error: string | null;
+    forceNtp: boolean;
+    ntp: TimingServer | null;
     members: MemberRecord[];
 };
 
@@ -45,6 +48,8 @@ export function registerGroupChannels(context: ChannelContext): void {
         source: null,
         startedAt: null,
         error: null,
+        forceNtp: false,
+        ntp: null,
         members: []
     };
 
@@ -54,6 +59,25 @@ export function registerGroupChannels(context: ChannelContext): void {
 
         if (!discovered) {
             throw new Error(`Device '${deviceId}' is not in the last scan.`);
+        }
+
+        // With NTP forced every member, an Apple TV or HomePod too, gets a connection that only knows the NTP server.
+        if (state.forceNtp && state.ntp !== null) {
+            const service = discovered.services.airplay;
+
+            if (!service) {
+                throw new Error(`${discovered.name} advertises no AirPlay service.`);
+            }
+
+            const credentials = context.storage.storage.getCredentials(service.id ?? discovered.id, 'airplay');
+
+            return {
+                name: discovered.name,
+                device: new Receiver({address: service.address, id: service.id, airplay: {port: service.service.port, txt: service.txt}}, {
+                    credentials: credentials ? Credentials.from(credentials) : undefined,
+                    timing: state.ntp
+                })
+            };
         }
 
         if (discovered.deviceType === 'receiver') {
@@ -74,6 +98,10 @@ export function registerGroupChannels(context: ChannelContext): void {
             return null;
         }
 
+        if (state.forceNtp) {
+            return 'ntp';
+        }
+
         if (!(record.device instanceof Receiver)) {
             const timing = record.device.sessions.airplay?.timingProtocol ?? null;
 
@@ -89,6 +117,7 @@ export function registerGroupChannels(context: ChannelContext): void {
         source: state.source,
         startedAt: state.startedAt,
         error: state.error,
+        forceNtp: state.forceNtp,
         members: state.members.map(record => ({
             deviceId: record.deviceId,
             name: record.name,
@@ -155,6 +184,9 @@ export function registerGroupChannels(context: ChannelContext): void {
         }
 
         request.members.forEach(member => assertVolume(member.volumeDb));
+
+        state.forceNtp = request.forceNtp === true;
+        state.ntp = state.forceNtp ? await context.sessions.timingServer() : null;
 
         const resolved = request.members.map(member => ({...deviceOf(member.deviceId), deviceId: member.deviceId, volumeDb: member.volumeDb ?? DEFAULT_VOLUME_DB}));
         const generation = ++state.generation;

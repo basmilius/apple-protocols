@@ -87,10 +87,10 @@ export function QueuePanel({deviceId}: PanelProps) {
                                 </div>
                                 {item.isCurrent && <Pill tone="accent">current</Pill>}
                                 <span className="w-12 shrink-0 text-xs tabular-nums text-text-muted">{formatDuration(item.duration)}</span>
-                                <CommandButton label="Play" icon={Play} tooltip="queue.play" run={() => call('device', 'queue.play', [item.id])} disabled={!connected || item.isCurrent}/>
-                                <CommandButton label="Up" icon={ArrowUp} tooltip="queue.move, after the item two places up" run={() => call('device', 'queue.move', [item.id, {after: items[index - 2].id}])} disabled={!connected || index < 2}/>
-                                <CommandButton label="Down" icon={ArrowDown} tooltip="queue.move, after the next item" run={() => call('device', 'queue.move', [item.id, {after: items[index + 1].id}])} disabled={!connected || index >= items.length - 1}/>
-                                <CommandButton label="Remove" variant="danger" icon={Trash2} tooltip="queue.remove" run={() => call('device', 'queue.remove', [item.id])} disabled={!connected || item.isCurrent}/>
+                                <CommandButton label="Play" icon={Play} iconOnly tooltip="queue.play" run={() => call('device', 'queue.play', [item.id])} disabled={!connected || item.isCurrent}/>
+                                <CommandButton label="Move up" icon={ArrowUp} iconOnly tooltip="queue.move, after the item two places up" run={() => call('device', 'queue.move', [item.id, {after: items[index - 2].id}])} disabled={!connected || index < 2}/>
+                                <CommandButton label="Move down" icon={ArrowDown} iconOnly tooltip="queue.move, after the next item" run={() => call('device', 'queue.move', [item.id, {after: items[index + 1].id}])} disabled={!connected || index >= items.length - 1}/>
+                                <CommandButton label="Remove" variant="danger" icon={Trash2} iconOnly tooltip="queue.remove" run={() => call('device', 'queue.remove', [item.id])} disabled={!connected || item.isCurrent}/>
                             </div>
                         ))}
                     </div>

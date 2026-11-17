@@ -98,6 +98,9 @@ export type GroupMemberRequest = {
 export type GroupStartRequest = {
     readonly source: AudioSourceSpec;
     readonly members: readonly GroupMemberRequest[];
+
+    /** Streams to every member over a connection of its own with NTP timing, to hear how a host without PTP sounds. */
+    readonly forceNtp?: boolean;
 };
 
 /** `ended` after a removal or a stream of the device's own, `failed` when the member dropped out with an error. */
@@ -119,6 +122,9 @@ export type GroupStatus = {
     readonly source: string | null;
     readonly startedAt: number | null;
     readonly error: string | null;
+
+    /** Whether the running or the last group was started with NTP forced. */
+    readonly forceNtp: boolean;
 
     /** The members of the running or the last group, those that left included. */
     readonly members: readonly GroupMemberStatus[];

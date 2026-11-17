@@ -11,6 +11,8 @@ type CommandButtonProps = {
     readonly variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'positive';
     readonly size?: 'sm' | 'md';
     readonly icon?: LucideIcon;
+    /* Shows only the icon; the label becomes the accessible name and leads the tooltip. */
+    readonly iconOnly?: boolean;
     /* The call behind the label, such as `apps.openUrl`. */
     readonly tooltip?: string;
     /* Off where the caller shows the returned value itself; errors still open the popover. */
@@ -25,7 +27,7 @@ type Outcome = {
 };
 
 /* Shows returned values and errors in a popover beside the command. */
-export function CommandButton({label, run, variant = 'secondary', size = 'sm', icon, tooltip, showResult = true, disabled, className}: CommandButtonProps) {
+export function CommandButton({label, run, variant = 'secondary', size = 'sm', icon, iconOnly = false, tooltip, showResult = true, disabled, className}: CommandButtonProps) {
     const [busy, setBusy] = useState(false);
     const [outcome, setOutcome] = useState<Outcome | null>(null);
     const [open, setOpen] = useState(false);
@@ -46,15 +48,15 @@ export function CommandButton({label, run, variant = 'secondary', size = 'sm', i
     };
 
     const button = (
-        <Button variant={variant} size={size} disabled={disabled || busy} onClick={() => void press()} className={busy ? 'opacity-60' : undefined}>
+        <Button variant={variant} size={size} disabled={disabled || busy} onClick={() => void press()} className={busy ? 'opacity-60' : undefined} aria-label={iconOnly ? label : undefined}>
             {icon && <Icon icon={icon} size={14}/>}
-            {label}
+            {!iconOnly && label}
         </Button>
     );
 
     return (
         <span className={clsx('inline-flex items-center gap-1', className)}>
-            {tooltip ? <Tooltip label={<span className="mono">{tooltip}</span>}>{button}</Tooltip> : button}
+            {tooltip || iconOnly ? <Tooltip label={<span>{iconOnly && label}{iconOnly && tooltip && ' · '}{tooltip && <span className="mono">{tooltip}</span>}</span>}>{button}</Tooltip> : button}
             {outcome !== null && (
                 <Popover.Root open={open} onOpenChange={setOpen}>
                     <Popover.Trigger

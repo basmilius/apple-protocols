@@ -50,8 +50,24 @@ export type StreamRequest = {
     /** -144 mutes, 0 is the loudest the receiver accepts. */
     readonly volumeDb?: number;
 
-    /** Earlier packets sent again after each new one, 0 to 7; 0 when omitted. */
+    /** Earlier packets sent again after each new one, 0 to 7; 0 when omitted. A buffered stream ignores it. */
     readonly redundancy?: number;
+
+    /** How the stream travels; `realtime` when omitted. `buffered` is experimental and needs PTP. */
+    readonly engine?: AudioEngine;
+};
+
+/** `realtime` RTP over UDP (type 96) or a `buffered` stream over TCP (type 103). */
+export type AudioEngine = 'realtime' | 'buffered';
+
+/** The play state of a buffered stream. */
+export type BufferedAudioState = {
+    readonly paused: boolean;
+
+    /** The play position in seconds of the source. */
+    readonly position: number;
+
+    readonly canSeek: boolean;
 };
 
 /** The source buffer of a running PCM stream. */
@@ -83,6 +99,12 @@ export type AudioStatus = {
     readonly startedAt: number | null;
     readonly error: string | null;
     readonly telemetry: AudioTelemetry | null;
+
+    /** The engine of the running stream; null without one. */
+    readonly engine: AudioEngine | null;
+
+    /** Null unless a buffered stream runs. */
+    readonly buffered: BufferedAudioState | null;
 
     /** The timing the device's AirPlay session announces; null while it has none. */
     readonly timing: 'ptp' | 'ntp' | 'none' | null;
@@ -289,6 +311,9 @@ export type MediaInvokeMap = {
     'audio:waitForEnd': [{ readonly deviceId: string }, void];
     'audio:stream': [StreamRequest, void];
     'audio:stopStream': [{ readonly deviceId: string }, void];
+    'audio:pause': [{ readonly deviceId: string }, void];
+    'audio:resume': [{ readonly deviceId: string }, void];
+    'audio:seek': [{ readonly deviceId: string; readonly seconds: number }, void];
     'audio:status': [{ readonly deviceId: string }, AudioStatus | null];
     'audio:pickFile': [{ readonly kind: AudioSourceKind }, string | null];
 
@@ -337,6 +362,9 @@ export const MEDIA_INVOKE_CHANNELS: readonly (keyof MediaInvokeMap)[] = [
     'audio:waitForEnd',
     'audio:stream',
     'audio:stopStream',
+    'audio:pause',
+    'audio:resume',
+    'audio:seek',
     'audio:status',
     'audio:pickFile',
     'group:start',

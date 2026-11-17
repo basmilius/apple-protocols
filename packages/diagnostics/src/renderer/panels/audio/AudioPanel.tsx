@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Hourglass, Play, Square } from 'lucide-react';
+import { FastForward, Hourglass, Pause, Play, Square } from 'lucide-react';
 import { formatBytes } from '@adecore/ui/format';
-import type { AudioSourceSpec, AudioStatus } from '@shared/contract';
+import type { AudioEngine, AudioSourceSpec, AudioStatus } from '@shared/contract';
 import { invoke } from '@/client';
 import { useDevice } from '@/panels/hooks';
 import type { PanelProps } from '@/panels/registry';
@@ -27,6 +27,8 @@ export function AudioPanel({deviceId}: PanelProps) {
     const [volumeDb, setVolumeDb] = useState(-20);
     const [muted, setMuted] = useState(false);
     const [redundancy, setRedundancy] = useState(0);
+    const [engine, setEngine] = useState<AudioEngine>('realtime');
+    const [seekTo, setSeekTo] = useState(0);
     const action = useAsyncAction();
 
     if (device === null || deviceId === null) {
@@ -38,12 +40,14 @@ export function AudioPanel({deviceId}: PanelProps) {
     const current: AudioStatus | null = status;
     const playing = current?.playing === true;
     const running = current?.mode ?? 'idle';
+    const buffered = current?.buffered ?? null;
     const failure = action.failure ?? current?.error ?? null;
 
     return (
         <PanelBody>
             <StatusBar banner={!canStream ? <NotConnected/> : failure && <Banner placement="inline" tone="error" icon={ICONS.warning} message={failure}/>}>
                 <StatusPill status={playing ? 'busy' : 'off'} icon={playing ? ICONS.audio : undefined}>{running}</StatusPill>
+                {current?.engine && <StatusPill status="ok">{current.engine}</StatusPill>}
                 {current?.source && <MiddleTruncate text={current.source} className="min-w-0 max-w-96"/>}
                 {current?.startedAt != null && (
                     <span className="flex items-center gap-1">
@@ -80,13 +84,27 @@ export function AudioPanel({deviceId}: PanelProps) {
                     </Section>
 
                     <Section title="Redundancy" icon={ICONS.audio}>
-                        <ControlRow label="Repeats" icon={ICONS.audio} value={redundancy === 0 ? 'Off' : `${redundancy}`} hint="After each new packet the stream sends this many earlier packets again, unchanged. SETUP announces it as redundantAudio and the receiver stops asking for retransmissions. A Receiver streaming over RAOP ignores it.">
+                        <ControlRow label="Repeats" icon={ICONS.audio} value={redundancy === 0 ? 'Off' : `${redundancy}`} hint="After each new packet the stream sends this many earlier packets again, unchanged. SETUP announces it as redundantAudio and the receiver stops asking for retransmissions. A Receiver streaming over RAOP and a buffered stream ignore it.">
                             <Slider label="Earlier packets sent again" value={redundancy} min={0} max={7} step={1} heading={false} className="w-full" disabled={playing} onValueChange={setRedundancy}/>
                         </ControlRow>
                     </Section>
 
+                    <Section title="Engine" icon={ICONS.timing}>
+                        <ControlRow label="Engine" icon={ICONS.timing} hint="Realtime sends RTP over UDP at the pace of playback. Buffered (experimental) sends ALAC ahead over TCP, needs PTP, and can pause, resume and seek.">
+                            <Segmented<AudioEngine>
+                                label="Stream engine"
+                                value={engine}
+                                onValueChange={setEngine}
+                                items={[
+                                    {value: 'realtime', label: 'Realtime'},
+                                    {value: 'buffered', label: 'Buffered'}
+                                ]}
+                            />
+                        </ControlRow>
+                    </Section>
+
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button variant="primary" size="sm" disabled={!canStream || playing || action.busy} onClick={() => void action.run(() => invoke('audio:stream', {deviceId, source, volumeDb: muted ? MUTED_DB : volumeDb, redundancy}))}>
+                        <Button variant="primary" size="sm" disabled={!canStream || playing || action.busy} onClick={() => void action.run(() => invoke('audio:stream', {deviceId, source, volumeDb: muted ? MUTED_DB : volumeDb, redundancy, engine}))}>
                             <Icon icon={ICONS.audio} size={14}/>
                             Start stream
                         </Button>
@@ -95,6 +113,30 @@ export function AudioPanel({deviceId}: PanelProps) {
                             Stop stream
                         </Button>
                     </div>
+
+                    {buffered !== null && (
+                        <Section title="Buffered playback" icon={ICONS.audio}>
+                            <KeyValueList>
+                                <KeyValue label="Position">{`${buffered.position.toFixed(1)} s`}</KeyValue>
+                                <KeyValue label="State">{buffered.paused ? 'paused' : 'playing'}</KeyValue>
+                            </KeyValueList>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Button variant="secondary" size="sm" disabled={action.busy || buffered.paused} onClick={() => void action.run(() => invoke('audio:pause', {deviceId}))}>
+                                    <Icon icon={Pause} size={14}/>
+                                    Pause
+                                </Button>
+                                <Button variant="secondary" size="sm" disabled={action.busy || !buffered.paused} onClick={() => void action.run(() => invoke('audio:resume', {deviceId}))}>
+                                    <Icon icon={Play} size={14}/>
+                                    Resume
+                                </Button>
+                                <TextInput label="Seek to (s)" type="number" value={seekTo} disabled={!buffered.canSeek} onChange={event => setSeekTo(Number(event.target.value))} className="w-24" mono/>
+                                <Button variant="secondary" size="sm" disabled={action.busy || !buffered.canSeek} onClick={() => void action.run(() => invoke('audio:seek', {deviceId, seconds: seekTo}))}>
+                                    <Icon icon={FastForward} size={14}/>
+                                    Seek
+                                </Button>
+                            </div>
+                        </Section>
+                    )}
                 </>
             ) : (
                 <>

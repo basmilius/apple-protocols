@@ -1,6 +1,6 @@
 import { dialog } from 'electron';
-import { Credentials, type MediaControl, type MediaPlayback, Receiver } from '@apple-protocols/devices';
-import type { AudioSourceKind, AudioStatus, AudioTelemetry, PtpClockInfo } from '@shared/contract';
+import { type BufferedPlayback, Credentials, type MediaControl, type MediaPlayback, Receiver } from '@apple-protocols/devices';
+import type { AudioEngine, AudioSourceKind, AudioStatus, AudioTelemetry, PtpClockInfo } from '@shared/contract';
 import type { DiscoveredDevice } from '../../discovery';
 import { handle } from '../../ipc';
 import type { DeviceSession } from '../../session';
@@ -31,7 +31,12 @@ type AudioState = {
     telemetry: NodeJS.Timeout | null;
     urlPlayback: MediaPlayback | null;
     audioPlayback: MediaPlayback | null;
+    engine: AudioEngine | null;
 };
+
+function isBuffered(playback: MediaPlayback | null): playback is BufferedPlayback {
+    return (playback as BufferedPlayback | null)?.mode === 'buffered';
+}
 
 /** The device takes 0 to 1 and sends `20 * log10(volume)` dB; -20 dB maps back to exactly -20. */
 export function fractionOf(volumeDb: number): number {
@@ -89,7 +94,8 @@ export function registerAudioChannels(context: ChannelContext): void {
             built: null,
             telemetry: null,
             urlPlayback: null,
-            audioPlayback: null
+            audioPlayback: null,
+            engine: null
         };
 
         states.set(deviceId, created);
@@ -152,6 +158,7 @@ export function registerAudioChannels(context: ChannelContext): void {
 
     const statusOf = (deviceId: string): AudioStatus => {
         const state = stateOf(deviceId);
+        const playback = state.audioPlayback;
 
         return {
             deviceId,
@@ -162,6 +169,8 @@ export function registerAudioChannels(context: ChannelContext): void {
             startedAt: state.startedAt,
             error: state.error,
             telemetry: state.playing && state.mode === 'stream' ? readTelemetry(deviceId) : null,
+            engine: state.mode === 'stream' ? state.engine : null,
+            buffered: isBuffered(playback) ? {paused: playback.paused, position: playback.position, canSeek: playback.canSeek} : null,
             timing: context.sessions.sessions.get(deviceId)?.device?.sessions.airplay?.timingProtocol ?? null,
             ptp: readClock(deviceId)
         };
@@ -187,6 +196,7 @@ export function registerAudioChannels(context: ChannelContext): void {
         state.built = null;
         state.urlPlayback = null;
         state.audioPlayback = null;
+        state.engine = null;
         state.playing = false;
         state.mode = 'idle';
         state.error = error === null ? null : error instanceof Error ? error.message : String(error);
@@ -246,6 +256,10 @@ export function registerAudioChannels(context: ChannelContext): void {
             throw new RangeError('Redundancy must be a whole number from 0 to 7.');
         }
 
+        if (request.engine !== undefined && request.engine !== 'realtime' && request.engine !== 'buffered') {
+            throw new RangeError('The engine is realtime or buffered.');
+        }
+
         const discovered = discoveredOf(request.deviceId);
         const state = stateOf(request.deviceId);
 
@@ -289,11 +303,12 @@ export function registerAudioChannels(context: ChannelContext): void {
         state.startedAt = Date.now();
         state.error = null;
         state.built = built;
+        state.engine = request.engine ?? 'realtime';
         state.telemetry = setInterval(() => push(request.deviceId), TELEMETRY_INTERVAL);
 
         push(request.deviceId);
 
-        const running = (receiver ?? mediaOf(request.deviceId)).streamAudio(built.source, {volume: fractionOf(volumeDb), redundancy: request.redundancy}).then(playback => {
+        const running = (receiver ?? mediaOf(request.deviceId)).streamAudio(built.source, {volume: fractionOf(volumeDb), redundancy: request.redundancy, mode: state.engine}).then(playback => {
             if (state.generation === generation) {
                 state.audioPlayback = playback;
             }
@@ -312,6 +327,35 @@ export function registerAudioChannels(context: ChannelContext): void {
         state.generation++;
         state.audioPlayback?.stop();
         finish(request.deviceId, null);
+    });
+
+    const bufferedOf = (deviceId: string): BufferedPlayback => {
+        const playback = stateOf(deviceId).audioPlayback;
+
+        if (!isBuffered(playback)) {
+            throw new Error('No buffered stream runs on this device.');
+        }
+
+        return playback;
+    };
+
+    handle('audio:pause', async request => {
+        await bufferedOf(request.deviceId).pause();
+        push(request.deviceId);
+    });
+
+    handle('audio:resume', async request => {
+        await bufferedOf(request.deviceId).resume();
+        push(request.deviceId);
+    });
+
+    handle('audio:seek', async request => {
+        if (typeof request.seconds !== 'number' || !Number.isFinite(request.seconds) || request.seconds < 0) {
+            throw new RangeError('The seek position is a number of seconds from 0.');
+        }
+
+        await bufferedOf(request.deviceId).seek(request.seconds);
+        push(request.deviceId);
     });
 
     handle('audio:status', request => statusOf(request.deviceId));

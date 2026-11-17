@@ -292,7 +292,7 @@ const CONTROL_STREAM_ENTRIES: readonly RawEntry[] = [
         callOn(targets.controlStream, 'controlStream', 'setParameter', [asString(args, 'parameter'), asString(args, 'value')])
     ),
     controlStream('cs.setAudioMode', 'setAudioMode', 'Audio', 'Switches the audio mode of the session.', [string('mode', 'Mode', 'default')], (targets, args) => callOn(targets.controlStream, 'controlStream', 'setAudioMode', [asString(args, 'mode')])),
-    controlStream('cs.flushBuffered', 'flushBuffered', 'Audio', 'Flushes the buffered audio for a URI.', [string('uri', 'URI', '*'), json('headers', 'Headers', '{}')], (targets, args) => callOn(targets.controlStream, 'controlStream', 'flushBuffered', [asString(args, 'uri'), asRecord(args, 'headers')])),
+    controlStream('cs.flushBuffered', 'flushBuffered', 'Audio', 'Drops audio of a buffered stream from the receiver buffer, up to flushUntilSeq and flushUntilMediaTimeValue/Scale.', [string('uri', 'URI', '*'), json('body', 'Body', '{}')], (targets, args) => callOn(targets.controlStream, 'controlStream', 'flushBuffered', [asString(args, 'uri'), asRecord(args, 'body')])),
     controlStream('cs.feedback', 'feedback', 'Session', 'Sends the keepalive the receiver expects every two seconds.', [json('stats', 'Stats', '{}')], (targets, args) => callOn(targets.controlStream, 'controlStream', 'feedback', [asRecord(args, 'stats')])),
     controlStream('cs.getPlaybackInfo', 'GET /playback-info', 'Session', 'Reads the playback info the receiver reports on the control stream.', [], async targets => await readPlaybackInfo(targets.controlStream))
 ];

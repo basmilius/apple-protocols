@@ -75,3 +75,11 @@ NTP timestamps use the wall clock, so a server restart does not shift them.
 ## Audio format
 
 The constants `AUDIO_SAMPLE_RATE` (44100), `AUDIO_CHANNELS` (2) and `AUDIO_BYTES_PER_CHANNEL` (2) describe the PCM an `AudioSource` delivers.
+
+The stream sends that PCM as it is when the receiver takes it. Some receivers only take compressed formats, so the stream wraps each packet of 352 frames in an uncompressed ALAC frame instead. The audio stays bit for bit the same. `streamAudio()` picks the format from the receiver's `GET /info`:
+
+1. `supportedAudioFormatsExtended.audioStream`, a list of format indices, when the receiver sends it.
+2. Otherwise the mask in `supportedAudioFormats`.
+3. Without either field, PCM.
+
+From what the receiver lists, PCM at 44100 Hz, 16-bit stereo comes first and ALAC at the same rate second. A receiver that lists formats but neither of these two gets no SETUP. `streamAudio()` throws a `PlaybackError` that names the formats the receiver takes. The log shows the choice once per stream, as `[audio] Streaming PCM 44100/16/2` or `[audio] Streaming ALAC 44100/16/2`.

@@ -1,3 +1,4 @@
+import { Curve25519 } from '@apple-protocols/core/crypto';
 import { Plist } from '@apple-protocols/core/encoding';
 import { type CloseReason, type Context, EncryptionState } from '@apple-protocols/core/transport';
 import { HTTP_TIMEOUT } from '../const';
@@ -5,6 +6,9 @@ import { generateActiveRemoteId, generateDacpId, generateSessionId } from '../id
 import { resolveIdentity } from '../identity';
 import { RtspClient } from '../rtsp';
 import { chacha20DecryptFrames, chacha20Encrypt } from './encryption';
+
+/** Mode byte in front of the public key of `/auth-setup`. */
+const AUTH_SETUP_MODE = Buffer.from([0x01]);
 
 /** Request line protocol of play queue commands: they go as HTTP/1.1 on the RTSP connection. */
 const COMMAND_PROTOCOL: 'HTTP/1.1' | 'RTSP/1.0' = 'HTTP/1.1';
@@ -90,6 +94,21 @@ export class ControlChannel extends RtspClient {
         }
 
         return chacha20Encrypt(this.#encryptionState, data);
+    }
+
+    /**
+     * Sends `POST /auth-setup` with a fresh Curve25519 public key behind the `0x01` mode byte. An MFi
+     * receiver accepts a stream without it but stays silent.
+     */
+    async authSetup(): Promise<Response> {
+        const {publicKey} = Curve25519.generateKeyPair();
+
+        // The receiver answers with its MFi certificate and signature; we neither read nor verify them.
+        return await this.exchange('POST', '/auth-setup', {
+            contentType: 'application/octet-stream',
+            body: Buffer.concat([AUTH_SETUP_MODE, publicKey]),
+            allowError: true
+        });
     }
 
     /**

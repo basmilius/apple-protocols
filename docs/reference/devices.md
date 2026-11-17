@@ -71,7 +71,7 @@ A receiver that is neither an Apple TV nor a HomePod, such as a speaker, a TV or
 | `address: string`, `id: string` | The address, and the target id or the address |
 | `model: DeviceModel`, `modelName: string` | From the TXT record; `modelName` is empty when unknown |
 | `transport: ReceiverTransport` | The transport a stream uses: the `transport` option, otherwise AirPlay when the target has that service and RAOP when it has only RAOP |
-| `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>` | Resolves once the stream is set up. A new stream stops the previous one. Throws `CredentialsError` when an AirPlay receiver needs a PIN pairing, `UnavailableError` when no timing server could start |
+| `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>` | Resolves once the stream is set up. A new stream stops the previous one. Throws `CredentialsError` when an AirPlay receiver needs a PIN pairing, `UnavailableError` when no timing server could start, `PlaybackError` when the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo |
 | `static pair(target: ReceiverTarget, options: PairOptions = {}): Promise<Pairing>` | Starts a PIN pairing over AirPlay |
 
 ## Discovery

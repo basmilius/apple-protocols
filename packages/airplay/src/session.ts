@@ -5,6 +5,7 @@ import { Plist } from '@apple-protocols/core/encoding';
 import type { AccessoryKeys } from '@apple-protocols/core/pairing';
 import { type CloseReason, Context } from '@apple-protocols/core/transport';
 import { AirPlayFeatureFlags, hasFeatureFlag, SENDER_FEATURES_AUDIO, SENDER_FEATURES_REMOTE_CONTROL } from './airplayFeatures';
+import { selectAudioFormat } from './audio/format';
 import { AudioPlayback } from './audio/playback';
 import type { AudioSource } from './audio/source';
 import { AudioSourceSession } from './audio/sourceSession';
@@ -69,7 +70,8 @@ type SessionParts = {
 
 /**
  * Connects to an AirPlay receiver and returns a ready session: TCP, `GET /info`, pair-verify with
- * the credentials or a transient pairing without, then encryption of the control channel.
+ * the credentials or a transient pairing without, then encryption of the control channel and, for
+ * an MFi receiver, `POST /auth-setup`.
  *
  * @throws {ConnectionClosedError} When the signal aborts during the handshake.
  * @throws {CredentialsError} When the receiver refuses a transient pairing and needs a PIN pairing.
@@ -106,6 +108,14 @@ async function establish(target: AirPlayTarget, options: ConnectOptions, ptpMast
 
         control.enableEncryption(keys.accessoryToControllerKey, keys.controllerToAccessoryKey);
 
+        if (needsAuthSetup(info.features)) {
+            await authSetup(control, context);
+
+            if (signal?.aborted || !control.isConnected) {
+                throw new ConnectionClosedError('AirPlay setup was interrupted.');
+            }
+        }
+
         return new AirPlaySession({target, options, context, control, keys, info, ptpMaster});
     } catch (err) {
         control.destroy();
@@ -113,6 +123,28 @@ async function establish(target: AirPlayTarget, options: ConnectOptions, ptpMast
         throw signal?.aborted ? new ConnectionClosedError('AirPlay setup was interrupted.') : err;
     } finally {
         signal?.removeEventListener('abort', interrupt);
+    }
+}
+
+/**
+ * An MFi receiver (Authentication8) wants `/auth-setup` before the first SETUP. One that supports
+ * unified pair-setup and MFi authenticates during pairing instead and gets none.
+ */
+function needsAuthSetup(features: bigint): boolean {
+    return hasFeatureFlag(features, AirPlayFeatureFlags.Authentication8)
+        && !hasFeatureFlag(features, AirPlayFeatureFlags.SupportsUnifiedPairSetupAndMFi);
+}
+
+/** Sends `/auth-setup`; a refusal or failure is logged, because the session may still work without it. */
+async function authSetup(control: ControlChannel, context: Context): Promise<void> {
+    try {
+        const response = await control.authSetup();
+
+        if (response.status !== 200) {
+            context.logger.warn('[protocol]', `POST /auth-setup answered ${response.status}, continuing without MFi authentication.`);
+        }
+    } catch (err) {
+        context.logger.warn('[protocol]', 'POST /auth-setup failed, continuing without MFi authentication.', err);
     }
 }
 
@@ -304,8 +336,10 @@ export class AirPlaySession extends EventEmitter<EventMap> {
     /**
      * Streams PCM audio on a connection of its own. Resolves once the audio stream is set up;
      * {@link AudioPlayback.ended} settles when the source ran out and the stream is torn down.
-     * The source is stopped in every case.
+     * The source is stopped in every case. The stream sends PCM, or ALAC when the receiver does not
+     * take PCM.
      *
+     * @throws {PlaybackError} When the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo.
      * @throws {SetupError} When a SETUP fails.
      */
     async streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<AudioPlayback> {
@@ -344,6 +378,8 @@ export class AirPlaySession extends EventEmitter<EventMap> {
     }
 
     async #openAudio(volumeDb: number, options: AudioStreamOptions): Promise<AudioLink> {
+        const format = selectAudioFormat(this.#info.info);
+
         const body: Record<string, unknown> = {
             ...this.#setupBody(SENDER_FEATURES_AUDIO),
             groupContainsGroupLeader: false,
@@ -372,7 +408,7 @@ export class AirPlaySession extends EventEmitter<EventMap> {
             context: this.#context,
             control: this.#control,
             address: this.#target.address,
-            supportedAudioFormats: this.#info.info.supportedAudioFormats
+            format
         }, options);
 
         this.signal.addEventListener('abort', () => stream.close(), {once: true});

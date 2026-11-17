@@ -49,7 +49,7 @@ const session = await connect(target, {credentials});
 console.log(session.info.name, session.features.toString(16), session.supportsUrlPlayback);
 ```
 
-`connect()` opens TCP, reads `GET /info`, runs pair-verify with the credentials (or a transient pairing without them) and turns on encryption of the control channel. It throws a `PairingError` when pairing fails, and a `ConnectionClosedError` when the `signal` aborts during the handshake.
+`connect()` opens TCP, reads `GET /info`, runs pair-verify with the credentials (or a transient pairing without them) and turns on encryption of the control channel. A receiver with the `Authentication8` feature flag and without `SupportsUnifiedPairSetupAndMFi` then gets `POST /auth-setup` with a fresh Curve25519 public key, on every control connection, also the dedicated ones for audio and URL playback. Without it such an MFi receiver accepts a stream and stays silent; a refusal is logged and the session goes on. It throws a `PairingError` when pairing fails, and a `ConnectionClosedError` when the `signal` aborts during the handshake.
 
 | Option | Meaning |
 | --- | --- |

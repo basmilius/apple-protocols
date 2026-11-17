@@ -7,6 +7,7 @@ import type { Context } from '@apple-protocols/core/transport';
 import type { ControlChannel } from '../channels/control';
 import { AUDIO_BYTES_PER_CHANNEL, AUDIO_CHANNELS, AUDIO_FRAMES_PER_PACKET, AUDIO_SAMPLE_RATE } from '../const';
 import { randomInt32, randomInt64 } from '../utils';
+import type { AudioStreamFormat } from './format';
 import { LatencyManager } from './latency';
 import { streamWithTiming } from './pacing';
 import type { AudioSource } from './source';
@@ -32,8 +33,8 @@ export type AudioStreamTarget = {
     /** Receiver address for the UDP sockets. */
     readonly address: string;
 
-    /** `supportedAudioFormats` from `/info`, only logged. */
-    readonly supportedAudioFormats?: number;
+    /** The format `selectAudioFormat()` picked from the receiver's `/info`. */
+    readonly format: AudioStreamFormat;
 };
 
 export type AudioStreamOptions = {
@@ -154,7 +155,7 @@ export class AudioStream {
     readonly #address: string;
     readonly #context: Context;
     readonly #control: ControlChannel;
-    readonly #supportedFormats?: number;
+    readonly #format: AudioStreamFormat;
 
     /** RFC 2198 redundancy count; 0 disables it. */
     #redundancyCount: number;
@@ -222,12 +223,12 @@ export class AudioStream {
         this.#address = target.address;
         this.#context = target.context;
         this.#control = target.control;
-        this.#supportedFormats = target.supportedAudioFormats;
+        this.#format = target.format;
         this.#redundancyCount = options?.redundancyCount ?? DEFAULT_REDUNDANCY_COUNT;
     }
 
     /**
-     * Negotiates PCM 44100/16/stereo and UDP ports via SETUP, then sends RECORD.
+     * Announces the stream format and negotiates the UDP ports via SETUP, then sends RECORD.
      *
      * @returns The assigned data and control ports.
      * @throws SetupError if SETUP fails or returns no stream info.
@@ -284,16 +285,12 @@ export class AudioStream {
         const streamConnectionID = randomInt64();
 
         // SETUP takes the codec in `ct` and sample rate, bit depth and channel count in `audioFormat`.
-        const supportedFormats = this.#supportedFormats;
-        const ct = CompressionType.PCM;
-        const audioFormat: number = AudioFormat.PCM_44100_16_2;
+        const ct = this.#format.compressionType;
+        const audioFormat = this.#format.audioFormat;
         const sampleRate = AUDIO_SAMPLE_RATE;
-
-        if (supportedFormats) {
-            this.#context.logger.info('[audio]', `Receiver supported formats: 0x${supportedFormats.toString(16)}`);
-        }
-
         const bytesPerChannel = AUDIO_BYTES_PER_CHANNEL;
+
+        this.#context.logger.info('[audio]', `Streaming ${this.#format.name}`);
 
         const setupBody = Plist.serialize({
             streams: [{
@@ -589,13 +586,15 @@ export class AudioStream {
     }
 
     /**
-     * Builds encrypted RTP packets with optional RFC 2198 redundancy and retains them for retransmission.
+     * Encodes PCM in the stream format and builds encrypted RTP packets with optional RFC 2198
+     * redundancy. Redundant blocks and the retransmission backlog hold the encoded payload.
      *
-     * @param frames - PCM data, `packetSize` bytes.
+     * @param pcm - PCM data, `packetSize` bytes.
      * @param firstPacket - Sets the RTP marker bit.
      * @returns Number of frames sent.
      */
-    #sendFrameBuffer(frames: Buffer, firstPacket: boolean, ctx: AudioStreamContext): Promise<number> {
+    #sendFrameBuffer(pcm: Buffer, firstPacket: boolean, ctx: AudioStreamContext): Promise<number> {
+        const frames = this.#format.encode(pcm);
         const hasRedundancy = this.#redundancyCount > 0 && this.#previousFrames.length > 0;
         const pt = hasRedundancy ? 0x61 : 0x60; // PT 97 for RFC 2198, PT 96 otherwise
 
@@ -654,7 +653,7 @@ export class AudioStream {
 
         this.#storePacket(ctx.rtpSeq, packet);
 
-        const framesSent = Math.floor(frames.length / ctx.frameSize);
+        const framesSent = Math.floor(pcm.length / ctx.frameSize);
 
         ctx.rtpSeq = (ctx.rtpSeq + 1) & 0xFFFF;
         ctx.headTs = (ctx.headTs + framesSent) >>> 0;

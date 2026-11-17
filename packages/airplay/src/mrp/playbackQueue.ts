@@ -1,6 +1,6 @@
 import type { DataChannel } from '../channels/data';
 import * as Messages from './messages';
-import type * as Proto from './proto';
+import * as Proto from './proto';
 import type { MediaRemoteState } from './state';
 
 /**
@@ -19,6 +19,29 @@ export class PlaybackQueue {
     /** Requests the first `length` items of the queue. */
     async request(length: number, artworkWidth?: number, artworkHeight?: number): Promise<void> {
         await this.#channel.exchange(Messages.playbackQueueRequest(0, length, artworkWidth, artworkHeight));
+    }
+
+    /**
+     * Requests the metadata of a window of the queue, without artwork, lyrics or sections, so a
+     * long window stays small.
+     *
+     * @param location - The first item, relative to the current one: 0 is the current item, -2 two items before it.
+     * @returns The queue of the reply, null when the reply carries none.
+     * @throws {Error} When the receiver answers with an error code.
+     */
+    async requestWindow(location: number, length: number): Promise<Proto.PlaybackQueue | null> {
+        const response = await this.#channel.exchange(Messages.playbackQueueRequest(location, length, 0, 0, {
+            includeLyrics: false,
+            includeSections: false,
+            includeAlignments: false,
+            includeParticipants: false
+        }));
+
+        if (response.errorCode) {
+            throw new Error(`Playback queue request failed: ${response.errorDescription || response.errorCode}`);
+        }
+
+        return Messages.getExtension(response, Proto.setStateMessage)?.playbackQueue ?? null;
     }
 
     /**

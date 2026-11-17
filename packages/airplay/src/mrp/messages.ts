@@ -196,15 +196,16 @@ export function notification(notification: string): [Proto.ProtocolMessage, Desc
 
 export type PlaybackQueueAssetOptions = Pick<Proto.PlaybackQueueRequestMessage,
     'contentItemIdentifiers' | 'playerPath' | 'includeAvailableArtworkFormats' |
-    'requestedAnimatedArtworkPreviewFrameFormats' | 'requestedAnimatedArtworkAssetURLFormats'>;
+    'requestedAnimatedArtworkPreviewFrameFormats' | 'requestedAnimatedArtworkAssetURLFormats' |
+    'includeLyrics' | 'includeSections' | 'includeAlignments' | 'includeParticipants'>;
 
 /**
  * PLAYBACK_QUEUE_REQUEST, which asks for queue metadata and assets. Animated artwork formats
  * have to be requested explicitly.
  *
- * @param location - Index of the first item.
- * @param artworkWidth - In pixels.
- * @param artworkHeight - In pixels; -1 keeps the aspect ratio.
+ * @param location - The first item, relative to the current one: 0 starts at the current item, -2 two items before it.
+ * @param artworkWidth - In pixels; 0 leaves the artwork out.
+ * @param artworkHeight - In pixels; -1 keeps the aspect ratio, 0 leaves the artwork out.
  */
 export function playbackQueueRequest(location: number, length: number, artworkWidth: number = 600, artworkHeight: number = -1, options: Partial<PlaybackQueueAssetOptions> = {}): [Proto.ProtocolMessage, DescExtension] {
     const protocolMessage = protocol(Proto.ProtocolMessage_Type.PLAYBACK_QUEUE_REQUEST_MESSAGE);
@@ -331,6 +332,23 @@ export function sendCommandWithShuffleMode(command: Proto.Command, shuffleMode: 
 
 export function sendCommandWithRepeatMode(command: Proto.Command, repeatMode: Proto.RepeatMode_Enum): [Proto.ProtocolMessage, DescExtension] {
     return sendCommand(command, create(Proto.CommandOptionsSchema, { repeatMode }));
+}
+
+/**
+ * A playback queue command on one item: RemoveFromPlaybackQueue, PlayItemInPlaybackQueue or
+ * ReorderPlaybackQueue. The receiver refuses these without `contentItemID`, and a reorder without
+ * `insertAfterContentItemID`.
+ *
+ * @param contentItemID - The identifier of the queue item the command acts on.
+ * @param insertAfterContentItemID - For a reorder, the item to place it after.
+ */
+export function sendCommandWithContentItem(command: Proto.Command, contentItemID: string, insertAfterContentItemID?: string): [Proto.ProtocolMessage, DescExtension] {
+    return sendCommand(command, create(Proto.CommandOptionsSchema, {contentItemID, insertAfterContentItemID}));
+}
+
+/** A ChangeQueueEndAction command, which sets what the app does once the queue runs out. */
+export function sendCommandWithQueueEndAction(queueEndAction: Proto.QueueEndAction_Enum): [Proto.ProtocolMessage, DescExtension] {
+    return sendCommand(Proto.Command.ChangeQueueEndAction, create(Proto.CommandOptionsSchema, {queueEndAction}));
 }
 
 /** SEND_COMMAND, a playback command such as play, pause or next track. */

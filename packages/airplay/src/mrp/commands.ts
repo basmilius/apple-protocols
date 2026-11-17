@@ -181,6 +181,35 @@ export class Commands {
         await this.#exchange(Messages.sendCommandWithSleepTimer(seconds, stopMode));
     }
 
+    /** @param contentItemId - The identifier of the queue item to remove. */
+    async removeFromPlaybackQueue(contentItemId: string): Promise<void> {
+        await this.#exchange(Messages.sendCommandWithContentItem(Proto.Command.RemoveFromPlaybackQueue, contentItemId));
+    }
+
+    /** @param contentItemId - The identifier of the queue item to play now. */
+    async playItemInPlaybackQueue(contentItemId: string): Promise<void> {
+        await this.#exchange(Messages.sendCommandWithContentItem(Proto.Command.PlayItemInPlaybackQueue, contentItemId));
+    }
+
+    /**
+     * Moves a queue item.
+     *
+     * @param contentItemId - The identifier of the queue item to move.
+     * @param insertAfterContentItemId - The identifier of the item it goes after.
+     */
+    async reorderPlaybackQueue(contentItemId: string, insertAfterContentItemId: string): Promise<void> {
+        await this.#exchange(Messages.sendCommandWithContentItem(Proto.Command.ReorderPlaybackQueue, contentItemId, insertAfterContentItemId));
+    }
+
+    /** Removes every item after the current one. */
+    async clearUpNextQueue(): Promise<void> {
+        await this.send(Proto.Command.ClearUpNextQueue);
+    }
+
+    async changeQueueEndAction(action: Proto.QueueEndAction_Enum): Promise<void> {
+        await this.#exchange(Messages.sendCommandWithQueueEndAction(action));
+    }
+
     async #exchange(message: [Proto.ProtocolMessage, DescExtension]): Promise<Proto.SendCommandResultMessage | undefined> {
         const response = await this.#channel.exchange(message, COMMAND_TIMEOUT);
         let result: Proto.SendCommandResultMessage | undefined;

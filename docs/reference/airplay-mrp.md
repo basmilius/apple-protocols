@@ -85,6 +85,8 @@ See [Media Remote (MRP)](/protocols/mrp).
 
 `DEFAULT_PLAYER_ID` is `'MediaRemote-DefaultPlayer'`.
 
+`currentItem` is the item at the absolute value of the queue `location`, because a window that starts before the current item has a negative location. `setPlaybackQueue()` keeps the artwork, the lyrics and the unset metadata fields of an item that was already in the queue, so a request for metadata only does not erase them.
+
 ## Parts
 
 ### Hid
@@ -112,6 +114,10 @@ All named keys return `Promise<void>`.
 | `beginFastForward()`, `endFastForward()`, `beginRewind()`, `endRewind()`, `nextChapter()`, `previousChapter()` | |
 | `likeTrack()`, `dislikeTrack()`, `bookmarkTrack()`, `addNowPlayingItemToLibrary()` | |
 | `setSleepTimer(seconds: number, stopMode?: number)` | |
+| `removeFromPlaybackQueue(contentItemId)`, `playItemInPlaybackQueue(contentItemId)` | A queue item by its content item identifier |
+| `reorderPlaybackQueue(contentItemId, insertAfterContentItemId)` | Moves a queue item after another one |
+| `clearUpNextQueue()` | Removes every item after the current one |
+| `changeQueueEndAction(action: QueueEndAction_Enum)` | What the app does once the queue runs out |
 
 ### SendCommandError
 
@@ -146,6 +152,7 @@ All named keys return `Promise<void>`.
 | Member | Description |
 | --- | --- |
 | `request(length: number, artworkWidth?: number, artworkHeight?: number): Promise<void>` | The queue lands in the state |
+| `requestWindow(location: number, length: number): Promise<PlaybackQueue \| null>` | Metadata of a window of the queue, without artwork or lyrics. `location` counts from the current item: 0 starts there, -2 two items before it. Returns the queue of the reply, which also lands in the state |
 | `requestAssets(options?, width?, height?): Promise<ContentItem \| null>` | Lyrics and artwork formats of the current item |
 
 ### Artwork
@@ -173,7 +180,7 @@ All named keys return `Promise<void>`.
 
 `Messages` builds `[ProtocolMessage, DescExtension]` pairs for `DataChannel.send()` and `exchange()`:
 
-`protocol`, `clientUpdatesConfig`, `configureConnection`, `deviceInfo`, `modifyOutputContext`, `getState`, `getVolume`, `getVolumeMuted`, `getVolumeControlCapabilities`, `notification`, `playbackQueueRequest`, `getKeyboardSession`, `getRemoteTextInputSession`, `remoteTextInput`, `textInput`, `sendButtonEvent`, `sendCommand`, `sendCommandWithSkipInterval`, `sendCommandWithPlaybackPosition`, `sendCommandWithPlaybackRate`, `sendCommandWithShuffleMode`, `sendCommandWithRepeatMode`, `sendCommandWithSleepTimer`, `registerHIDDevice`, `sendPackedVirtualTouchEvent`, `sendVirtualTouchEvent`, `sendHIDEvent`, `setConnectionState`, `setReadyState`, `setVolume`, `setVolumeMuted`, `setConversationDetectionEnabled`, `adjustVolume`, `audioFade`, `setListeningMode`, `setDiscoveryMode`, `requestGroupSession`, `playbackSessionMigrateBegin`, `playbackSessionMigrateEnd`, `wakeDevice`, and `getExtension(message, extension)` to read an extension. The type `PlaybackQueueAssetOptions` belongs to `playbackQueueRequest`.
+`protocol`, `clientUpdatesConfig`, `configureConnection`, `deviceInfo`, `modifyOutputContext`, `getState`, `getVolume`, `getVolumeMuted`, `getVolumeControlCapabilities`, `notification`, `playbackQueueRequest`, `getKeyboardSession`, `getRemoteTextInputSession`, `remoteTextInput`, `textInput`, `sendButtonEvent`, `sendCommand`, `sendCommandWithSkipInterval`, `sendCommandWithPlaybackPosition`, `sendCommandWithPlaybackRate`, `sendCommandWithShuffleMode`, `sendCommandWithRepeatMode`, `sendCommandWithSleepTimer`, `sendCommandWithContentItem`, `sendCommandWithQueueEndAction`, `registerHIDDevice`, `sendPackedVirtualTouchEvent`, `sendVirtualTouchEvent`, `sendHIDEvent`, `setConnectionState`, `setReadyState`, `setVolume`, `setVolumeMuted`, `setConversationDetectionEnabled`, `adjustVolume`, `audioFade`, `setListeningMode`, `setDiscoveryMode`, `requestGroupSession`, `playbackSessionMigrateBegin`, `playbackSessionMigrateEnd`, `wakeDevice`, and `getExtension(message, extension)` to read an extension. The type `PlaybackQueueAssetOptions` belongs to `playbackQueueRequest`.
 
 ## Proto
 

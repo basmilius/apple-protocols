@@ -29,6 +29,49 @@ function extrapolateElapsed(elapsed: number, cocoaTimestamp: number, rate: numbe
     return Math.max(0, elapsed + delta);
 }
 
+/**
+ * Copies what the new version of a queue item leaves out from the version the queue held: the
+ * metadata fields it does not set, the artwork and the lyrics.
+ */
+function keepAssets(item: Proto.ContentItem, existing: Proto.ContentItem): void {
+    if (existing.metadata && item.metadata) {
+        for (const [key, value] of Object.entries(existing.metadata)) {
+            if (!key.startsWith('$') && !Object.hasOwn(item.metadata, key)) {
+                (item.metadata as any)[key] = value;
+            }
+        }
+    } else if (existing.metadata) {
+        item.metadata = existing.metadata;
+    }
+
+    if (!(item.artworkData?.byteLength > 0)) {
+        item.artworkData = existing.artworkData;
+    }
+
+    item.lyrics ??= existing.lyrics;
+    item.info ??= existing.info;
+
+    if (item.dataArtworks.length === 0) {
+        item.dataArtworks = existing.dataArtworks;
+    }
+
+    if (item.remoteArtworks.length === 0) {
+        item.remoteArtworks = existing.remoteArtworks;
+    }
+
+    if (item.animatedArtworks.length === 0) {
+        item.animatedArtworks = existing.animatedArtworks;
+    }
+
+    if (item.availableAnimatedArtworkFormats.length === 0) {
+        item.availableAnimatedArtworkFormats = existing.availableAnimatedArtworkFormats;
+    }
+
+    if (item.animatedArtworkPreviewFrames.length === 0) {
+        item.animatedArtworkPreviewFrames = existing.animatedArtworkPreviewFrames;
+    }
+}
+
 export { DEFAULT_PLAYER_ID };
 
 /**
@@ -178,13 +221,17 @@ export class Player {
         return extrapolateElapsed(newest.elapsed, newest.timestamp, newest.rate || this.playbackRate);
     }
 
-    /** The item at the queue location, or the first item when the location is out of range. */
+    /**
+     * The current item of the queue, or the first item when the location is out of range. A window
+     * that starts before the current item has a negative location, so the current item sits at its
+     * absolute value.
+     */
     get currentItem(): Proto.ContentItem | null {
         if (!this.#playbackQueue || this.#playbackQueue.contentItems.length === 0) {
             return null;
         }
 
-        return this.#playbackQueue.contentItems[this.#playbackQueue.location] ?? this.#playbackQueue.contentItems[0] ?? null;
+        return this.#playbackQueue.contentItems[Math.abs(this.#playbackQueue.location)] ?? this.#playbackQueue.contentItems[0] ?? null;
     }
 
     get currentItemMetadata(): Proto.ContentItemMetadata | null {
@@ -312,7 +359,22 @@ export class Player {
         this.#nowPlayingInfo = nowPlayingInfo;
     }
 
+    /**
+     * Replaces the queue. An item that was already in the queue keeps the assets the new queue
+     * leaves out, because a request for metadata only would otherwise erase the artwork and lyrics
+     * of the current item.
+     */
     setPlaybackQueue(playbackQueue: Proto.PlaybackQueue): void {
+        const previous = this.#playbackQueue?.contentItems ?? [];
+
+        for (const item of playbackQueue.contentItems) {
+            const existing = item.identifier ? previous.find(contentItem => contentItem.identifier === item.identifier) : undefined;
+
+            if (existing) {
+                keepAssets(item, existing);
+            }
+        }
+
         this.#playbackQueue = playbackQueue;
     }
 

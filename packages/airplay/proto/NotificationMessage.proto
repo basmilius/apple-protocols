@@ -8,7 +8,7 @@ extend ProtocolMessage {
 }
 
 message NotificationMessage {
-    optional string notification = 1;
-    optional bytes userInfo = 2;
-    repeated PlayerPath playerPath = 3;
+    repeated string notifications = 1;
+    repeated bytes userInfos = 2;
+    repeated PlayerPath playerPaths = 3;
 }

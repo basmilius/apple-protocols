@@ -161,11 +161,29 @@ export function getVolumeMuted(outputDeviceUID: string): [Proto.ProtocolMessage,
     ];
 }
 
+/**
+ * GET_VOLUME_CONTROL_CAPABILITIES, which asks how the volume of an output device can change. The
+ * receiver answers with GET_VOLUME_CONTROL_CAPABILITIES_RESULT.
+ */
+export function getVolumeControlCapabilities(outputDeviceUID: string): [Proto.ProtocolMessage, DescExtension] {
+    const protocolMessage = protocol(Proto.ProtocolMessage_Type.GET_VOLUME_CONTROL_CAPABILITIES_MESSAGE);
+    const message = create(Proto.GetVolumeControlCapabilitiesMessageSchema, {
+        outputDeviceUID
+    });
+
+    setExtension(protocolMessage, Proto.getVolumeControlCapabilitiesMessage, message);
+
+    return [
+        protocolMessage,
+        Proto.getVolumeControlCapabilitiesMessage
+    ];
+}
+
 /** NOTIFICATION, which sends a named notification to the receiver. */
 export function notification(notification: string): [Proto.ProtocolMessage, DescExtension] {
     const protocolMessage = protocol(Proto.ProtocolMessage_Type.NOTIFICATION_MESSAGE);
     const message = create(Proto.NotificationMessageSchema, {
-        notification
+        notifications: [notification]
     });
 
     setExtension(protocolMessage, Proto.notificationMessage, message);

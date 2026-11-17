@@ -147,6 +147,14 @@ export function VolumePanel({deviceId}: PanelProps) {
                         <ResultBlock label="Available" tooltip="mediaRemote.state.volumeAvailable" run={() => call('mediaRemote', 'state.volumeAvailable')} disabled={!connected}/>
                         <ResultBlock label="Output device UID" tooltip="mediaRemote.state.outputDeviceUID" run={() => call('mediaRemote', 'state.outputDeviceUID')} disabled={!connected}/>
                     </Row>
+                    <Row>
+                        <ResultBlock
+                            label="Ask the device"
+                            tooltip="mediaRemote.volume.capabilitiesOf, for the output picked under Adjust"
+                            run={() => call('mediaRemote', 'volume.capabilitiesOf', adjustUid === DEFAULT_OUTPUT ? [] : [adjustUid])}
+                            disabled={!connected}
+                        />
+                    </Row>
                 </Section>
 
                 <Section title="Sound modes" icon={ICONS.experimental} collapsible defaultOpen={false}>

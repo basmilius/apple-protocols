@@ -212,6 +212,8 @@ export class MediaRemoteState extends EventEmitter<MediaRemoteStateEventMap> {
                 return this.#onPlayerClientParticipantsUpdate(message);
             case 'updateOutputDevice':
                 return this.#onUpdateOutputDevice(message);
+            case 'removeOutputDevices':
+                return this.#onRemoveOutputDevices(message);
             case 'volumeControlAvailability':
                 return this.#onVolumeControlAvailability(message);
             case 'volumeControlCapabilitiesDidChange':
@@ -475,6 +477,19 @@ export class MediaRemoteState extends EventEmitter<MediaRemoteStateEventMap> {
             ? message.clusterAwareOutputDevices
             : message.outputDevices;
 
+        this.emit('outputDevicesChanged', this.#outputDevices);
+    }
+
+    /** Drops the named devices from the group, without waiting for the next full list. */
+    #onRemoveOutputDevices(message: Proto.RemoveOutputDevicesMessage): void {
+        const removed = new Set(message.outputDeviceUIDs);
+        const remaining = this.#outputDevices.filter(device => !removed.has(device.uniqueIdentifier));
+
+        if (remaining.length === this.#outputDevices.length) {
+            return;
+        }
+
+        this.#outputDevices = remaining;
         this.emit('outputDevicesChanged', this.#outputDevices);
     }
 

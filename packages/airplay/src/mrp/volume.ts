@@ -118,6 +118,29 @@ export class Volume {
         return await this.#getVolume(outputDeviceUID, 'Failed to get volume for output device.');
     }
 
+    /**
+     * Asks whether the volume of an output device can change, and how: absolutely, in steps, or both.
+     *
+     * @param outputDeviceUID - The active output device when omitted.
+     * @throws {CommandError} When no output device is given or active, or the receiver answers otherwise.
+     */
+    async capabilitiesOf(outputDeviceUID?: string): Promise<Proto.VolumeControlAvailabilityMessage> {
+        const uid = outputDeviceUID ?? this.#requireOutputDevice();
+        const response = await this.#channel.exchange(Messages.getVolumeControlCapabilities(uid));
+
+        if (response.type !== Proto.ProtocolMessage_Type.GET_VOLUME_CONTROL_CAPABILITIES_RESULT_MESSAGE) {
+            throw new CommandError('Failed to get the volume control capabilities.');
+        }
+
+        const capabilities = Messages.getExtension(response, Proto.getVolumeControlCapabilitiesResultMessage).capabilities;
+
+        if (!capabilities) {
+            throw new CommandError('The receiver sent no volume control capabilities.');
+        }
+
+        return capabilities;
+    }
+
     async muteDevice(outputDeviceUID: string): Promise<void> {
         await this.#channel.exchange(Messages.setVolumeMuted(outputDeviceUID, true));
     }

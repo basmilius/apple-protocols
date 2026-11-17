@@ -34,6 +34,7 @@ export type MrpMessageMap = {
     readonly adjustVolume: Proto.AdjustVolumeMessage;
     readonly getVolumeResult: Proto.GetVolumeResultMessage;
     readonly getVolumeMutedResult: Proto.GetVolumeMutedResultMessage;
+    readonly getVolumeControlCapabilitiesResult: Proto.GetVolumeControlCapabilitiesResultMessage;
     readonly notification: Proto.NotificationMessage;
     readonly setConnectionState: Proto.SetConnectionStateMessage;
     readonly setDiscoveryMode: Proto.SetDiscoveryModeMessage;
@@ -114,6 +115,7 @@ const MESSAGES: readonly [Proto.ProtocolMessage_Type, DescExtension, MrpMessageN
     [Proto.ProtocolMessage_Type.ADJUST_VOLUME_MESSAGE, Proto.adjustVolumeMessage, 'adjustVolume'],
     [Proto.ProtocolMessage_Type.GET_VOLUME_RESULT_MESSAGE, Proto.getVolumeResultMessage, 'getVolumeResult'],
     [Proto.ProtocolMessage_Type.GET_VOLUME_MUTED_RESULT_MESSAGE, Proto.getVolumeMutedResultMessage, 'getVolumeMutedResult'],
+    [Proto.ProtocolMessage_Type.GET_VOLUME_CONTROL_CAPABILITIES_RESULT_MESSAGE, Proto.getVolumeControlCapabilitiesResultMessage, 'getVolumeControlCapabilitiesResult'],
     [Proto.ProtocolMessage_Type.NOTIFICATION_MESSAGE, Proto.notificationMessage, 'notification'],
     [Proto.ProtocolMessage_Type.SET_CONNECTION_STATE_MESSAGE, Proto.setConnectionStateMessage, 'setConnectionState'],
     [Proto.ProtocolMessage_Type.SET_DISCOVERY_MODE_MESSAGE, Proto.setDiscoveryModeMessage, 'setDiscoveryMode'],

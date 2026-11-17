@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file GenericMessage.proto.
  */
 export const file_GenericMessage: GenFile = /*@__PURE__*/
-  fileDesc("ChRHZW5lcmljTWVzc2FnZS5wcm90byIsCg5HZW5lcmljTWVzc2FnZRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAw6SQoOZ2VuZXJpY01lc3NhZ2USEC5Qcm90b2NvbE1lc3NhZ2UYLiABKAsyDy5HZW5lcmljTWVzc2FnZVIOZ2VuZXJpY01lc3NhZ2U", [file_ProtocolMessage]);
+  fileDesc("ChRHZW5lcmljTWVzc2FnZS5wcm90byIrCg5HZW5lcmljTWVzc2FnZRILCgNrZXkYASABKAkSDAoEZGF0YRgCIAEoDDpJCg5nZW5lcmljTWVzc2FnZRIQLlByb3RvY29sTWVzc2FnZRguIAEoCzIPLkdlbmVyaWNNZXNzYWdlUg5nZW5lcmljTWVzc2FnZQ", [file_ProtocolMessage]);
 
 /**
  * @generated from message GenericMessage
@@ -24,9 +24,9 @@ export type GenericMessage = Message<"GenericMessage"> & {
   key: string;
 
   /**
-   * @generated from field: optional bytes value = 2;
+   * @generated from field: optional bytes data = 2;
    */
-  value: Uint8Array;
+  data: Uint8Array;
 };
 
 /**

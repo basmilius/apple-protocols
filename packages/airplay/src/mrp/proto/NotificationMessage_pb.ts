@@ -14,26 +14,26 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file NotificationMessage.proto.
  */
 export const file_NotificationMessage: GenFile = /*@__PURE__*/
-  fileDesc("ChlOb3RpZmljYXRpb25NZXNzYWdlLnByb3RvIl4KE05vdGlmaWNhdGlvbk1lc3NhZ2USFAoMbm90aWZpY2F0aW9uGAEgASgJEhAKCHVzZXJJbmZvGAIgASgMEh8KCnBsYXllclBhdGgYAyADKAsyCy5QbGF5ZXJQYXRoOlgKE25vdGlmaWNhdGlvbk1lc3NhZ2USEC5Qcm90b2NvbE1lc3NhZ2UYECABKAsyFC5Ob3RpZmljYXRpb25NZXNzYWdlUhNub3RpZmljYXRpb25NZXNzYWdl", [file_PlayerPath, file_ProtocolMessage]);
+  fileDesc("ChlOb3RpZmljYXRpb25NZXNzYWdlLnByb3RvImEKE05vdGlmaWNhdGlvbk1lc3NhZ2USFQoNbm90aWZpY2F0aW9ucxgBIAMoCRIRCgl1c2VySW5mb3MYAiADKAwSIAoLcGxheWVyUGF0aHMYAyADKAsyCy5QbGF5ZXJQYXRoOlgKE25vdGlmaWNhdGlvbk1lc3NhZ2USEC5Qcm90b2NvbE1lc3NhZ2UYECABKAsyFC5Ob3RpZmljYXRpb25NZXNzYWdlUhNub3RpZmljYXRpb25NZXNzYWdl", [file_PlayerPath, file_ProtocolMessage]);
 
 /**
  * @generated from message NotificationMessage
  */
 export type NotificationMessage = Message<"NotificationMessage"> & {
   /**
-   * @generated from field: optional string notification = 1;
+   * @generated from field: repeated string notifications = 1;
    */
-  notification: string;
+  notifications: string[];
 
   /**
-   * @generated from field: optional bytes userInfo = 2;
+   * @generated from field: repeated bytes userInfos = 2;
    */
-  userInfo: Uint8Array;
+  userInfos: Uint8Array[];
 
   /**
-   * @generated from field: repeated PlayerPath playerPath = 3;
+   * @generated from field: repeated PlayerPath playerPaths = 3;
    */
-  playerPath: PlayerPath[];
+  playerPaths: PlayerPath[];
 };
 
 /**

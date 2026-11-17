@@ -69,15 +69,15 @@ timing.close();
 
 ## Buffered audio streams
 
-`streamAudio(source, {mode: 'buffered'})` is experimental. It resolves a `BufferedAudioPlayback` with `pause()`, `resume()`, `seek()`, `paused` and `position`. The stream is type 103. Its audio goes over a TCP connection of its own, seconds ahead of the play position, and the receiver starts it on its PTP clock. It needs a session on PTP and a receiver that advertises `SupportsBufferedAudio` (bit 40). The framing follows a capture of the Music app on a Mac playing to a Sonos Era 100. No receiver has played our stream audibly yet.
+`streamAudio(source, {mode: 'buffered'})` is experimental. It resolves a `BufferedAudioPlayback` with `pause()`, `resume()`, `seek()`, `paused` and `position`. The stream is type 103. Its audio goes over a TCP connection of its own, seconds ahead of the play position, and the receiver starts it on its PTP clock. It needs a session on PTP and a receiver that advertises `SupportsBufferedAudio` (bit 40). The framing follows a capture of the Music app on a Mac playing to a Sonos Era 100. A Sonos Era 100 plays our stream; Apple receivers are not confirmed yet.
 
 ### Requests
 
 | Step | Request | Body | Answer |
 | --- | --- | --- | --- |
 | 1 | Session `SETUP`, `RECORD`, `SETPEERS`, `SET_PARAMETER volume` | As for a realtime stream, with PTP timing | |
-| 2 | Stream `SETUP` | `type: 103`, `ct: 2` (ALAC), `audioFormat: 0x40000`, `audioFormatIndex: 18`, `spf: 352`, `shk` (32 random bytes), `streamConnectionID`, `streamConnections.streamConnectionTypeAPAP.streamConnectionKeyUseStreamEncryptionKey: true`, `supportsDynamicStreamID: true`, `audioMode: default`, `isMedia: true`. No `sr`, `controlPort` or latency | `streamID`, `audioBufferSize` and the port in `streamConnections.streamConnectionTypeAPAP.streamConnectionKeyPort` |
-| 3 | `SETMAGICCOOKIE` | `magicCookie` (the 24-byte ALACSpecificConfig: 352 frames, 16 bits, 40/10/14, 2 channels, 255, 44100 Hz) and a random `magicCookieID` | |
+| 2 | Stream `SETUP` | `type: 103`, `ct: 2` (ALAC), `audioFormat` and `audioFormatIndex` of the chosen format (`0x40000` and 18 for 16 bits, `0x80000` and 19 for 24 bits), `spf: 352`, `shk` (32 random bytes), `streamConnectionID`, `streamConnections.streamConnectionTypeAPAP.streamConnectionKeyUseStreamEncryptionKey: true`, `supportsDynamicStreamID: true`, `audioMode: default`, `isMedia: true`. No `sr`, `controlPort` or latency | `streamID`, `audioBufferSize` and the port in `streamConnections.streamConnectionTypeAPAP.streamConnectionKeyPort` |
+| 3 | `SETMAGICCOOKIE` | `magicCookie` (the 24-byte ALACSpecificConfig: 352 frames, 16 or 24 bits, 40/10/14, 2 channels, 255, maximum frame bytes and average bit rate 0, 44100 Hz) and a random `magicCookieID` | |
 | 4 | `POST /audioMode` | `{audioMode: default}` | |
 | 5 | TCP connect to the port of step 2, then a second of audio | | |
 | 6 | `SETRATE` | `{rate: 1, mediaTimeValue, mediaTimeScale: 44100}` | `mediaTimeValue`/`mediaTimeScale`, `networkTimeSecs`, `networkTimeFrac`, `networkTimeTimelineID`, `networkTimeFlags`, `status: 0` |
@@ -147,7 +147,7 @@ The stream sends that PCM as it is when the receiver takes it. Some receivers on
 
 From what the receiver lists, PCM at 44100 Hz, 16-bit stereo comes first and ALAC at the same rate second. A native sender puts ALAC first; both are lossless here, and PCM costs no encoding. Apple TVs, HomePods and a Mac list PCM, ALAC, AAC-LC and AAC-ELD for `audioStream` and get PCM; a Sonos Era 100 lists ALAC and AAC-LC and gets ALAC. A receiver that lists formats but neither of these two gets no SETUP. `streamAudio()` throws a `PlaybackError` that names the formats the receiver takes. The log shows the choice once per stream, as `[audio] Streaming PCM 44100/16/2` or `[audio] Streaming ALAC 44100/16/2`.
 
-A buffered stream reads the same sources for `bufferStream` instead of `audioStream` and always sends ALAC. A Sonos Era 100 lists ALAC and AAC-LC there (`[18, 22]`), no PCM. A receiver that lists buffered formats without ALAC gets no SETUP; there is no AAC encoder, so use a realtime stream for it.
+A buffered stream reads the same sources for `bufferStream` instead of `audioStream` and always sends ALAC at 44100 Hz: 16 bits when the receiver lists it (index 18), otherwise 24 bits (index 19). A Sonos Era 100 and an LG TV list ALAC 16-bit and AAC-LC there (`[18, 22]`, the LG also 23), no PCM, and get 16 bits. Apple TVs and HomePods list ALAC only at 24 bits (19 and 21, besides AAC-LC, AAC-ELD and multichannel formats) and get 24 bits. At 24 bits each 16-bit sample goes in shifted left by 8, so the audio stays the same; the magic cookie carries the bit depth, not the frame. A receiver that lists buffered formats without ALAC at 44100 Hz gets no SETUP, also when it lists ALAC at 48000 Hz (a Mac lists only 21, 22 and 23): there is no resampler and no AAC encoder, so use a realtime stream for it.
 
 ## Redundancy
 

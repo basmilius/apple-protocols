@@ -72,7 +72,7 @@ A receiver that is neither an Apple TV nor a HomePod, such as a speaker, a TV or
 | `address: string`, `id: string` | The address, and the target id or the address |
 | `model: DeviceModel`, `modelName: string` | From the TXT record; `modelName` is empty when unknown |
 | `transport: ReceiverTransport` | The transport a stream uses: the `transport` option, otherwise AirPlay when the target has that service and RAOP when it has only RAOP |
-| `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>` | Resolves once the stream is set up. A new stream stops the previous one. Throws `CredentialsError` when an AirPlay receiver needs a PIN pairing, `SetupError` when a given `PtpNode` cannot serve an AirPlay receiver and there is no timing server to fall back on, `UnavailableError` when there is no timing (`timing: false`, or the shared timing could not start), `PlaybackError` when the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo. With `mode: 'buffered'` (experimental) it resolves a `BufferedPlayback`; it throws `UnavailableError` (`unsupported`) over RAOP and `PlaybackError` when the session is not on PTP or the receiver takes no ALAC for buffered audio |
+| `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>` | Resolves once the stream is set up. A new stream stops the previous one. Throws `CredentialsError` when an AirPlay receiver needs a PIN pairing, `SetupError` when a given `PtpNode` cannot serve an AirPlay receiver and there is no timing server to fall back on, `UnavailableError` when there is no timing (`timing: false`, or the shared timing could not start), `PlaybackError` when the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo. With `mode: 'buffered'` (experimental) it resolves a `BufferedPlayback`; it throws `UnavailableError` (`unsupported`) over RAOP and `PlaybackError` when the session is not on PTP or the receiver takes no ALAC at 44100 Hz (16 or 24-bit) for buffered audio |
 | `static pair(target: ReceiverTarget, options: PairOptions = {}): Promise<Pairing>` | Starts a PIN pairing over AirPlay |
 
 ## Group streams
@@ -222,7 +222,7 @@ A virtual extended game controller on an Apple TV, over Companion Link. A sessio
 | Member | Description |
 | --- | --- |
 | `playUrl(url: string, options: PlayUrlOptions = {}): Promise<MediaPlayback>` | Has the device fetch and play a URL. Throws `UnavailableError` (`unsupported`) on a device that cannot, `PlaybackError` when it refuses the URL |
-| `streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<MediaPlayback>` | Streams audio to the device. With `mode: 'buffered'` (experimental) it resolves a `BufferedPlayback`, and throws `PlaybackError` when the AirPlay session is not on PTP or the device takes no ALAC for buffered audio |
+| `streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<MediaPlayback>` | Streams audio to the device. With `mode: 'buffered'` (experimental) it resolves a `BufferedPlayback`, and throws `PlaybackError` when the AirPlay session is not on PTP or the device takes no ALAC at 44100 Hz for buffered audio |
 
 ### MediaPlayback
 

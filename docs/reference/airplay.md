@@ -37,7 +37,7 @@ See [Sessions and channels](/protocols/airplay) and [URLs and audio streams](/pr
 | `openRemoteControl(options?: RemoteControlOptions): Promise<RemoteControlChannels>` | SETUP, event channel, RECORD, data channel and keepalive. Throws `SetupError`, `ConnectionClosedError` |
 | `playUrl(url: string, options?: PlayUrlOptions): Promise<UrlPlayback>` | URL playback on a connection of its own. Throws `PlaybackError`, `SetupError` |
 | `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<AudioPlayback>` | An audio stream on a connection of its own, in PCM or ALAC, timed with PTP or NTP. Throws `PlaybackError`, and `SetupError` when a SETUP fails or the session has no timing (`timingProtocol` is `none`) |
-| `streamAudio(source: AudioSource, options: StreamAudioOptions & {mode: 'buffered'}): Promise<BufferedAudioPlayback>` | Experimental. A buffered stream (type 103) in ALAC over TCP. Throws `PlaybackError` when the session is not on PTP, the receiver does not advertise `SupportsBufferedAudio` or names buffered formats without ALAC |
+| `streamAudio(source: AudioSource, options: StreamAudioOptions & {mode: 'buffered'}): Promise<BufferedAudioPlayback>` | Experimental. A buffered stream (type 103) in ALAC over TCP. Throws `PlaybackError` when the session is not on PTP, the receiver does not advertise `SupportsBufferedAudio` or names buffered formats without ALAC at 44100 Hz. It sends 16 bits when the receiver lists them, otherwise 24 bits; 48000 Hz is not supported |
 | event `closed` | Fires once, with the reason and an optional error |
 
 The constructor takes the parts of a finished handshake. Use `connect()`.

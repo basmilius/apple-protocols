@@ -15,6 +15,9 @@ export type StreamAudioGroupOptions = {
     /** The start volume of every member from 0 to 1, as in `streamAudio()`; -20 dB when omitted. */
     readonly volume?: number;
 
+    /** The redundancy of every member's stream, 0 to 7, as in `streamAudio()`; 0 when omitted. */
+    readonly redundancy?: number;
+
     /** Stops the group when aborted. */
     readonly signal?: AbortSignal;
 };
@@ -124,6 +127,7 @@ class AudioGroup extends EventEmitter<GroupPlaybackEventMap> implements GroupPla
 
     readonly #controller: AbortController = new AbortController();
     readonly #members: Map<GroupDevice, Member> = new Map();
+    readonly #redundancy?: number;
     readonly #volumeDb: number;
     #ended: Promise<void>;
     #group?: GroupAudioPlayback;
@@ -131,6 +135,7 @@ class AudioGroup extends EventEmitter<GroupPlaybackEventMap> implements GroupPla
     constructor(options: StreamAudioGroupOptions) {
         super();
 
+        this.#redundancy = options.redundancy;
         this.#volumeDb = options.volume === undefined ? DEFAULT_VOLUME_DB : toDecibels(options.volume);
 
         options.signal?.addEventListener('abort', () => this.stop(), {once: true, signal: this.#controller.signal});
@@ -153,7 +158,10 @@ class AudioGroup extends EventEmitter<GroupPlaybackEventMap> implements GroupPla
         }
 
         try {
-            this.#group = await streamAirPlayGroup(source, [...this.#members.values()].map(member => ({session: member.session, volumeDb: this.#volumeDb})), {signal: this.#controller.signal});
+            this.#group = await streamAirPlayGroup(source, [...this.#members.values()].map(member => ({session: member.session, volumeDb: this.#volumeDb})), {
+                redundancy: this.#redundancy,
+                signal: this.#controller.signal
+            });
         } catch (err) {
             this.#detachAll();
             this.#controller.abort();

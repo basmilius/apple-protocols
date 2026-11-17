@@ -9,7 +9,7 @@ import { selectAudioFormat } from './audio/format';
 import { AudioPlayback } from './audio/playback';
 import type { AudioSource } from './audio/source';
 import { AudioSourceSession } from './audio/sourceSession';
-import { AudioStream, type AudioStreamOptions } from './audio/stream';
+import { AudioStream, type AudioStreamOptions, checkRedundancy } from './audio/stream';
 import { ControlChannel } from './channels/control';
 import { DataChannel } from './channels/data';
 import { EventChannel } from './channels/event';
@@ -388,6 +388,7 @@ export class AirPlaySession extends EventEmitter<EventMap> {
      *
      * @throws {PlaybackError} When the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo.
      * @throws {SetupError} When the session has no timing ({@link timingProtocol} `none`) or a SETUP fails.
+     * @throws {RangeError} When `redundancy` is not a whole number from 0 to 7.
      */
     async streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<AudioPlayback> {
         const sourceSession = new AudioSourceSession(source);
@@ -416,6 +417,8 @@ export class AirPlaySession extends EventEmitter<EventMap> {
         if (this.#timingProtocol === 'none') {
             throw new SetupError('Streaming audio needs timing; pass `ptp` or `timing` to connect().');
         }
+
+        checkRedundancy(options.redundancy);
 
         const dedicated = await this.#spawn(options.signal);
 

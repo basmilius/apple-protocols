@@ -24,8 +24,8 @@ const PACKET_BACKLOG_SIZE = 1000;
 /** Interval in milliseconds between RTCP sync packets. */
 const SYNC_INTERVAL = 1000;
 
-/** Default number of previous frames sent as RFC 2198 redundancy; 0 disables it. */
-const DEFAULT_REDUNDANCY_COUNT = 0;
+/** The most earlier packets a stream sends again after each new one. */
+export const MAX_REDUNDANCY = 7;
 
 /** The audio session an {@link AudioStream} runs on: its control channel, after the audio-session SETUP and RECORD. */
 export type AudioStreamTarget = {
@@ -43,9 +43,22 @@ export type AudioStreamTarget = {
 };
 
 export type AudioStreamOptions = {
-    /** Previous frames to include as RFC 2198 redundancy. Defaults to 0, which disables redundancy. */
-    readonly redundancyCount?: number;
+    /**
+     * How many earlier packets go out again, unchanged, after each new packet: 0 (the default) to
+     * {@link MAX_REDUNDANCY}. SETUP announces the count as `redundantAudio`, and the receiver then
+     * stops asking for retransmissions.
+     */
+    readonly redundancy?: number;
 };
+
+/** @throws {RangeError} When the redundancy is not a whole number from 0 to {@link MAX_REDUNDANCY}. */
+export function checkRedundancy(redundancy: number = 0): number {
+    if (!Number.isInteger(redundancy) || redundancy < 0 || redundancy > MAX_REDUNDANCY) {
+        throw new RangeError(`Audio redundancy must be a whole number from 0 to ${MAX_REDUNDANCY}.`);
+    }
+
+    return redundancy;
+}
 
 /**
  * One local moment on every clock a stream can announce: RTP time `rtp` plays at `ntp` on the
@@ -66,7 +79,7 @@ export type AudioStreamJoin = {
     readonly latency: number;
 };
 
-/** Counters of an active audio stream, for feedback and adaptive redundancy. */
+/** Counters of an active audio stream. */
 export type AudioStreamStats = {
     readonly packetsSent: number;
     readonly retransmitRequests: number;
@@ -184,7 +197,7 @@ function rtpToPtp(rtpTimestamp: number, sampleRate: number, anchorRtp: number, a
 }
 
 /**
- * Encrypted RTP audio over UDP with RTCP synchronization, NACK retransmission and optional RFC 2198 redundancy.
+ * Encrypted RTP audio over UDP with RTCP synchronization, NACK retransmission and optional repeats of earlier packets.
  * Call {@link setup}, then {@link prepare}, send frames and call {@link finish}, or use {@link stream} after setup.
  */
 export class AudioStream {
@@ -194,8 +207,7 @@ export class AudioStream {
     readonly #format: AudioStreamFormat;
     readonly #ptp?: PtpClockLink;
 
-    /** RFC 2198 redundancy count; 0 disables it. */
-    #redundancyCount: number;
+    readonly #redundancy: number;
 
     #controlPort: number = 0;
     #source?: AudioSourceSession;
@@ -216,9 +228,6 @@ export class AudioStream {
 
     /** Maps RTP time to the clock in the sync packets; set by {@link prepare} or {@link sync}. */
     #anchor?: AudioAnchor;
-
-    /** Previous frames kept for RFC 2198 redundancy. */
-    #previousFrames: Buffer[] = [];
 
     /** Remote RTCP control port from the SETUP response. */
     #remoteControlPort: number = 0;
@@ -259,7 +268,7 @@ export class AudioStream {
         this.#control = target.control;
         this.#format = target.format;
         this.#ptp = target.ptp;
-        this.#redundancyCount = options?.redundancyCount ?? DEFAULT_REDUNDANCY_COUNT;
+        this.#redundancy = checkRedundancy(options?.redundancy);
     }
 
     /**
@@ -341,8 +350,7 @@ export class AudioStream {
                 sr: sampleRate,
                 streamConnectionID,
                 supportsDynamicStreamID: false,
-                redundantAudio: this.#redundancyCount > 0,
-                supportsRTPPacketRedundancy: this.#redundancyCount > 0,
+                ...(this.#redundancy > 0 ? {redundantAudio: this.#redundancy} : {}),
                 type: 0x60
             }]
         });
@@ -644,96 +652,77 @@ export class AudioStream {
     }
 
     /**
-     * Encodes PCM in the stream format and builds encrypted RTP packets with optional RFC 2198
-     * redundancy. Redundant blocks and the retransmission backlog hold the encoded payload.
+     * Encodes PCM in the stream format, sends it as one encrypted RTP packet and then sends the
+     * earlier packets of the redundancy again. The retransmission backlog holds the packets.
      *
      * @param pcm - PCM data, `packetSize` bytes.
      * @param firstPacket - Sets the RTP marker bit.
      * @returns Number of frames sent.
      */
-    #sendFrameBuffer(pcm: Buffer, firstPacket: boolean, ctx: AudioStreamContext): Promise<number> {
-        const frames = this.#format.encode(pcm);
-        const hasRedundancy = this.#redundancyCount > 0 && this.#previousFrames.length > 0;
-        const pt = hasRedundancy ? 0x61 : 0x60; // PT 97 for RFC 2198, PT 96 otherwise
-
-        const rtpHeader = Buffer.allocUnsafe(12);
-
-        rtpHeader.writeUInt8(0x80, 0);  // Version 2
-        rtpHeader.writeUInt8(firstPacket ? (pt | 0x80) : pt, 1);  // Marker + PT
-        rtpHeader.writeUInt16BE(ctx.rtpSeq, 2);
-        rtpHeader.writeUInt32BE(ctx.headTs >>> 0, 4);
-        rtpHeader.writeUInt32BE(this.#ssrc, 8);
-
-        // RFC 2198 payload: [redundant headers, 4 bytes each] [primary header, 1 byte] [redundant data...] [primary data]
-        let audioPayload: Buffer;
-
-        if (hasRedundancy) {
-            const redundantFrames = this.#previousFrames.slice(-this.#redundancyCount);
-            const headers: Buffer[] = [];
-
-            for (let i = 0; i < redundantFrames.length; i++) {
-                const level = redundantFrames.length - i;
-                const tsOffset = level * AUDIO_FRAMES_PER_PACKET;
-                const blockLen = redundantFrames[i].length;
-                const header = Buffer.allocUnsafe(4);
-
-                // F(1) | PT(7) | timestamp offset(14) | block length(10)
-                header[0] = 0x80 | 96;                            // F=1, PT=96
-                header[1] = ((tsOffset >> 6) & 0xFF);             // timestamp offset high 8 bits
-                header[2] = ((tsOffset & 0x3F) << 2) | ((blockLen >> 8) & 0x03); // ts low 6 + len high 2
-                header[3] = blockLen & 0xFF;                       // block length low 8 bits
-
-                headers.push(header);
-            }
-
-            // Primary block header: F=0, PT=96, 1 byte.
-            headers.push(Buffer.from([96]));
-
-            audioPayload = Buffer.concat([...headers, ...redundantFrames, frames]);
-        } else {
-            audioPayload = frames;
-        }
-
-        this.#previousFrames.push(Buffer.from(frames));
-
-        if (this.#previousFrames.length > this.#redundancyCount) {
-            this.#previousFrames.shift();
-        }
-
-        // The AAD is bytes 4 to 12 of the RTP header: timestamp and SSRC.
-        const aad = rtpHeader.subarray(4, 12);
-
-        const payload = USE_ENCRYPTION
-            ? this.#encryptAudio(audioPayload, aad, this.#encryptionCounter++)
-            : audioPayload;
-
-        const packet = Buffer.concat([rtpHeader, payload]);
-
-        this.#storePacket(ctx.rtpSeq, packet);
-
+    async #sendFrameBuffer(pcm: Buffer, firstPacket: boolean, ctx: AudioStreamContext): Promise<number> {
+        const seq = ctx.rtpSeq;
+        const packet = this.#buildPacket(this.#format.encode(pcm), seq, ctx.headTs, firstPacket);
         const framesSent = Math.floor(pcm.length / ctx.frameSize);
+
+        this.#storePacket(seq, packet);
 
         ctx.rtpSeq = (ctx.rtpSeq + 1) & 0xFFFF;
         ctx.headTs = (ctx.headTs + framesSent) >>> 0;
         ctx.totalFrames += framesSent;
 
-        return this.#send(packet).then(() => {
-            this.#packetsSent++;
-            this.#totalBytesSent += packet.length;
-            this.#latencyManager?.reportSuccess();
+        await this.#send(packet);
 
-            // With redundancy enabled, follow the latency tier every 50 packets.
-            if (this.#redundancyCount > 0 && this.#latencyManager && this.#packetsSent % 50 === 0) {
-                const recommended = this.#latencyManager.recommendedRedundancy;
+        this.#packetsSent++;
+        this.#totalBytesSent += packet.length;
+        this.#latencyManager?.reportSuccess();
 
-                if (recommended !== this.#redundancyCount) {
-                    this.#context.logger.debug('[audio]', `Adjusting redundancy: ${this.#redundancyCount} → ${recommended}`);
-                    this.#redundancyCount = recommended;
-                }
+        await this.#sendRedundant(seq);
+
+        return framesSent;
+    }
+
+    /**
+     * Builds one encrypted RTP packet of payload type 96. The payload holds the encrypted audio,
+     * the auth tag and the 8-byte nonce trailer.
+     *
+     * @param audio - The encoded audio of one packet.
+     * @param marker - Sets the RTP marker bit.
+     */
+    #buildPacket(audio: Buffer, seq: number, timestamp: number, marker: boolean): Buffer {
+        const rtpHeader = Buffer.allocUnsafe(12);
+
+        rtpHeader.writeUInt8(0x80, 0);
+        rtpHeader.writeUInt8(marker ? 0xE0 : 0x60, 1);
+        rtpHeader.writeUInt16BE(seq & 0xFFFF, 2);
+        rtpHeader.writeUInt32BE(timestamp >>> 0, 4);
+        rtpHeader.writeUInt32BE(this.#ssrc, 8);
+
+        // The AAD is bytes 4 to 12 of the RTP header: timestamp and SSRC.
+        const aad = rtpHeader.subarray(4, 12);
+
+        const payload = USE_ENCRYPTION
+            ? this.#encryptAudio(audio, aad, this.#encryptionCounter++)
+            : audio;
+
+        return Buffer.concat([rtpHeader, payload]);
+    }
+
+    /**
+     * Sends the packets before `seq` again, as they went out the first time, oldest first. Each
+     * packet thereby reaches the receiver `redundancy + 1` times over as many packet intervals.
+     */
+    async #sendRedundant(seq: number): Promise<void> {
+        for (let level = this.#redundancy; level > 0 && !this.#closed; level--) {
+            const packet = this.#packetBacklog.get((seq - level) & 0xFFFF);
+
+            if (!packet) {
+                continue;
             }
 
-            return framesSent;
-        });
+            await this.#send(packet);
+
+            this.#totalBytesSent += packet.length;
+        }
     }
 
     /** Keeps a sent packet for retransmission and drops the oldest past {@link PACKET_BACKLOG_SIZE}. */

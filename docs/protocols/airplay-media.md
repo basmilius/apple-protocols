@@ -57,6 +57,7 @@ timing.close();
 | Option | Meaning |
 | --- | --- |
 | `volumeDb` | Stream volume, -144 (silent) to 0. A fresh audio session starts silent, so -20 when omitted |
+| `redundancy` | Earlier packets sent again after each new packet, 0 to 7; 0 when omitted. See [Redundancy](#redundancy) |
 | `signal` | Cancels the setup or ends the stream |
 
 | Member | Meaning |
@@ -107,3 +108,9 @@ The stream sends that PCM as it is when the receiver takes it. Some receivers on
 5. Without any of these, PCM.
 
 From what the receiver lists, PCM at 44100 Hz, 16-bit stereo comes first and ALAC at the same rate second. A native sender puts ALAC first; both are lossless here, and PCM costs no encoding. Apple TVs, HomePods and a Mac list PCM, ALAC, AAC-LC and AAC-ELD for `audioStream` and get PCM; a Sonos Era 100 lists ALAC and AAC-LC and gets ALAC. A receiver that lists formats but neither of these two gets no SETUP. `streamAudio()` throws a `PlaybackError` that names the formats the receiver takes. The log shows the choice once per stream, as `[audio] Streaming PCM 44100/16/2` or `[audio] Streaming ALAC 44100/16/2`.
+
+## Redundancy
+
+A lost audio packet normally comes back through a retransmission: the receiver sends a NACK on the control port and the stream answers from its backlog of the last 1000 packets. With `redundancy` set to N, the stream also sends each new packet's N predecessors again right after it, as the same datagrams, so every packet reaches the receiver N + 1 times over N + 1 packet intervals. The stream SETUP then carries `redundantAudio: N`, and the receiver stops sending NACKs. The cost is N + 1 times the bandwidth (about 1.4 Mbit/s per copy). It works the same way in a group stream, where every member gets the group's `redundancy`.
+
+The packets keep payload type 96. RFC 2198 (payload type 97, with a 4-byte header per earlier block before the encrypted audio) exists for receivers with feature bit 61, `SupportsRFC2198Redundancy`, but its block length field is 10 bits. A packet of 352 frames is 1408 bytes in PCM and 1412 in ALAC, so an earlier block never fits; a sender then falls back to sending whole packets again. Feature bit 11, `AudioRedundant`, plays no part in the choice.

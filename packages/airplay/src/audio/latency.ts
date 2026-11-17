@@ -92,19 +92,6 @@ export class LatencyManager {
         }
     }
 
-    /** RFC 2198 redundancy level for the current tier; a higher tier gets more. */
-    get recommendedRedundancy(): number {
-        if (this.#tierIndex >= 2) {
-            return 3;
-        }
-
-        if (this.#tierIndex >= 1) {
-            return 2;
-        }
-
-        return 1;
-    }
-
     /** Returns to the lowest tier. */
     reset(): void {
         this.#tierIndex = 0;

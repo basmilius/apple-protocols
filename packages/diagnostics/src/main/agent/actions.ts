@@ -79,6 +79,17 @@ function gamepadState(value: unknown): boolean {
     });
 }
 
+/** A `TouchSample`: a known phase, a position from 0 to 1 and an optional finger. */
+function touchSample(value: unknown): boolean {
+    if (!isRecord(value)) {
+        return false;
+    }
+
+    const {phase, x, y, finger, ...rest} = value;
+
+    return Object.keys(rest).length === 0 && oneOf('began', 'moved', 'stationary', 'ended', 'cancelled')(phase) && fraction(x) && fraction(y) && (finger === undefined || integer(1, 10)(finger));
+}
+
 /** A `QueueRange`: whole item counts before and after the current item. */
 function queueRange(value: unknown): boolean {
     if (!isRecord(value)) {
@@ -103,6 +114,10 @@ function queuePosition(value: unknown): boolean {
 
 // `volumeUp` raises the volume, so it needs a confirm like `volume.up`; checkAction asks for it.
 register('device', 'remote.press', {args: [oneOf(...REMOTE_KEYS, 'volumeUp'), pressOptions], optional: 1});
+
+// A key stays down on the device until keyUp; volumeUp held down raises the volume, so it is left out.
+register('device', 'remote.keyDown', {args: [oneOf(...REMOTE_KEYS)]});
+register('device', 'remote.keyUp', {args: [oneOf(...REMOTE_KEYS, 'volumeUp')]});
 register('device', 'volume.set', {args: [fraction], volume: 0});
 register('device', 'volume.fade', {args: [fraction, number(0, 60000)], volume: 0});
 
@@ -164,6 +179,7 @@ for (const name of ['launch', 'openUrl']) {
 register('device', 'accounts.switch', {args: [string]});
 register('device', 'touch.swipe', {args: [oneOf('up', 'down', 'left', 'right'), number(50, 2000)], optional: 1});
 register('device', 'touch.tap', {args: [number(0, 2000)], optional: 1});
+register('device', 'touch.send', {args: [touchSample]});
 register('device', 'gamepad.start', {args: []});
 register('device', 'gamepad.send', {args: [gamepadState]});
 register('device', 'gamepad.stop', {args: []});

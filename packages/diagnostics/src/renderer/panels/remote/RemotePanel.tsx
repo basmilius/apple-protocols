@@ -26,6 +26,10 @@ const EXTRA_KEYS: readonly { readonly label: string; readonly path: string; read
 ];
 
 const COMPANION_SHORTCUTS = ['Siri', 'Screensaver', 'Guide', 'Info', 'PageUp', 'PageDown', 'Power'];
+
+/* The keys `remote.keyDown` and `remote.keyUp` take: those with a Companion Link command. */
+const EDGE_KEYS = ['select', 'up', 'down', 'left', 'right', 'menu', 'home', 'playPause', 'volumeDown', 'mute', 'channelUp', 'channelDown', 'siri', 'screensaver', 'guide', 'pageUp', 'pageDown', 'info', 'back', 'exit', 'skipForward', 'skipBackward'];
+const EDGE_KEY_ITEMS = EDGE_KEYS.map(key => ({value: key, label: key}));
 const TEXT_INPUT_SOURCES = ['state', 'companionLink'] as const;
 const TEXT_INPUT_EVENTS = ['text.change', 'textInputChanged'];
 
@@ -37,10 +41,10 @@ function TextInputSection({deviceId, call, connected, companionConnected}: { rea
     return (
         <Section title="Text input" icon={ICONS.keyboard} actions={<StatusPill status={keyboard?.active ? 'accent' : 'off'}>{keyboard?.active ? 'keyboard active' : 'idle'}</StatusPill>}>
             <KeyValueList>
-                <KeyValue label="Text" mono={false}>
+                <KeyValue label="Title" mono={false}>
                     {keyboard?.text || '-'}
                 </KeyValue>
-                <KeyValue label="Placeholder" mono={false}>
+                <KeyValue label="Prompt" mono={false}>
                     {keyboard?.placeholder || '-'}
                 </KeyValue>
             </KeyValueList>
@@ -51,7 +55,7 @@ function TextInputSection({deviceId, call, connected, companionConnected}: { rea
                 <CommandButton label="Clear" variant="danger" tooltip="text.clear" run={() => call('device', 'text.clear')} disabled={!connected}/>
             </Row>
             <Row>
-                <ResultBlock label="Session" tooltip="text.state" run={() => call('device', 'text.state')} disabled={!connected} defaultDepth={3}/>
+                <ResultBlock label="Field" tooltip="text.state: text, title, prompt, keyboard and return key type" run={() => call('device', 'text.state')} disabled={!connected} defaultDepth={3}/>
                 <ResultBlock label="State" tooltip="mediaRemote.state.keyboardState" run={() => call('mediaRemote', 'state.keyboardState')} disabled={!connected}/>
                 <ResultBlock label="Attributes" tooltip="mediaRemote.state.keyboardAttributes" run={() => call('mediaRemote', 'state.keyboardAttributes')} disabled={!connected} defaultDepth={3}/>
                 <ResultBlock label="Companion state" tooltip="companionLink.state.textInputState" run={() => call('companionLink', 'state.textInputState')} disabled={!companionConnected} defaultDepth={3}/>
@@ -74,6 +78,7 @@ export function RemotePanel({deviceId}: PanelProps) {
     const [companionCommand, setCompanionCommand] = useState('Select');
     const [companionType, setCompanionType] = useState('SingleTap');
     const [companionHold, setCompanionHold] = useState('500');
+    const [edgeKey, setEdgeKey] = useState('select');
 
     const companionConnected = snapshot?.connection.companionLink.connected === true;
     const deviceType = snapshot?.device?.deviceType ?? 'unknown';
@@ -178,6 +183,16 @@ export function RemotePanel({deviceId}: PanelProps) {
                             {COMPANION_SHORTCUTS.map(command => (
                                 <CommandButton key={command} label={command} run={() => call('companionLink', 'hid.press', [command, companionType, numberOf(companionHold, 500)])}/>
                             ))}
+                        </ControlRow>
+                    </Section>
+                )}
+
+                {companionConnected && (
+                    <Section title="Key down and up" icon={ICONS.remote} collapsible defaultOpen={false}>
+                        <ControlRow label="Key" icon={ICONS.remote} hint="The device holds a key until Up; always release it.">
+                            <Select label="Remote key" value={edgeKey} onValueChange={setEdgeKey} items={EDGE_KEY_ITEMS} size="sm"/>
+                            <CommandButton label="Down" tooltip="remote.keyDown" run={() => call('device', 'remote.keyDown', [edgeKey])}/>
+                            <CommandButton label="Up" variant="primary" tooltip="remote.keyUp" run={() => call('device', 'remote.keyUp', [edgeKey])}/>
                         </ControlRow>
                     </Section>
                 )}

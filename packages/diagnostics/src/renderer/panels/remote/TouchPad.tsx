@@ -1,15 +1,11 @@
 import { type PointerEvent as ReactPointerEvent, useRef, useState } from 'react';
 import clsx from 'clsx';
+import type { TouchPhase } from '@apple-protocols/devices';
 import { isCallFailure } from '@shared/contract';
 import { invoke, messageOf } from '@/client';
 
 /* The plane the Apple TV's HID touch device reports: its descriptor runs 0 to 1000 on both axes. */
 export const TOUCH_RANGE = 1000;
-
-/** HID touch phases, which are 1-based where UIKit's `_touchC` phases are 0-based. */
-const PHASE_BEGAN = 1;
-const PHASE_MOVED = 2;
-const PHASE_ENDED = 4;
 
 /** The SDK's own swipe steps every 50 ms; the same rate keeps a drag from flooding the data stream. */
 const MOVE_INTERVAL_MS = 50;
@@ -55,8 +51,8 @@ function percent(value: number): string {
 }
 
 /*
- * Drags go through raw `_hidT`, because the SDK keeps touch phases private. The HID touch device has no click, so a
- * press that stays put sends Select; a touch stream starts only once the pointer moves past the tap threshold.
+ * Drags go through `touch.send`. The HID touch device has no click, so a press that stays put sends Select; a touch
+ * stream starts only once the pointer moves past the tap threshold.
  */
 export function TouchPad({deviceId, disabled, finger}: TouchPadProps) {
     const [trail, setTrail] = useState<readonly Point[]>([]);
@@ -68,14 +64,14 @@ export function TouchPad({deviceId, disabled, finger}: TouchPadProps) {
     const queue = useRef<Promise<void>>(Promise.resolve());
     const failure = useRef<string | null>(null);
 
-    const send = (point: Point, phase: number): Promise<void> => {
+    const send = (point: Point, phase: TouchPhase): Promise<void> => {
         queue.current = queue.current.then(async () => {
             try {
-                const result = await invoke('raw:send', {
+                const result = await invoke('device:call', {
                     deviceId,
-                    transport: 'companionLink',
-                    id: 'cl.sendHidTouchEvent',
-                    args: {finger, phase, x: point.x, y: point.y}
+                    root: 'device',
+                    path: 'touch.send',
+                    args: [{phase, x: point.x / TOUCH_RANGE, y: point.y / TOUCH_RANGE, finger}]
                 });
 
                 if (isCallFailure(result)) {
@@ -141,12 +137,12 @@ export function TouchPad({deviceId, disabled, finger}: TouchPadProps) {
             }
 
             dragging.current = true;
-            void send(began.point, PHASE_BEGAN);
+            void send(began.point, 'began');
         }
 
         lastMove.current = performance.now();
         setTrail(current => [...current, point]);
-        void send(point, PHASE_MOVED);
+        void send(point, 'moved');
     };
 
     const onPointerUp = async (event: ReactPointerEvent<HTMLDivElement>): Promise<void> => {
@@ -165,7 +161,7 @@ export function TouchPad({deviceId, disabled, finger}: TouchPadProps) {
         setTrail(current => [...current, point]);
 
         if (swiped) {
-            await send(point, PHASE_ENDED);
+            await send(point, 'ended');
         } else {
             await press(durationMs);
         }

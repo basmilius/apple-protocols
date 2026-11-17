@@ -60,7 +60,7 @@ if (device instanceof Receiver) {
 ```
 
 - `transport` says how it streams: AirPlay when the host has that service, RAOP when it has only RAOP. The `transport` option overrides the choice.
-- Over RAOP a stream without `volume` keeps the volume of the receiver. The `password` option answers a receiver that asks for one.
+- Over RAOP a stream without `volume` keeps the volume of the receiver. The `password` option answers a receiver that asks for one. A RAOP receiver that also speaks AirPlay 2 pairs first: with the `credentials` option, or transiently without.
 - An AirPlay receiver that wants a PIN refuses the stream with a `CredentialsError`. `found.auth.pairing` says `pin` for such a receiver. Pair once with `Receiver.pair()` and pass the credentials, as with an Apple TV.
 
 ## MediaPlayback

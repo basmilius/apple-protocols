@@ -1,14 +1,9 @@
-import { Curve25519 } from '@apple-protocols/core/crypto';
 import { Plist } from '@apple-protocols/core/encoding';
-import { type CloseReason, type Context, EncryptionState } from '@apple-protocols/core/transport';
+import type { CloseReason, Context } from '@apple-protocols/core/transport';
 import { HTTP_TIMEOUT } from '../const';
 import { generateActiveRemoteId, generateDacpId, generateSessionId } from '../identifiers';
 import { resolveIdentity } from '../identity';
 import { RtspClient } from '../rtsp';
-import { chacha20DecryptFrames, chacha20Encrypt } from './encryption';
-
-/** Mode byte in front of the public key of `/auth-setup`. */
-const AUTH_SETUP_MODE = Buffer.from([0x01]);
 
 /** Request line protocol of play queue commands: they go as HTTP/1.1 on the RTSP connection. */
 const COMMAND_PROTOCOL: 'HTTP/1.1' | 'RTSP/1.0' = 'HTTP/1.1';
@@ -39,10 +34,6 @@ export class ControlChannel extends RtspClient {
         return this.#sessionId;
     }
 
-    get isEncrypted(): boolean {
-        return !!this.#encryptionState;
-    }
-
     /** Settles once the TEARDOWN in flight is answered, times out or loses its connection; undefined when none is. */
     get pendingTeardown(): Promise<void> | undefined {
         return this.#pendingTeardown;
@@ -52,7 +43,6 @@ export class ControlChannel extends RtspClient {
     readonly #dacpId: string;
     readonly #sessionId: string;
     #closeReason?: CloseReason;
-    #encryptionState?: EncryptionState;
     #pendingTeardown?: Promise<void>;
 
     constructor(context: Context, address: string, port: number) {
@@ -65,11 +55,6 @@ export class ControlChannel extends RtspClient {
         this.on('closed', reason => this.#closeReason = reason);
     }
 
-    /** Switches to encrypted frames with the control keys from pair-verify or a transient pairing. */
-    enableEncryption(readKey: Buffer, writeKey: Buffer): void {
-        this.#encryptionState = new EncryptionState(readKey, writeKey);
-    }
-
     protected override getDefaultHeaders(): Record<string, string | number> {
         return {
             'Active-Remote': this.#activeRemoteId,
@@ -78,37 +63,6 @@ export class ControlChannel extends RtspClient {
             'X-Apple-ProtocolVersion': 1,
             'X-Apple-Session-ID': this.#sessionId
         };
-    }
-
-    protected override transformIncoming(data: Buffer): Buffer | {data: Buffer; consumed: number} {
-        if (!this.#encryptionState) {
-            return data;
-        }
-
-        return chacha20DecryptFrames(this.#encryptionState, data);
-    }
-
-    protected override transformOutgoing(data: Buffer): Buffer {
-        if (!this.#encryptionState) {
-            return data;
-        }
-
-        return chacha20Encrypt(this.#encryptionState, data);
-    }
-
-    /**
-     * Sends `POST /auth-setup` with a fresh Curve25519 public key behind the `0x01` mode byte. An MFi
-     * receiver accepts a stream without it but stays silent.
-     */
-    async authSetup(): Promise<Response> {
-        const {publicKey} = Curve25519.generateKeyPair();
-
-        // The receiver answers with its MFi certificate and signature; we neither read nor verify them.
-        return await this.exchange('POST', '/auth-setup', {
-            contentType: 'application/octet-stream',
-            body: Buffer.concat([AUTH_SETUP_MODE, publicKey]),
-            allowError: true
-        });
     }
 
     /**
@@ -157,10 +111,6 @@ export class ControlChannel extends RtspClient {
      */
     async getProperty(property: string): Promise<Response> {
         return await this.get(`/getProperty?${property}`);
-    }
-
-    async post(path: string, body?: Body, headers: Record<string, string> = {}, timeout: number = HTTP_TIMEOUT): Promise<Response> {
-        return await this.exchange('POST', path, {headers, body, timeout, allowError: true});
     }
 
     async put(path: string, body?: Body, headers: Record<string, string> = {}, timeout: number = HTTP_TIMEOUT): Promise<Response> {

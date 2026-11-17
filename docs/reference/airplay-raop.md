@@ -10,7 +10,7 @@ See [RAOP](/protocols/raop).
 
 | Export | Description |
 | --- | --- |
-| `connect(target: RaopTarget, options: RaopConnectOptions): Promise<RaopSession>` | Connects over RTSP and returns a ready session: the control channel, `GET /info`, `/auth-setup` for an AirPort, then ANNOUNCE and SETUP. Throws `ConnectionClosedError` when the signal aborts during the handshake |
+| `connect(target: RaopTarget, options: RaopConnectOptions): Promise<RaopSession>` | Connects over RTSP and returns a ready session: `GET /info`, a pairing and encrypted RTSP for a receiver that pairs, `/auth-setup` for an MFi receiver, the control channel, then ANNOUNCE and SETUP. Throws `ConnectionClosedError` when the signal aborts during the handshake, `CredentialsError` when the receiver refuses a transient pairing, `PairingError` when pairing fails, `PlaybackError` when the receiver takes neither PCM nor ALAC, and `SetupError` when it only takes FairPlay or MFi-SAP encrypted audio |
 | `discover(options?: DiscoverOptions): Promise<DiscoveryResult[]>` | The RAOP receivers on the network; `DiscoverOptions` comes from `@apple-protocols/core/discovery` |
 | `toTarget(result: DiscoveryResult): RaopTarget` | A target from a discovery result: address, port, id and TXT record |
 | `RAOP_SERVICE` | `'_raop._tcp.local'` |
@@ -49,10 +49,10 @@ One RAOP connection to a receiver. It ends exactly once, with a reason. Then its
 | Export | Description |
 | --- | --- |
 | `pctToDbfs(volume: number): number` | A percentage (0 to 100) to dBFS |
-| `getEncryptionTypes(properties: Map<string, string>): EncryptionType` | From the TXT record |
+| `getEncryptionTypes(properties: Map<string, string>): EncryptionType` | From the `et` field of the TXT record |
 | `getMetadataTypes(properties: Map<string, string>): MetadataType` | From the TXT record |
 | `getAudioProperties(properties: Map<string, string>): [number, number, number]` | Sample rate, channels and bytes per channel |
-| `enum EncryptionType` | `Unknown`, `Unencrypted`, `MFiSAP` |
+| `enum EncryptionType` | Bit n stands for `et` value n: `Unknown` (0, no `et` field), `Unencrypted` (et 0), `RSA` (et 1), `FairPlay` (et 3), `MFiSAP` (et 4), `FairPlaySAPv25` (et 5) |
 | `enum MetadataType` | `NotSupported`, `Text`, `Artwork`, `Progress` |
 
 ## Types
@@ -60,7 +60,7 @@ One RAOP connection to a receiver. It ends exactly once, with a reason. Then its
 | Type | Definition |
 | --- | --- |
 | `RaopTarget` | `{address: string; port?: number; id?: string; txt?: Readonly<Record<string, string>>}`; port 7000 when omitted |
-| `RaopConnectOptions` | `{timing: TimingServer; context?: Context; metadata?: Partial<{title; artist; album}>; password?: string; signal?: AbortSignal}`. The port of `timing` goes into SETUP. `metadata` shows while a stream has none of its own: title `Streaming with Apple Protocols`, artist `Apple Protocols`, album `AirPlay` when omitted. `password` answers a digest challenge on ANNOUNCE |
+| `RaopConnectOptions` | `{timing: TimingServer; context?: Context; credentials?: AccessoryCredentials; metadata?: Partial<{title; artist; album}>; password?: string; signal?: AbortSignal}`. The port of `timing` goes into SETUP. `credentials` from a PIN pairing go to pair-verify before ANNOUNCE; without them a receiver that pairs gets a transient pairing. `metadata` shows while a stream has none of its own: title `Streaming with Apple Protocols`, artist `Apple Protocols`, album `AirPlay` when omitted. `password` answers a digest challenge on ANNOUNCE, and a later challenge with a new nonce once |
 | `RaopStreamOptions` | `{metadata?: MediaMetadata; volumeDb?: number}` |
 | `RaopPlayback` | `{ended: Promise<void>; stop(): void}` |
 | `RaopEventMap` | `{closed: [reason: CloseReason, error?: Error]; playing: [info: RaopPlaybackInfo]; stopped: []}` |

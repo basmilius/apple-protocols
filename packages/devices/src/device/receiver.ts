@@ -14,7 +14,8 @@ import { toAirPlayTarget } from './device';
 
 /**
  * The `timing` option works as on a device, but the shared timing is held only while a stream
- * runs. A RAOP stream always uses NTP: the given `TimingServer`, or the shared one.
+ * runs. A RAOP stream always uses NTP: the given `TimingServer`, or the shared one. A RAOP
+ * receiver that pairs gets pair-verify with the `credentials`, or a transient pairing without.
  */
 export type ReceiverOptions = Pick<DeviceOptions, 'credentials' | 'identity' | 'log' | 'logLevels' | 'timing'> & {
     /** Answers the password challenge of a RAOP receiver. */
@@ -195,6 +196,7 @@ export class Receiver {
         const session = await this.#beforeStream(source, () => connectRaop({address: target.address, id: target.id, port: target.raop?.port, txt: target.raop?.txt}, {
             timing,
             context: this.#context,
+            credentials: this.#options.credentials ? accessoryCredentialsOf(this.#options.credentials) : undefined,
             password: this.#options.password,
             signal
         }));

@@ -1,4 +1,4 @@
-import { EncryptionType, type MediaMetadata } from './types';
+import type { MediaMetadata } from './types';
 
 /** Maximum number of extra packets per cycle when behind real time. */
 export const MAX_PACKETS_COMPENSATE = 3;
@@ -24,6 +24,3 @@ export const EMPTY_METADATA: MediaMetadata = {
     album: '',
     duration: 0
 };
-
-/** Encryption types this client supports: unencrypted and MFi-SAP (AirPort Express). */
-export const SUPPORTED_ENCRYPTIONS: number = EncryptionType.Unencrypted | EncryptionType.MFiSAP;

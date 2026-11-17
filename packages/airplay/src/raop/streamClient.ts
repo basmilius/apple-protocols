@@ -5,13 +5,13 @@ import type { Context } from '@apple-protocols/core/transport';
 import type { AudioSource } from '../audio/source';
 import { AUDIO_FRAMES_PER_PACKET } from '../const';
 import type { TimingServer } from '../timing';
-import { EMPTY_METADATA, MAX_PACKETS_COMPENSATE, PACKET_BACKLOG_SIZE, SLOW_WARNING_THRESHOLD, SUPPORTED_ENCRYPTIONS } from './const';
+import { EMPTY_METADATA, MAX_PACKETS_COMPENSATE, PACKET_BACKLOG_SIZE, SLOW_WARNING_THRESHOLD } from './const';
 import { ControlClient } from './controlClient';
 import { AudioPacketHeader, PacketFifo } from './packets';
-import { RaopRtspClient } from './rtspClient';
+import type { RaopRtspClient } from './rtspClient';
 import { Statistics } from './statistics';
-import { EncryptionType, type MediaMetadata, MetadataType, type RaopPlaybackInfo, type Settings, type StreamContext, type StreamProtocol } from './types';
-import { getAudioProperties, getEncryptionTypes, getMetadataTypes } from './utils';
+import { type MediaMetadata, MetadataType, type RaopPlaybackInfo, type Settings, type StreamContext, type StreamProtocol } from './types';
+import { getAudioProperties, getMetadataTypes } from './utils';
 
 export type EventMap = {
     readonly playing: [playbackInfo: RaopPlaybackInfo];
@@ -21,9 +21,9 @@ export type EventMap = {
 };
 
 /**
- * Streams RAOP audio: negotiates encryption and metadata, sets up the control
- * channel, sends PCM packets in real time, publishes metadata and artwork and
- * tears down. When sending falls behind, it bursts extra packets to catch up.
+ * Streams RAOP audio: reads the metadata types, sets up the control channel,
+ * sends audio packets in real time, publishes metadata and artwork and tears
+ * down. When sending falls behind, it bursts extra packets to catch up.
  */
 export class StreamClient extends EventEmitter<EventMap> {
     /** The `/info` dictionary fetched during initialization. */
@@ -39,16 +39,6 @@ export class StreamClient extends EventEmitter<EventMap> {
         };
     }
 
-    /** Only an AirPort with MFi-SAP encryption needs auth-setup. */
-    get #requiresAuthSetup(): boolean {
-        const modelName = this.#properties.get('am') ?? '';
-
-        return (
-            (this.#encryptionTypes & EncryptionType.MFiSAP) !== 0
-            && modelName.startsWith('AirPort')
-        );
-    }
-
     readonly #context: Context;
     readonly #rtsp: RaopRtspClient;
     readonly #streamContext: StreamContext;
@@ -61,13 +51,9 @@ export class StreamClient extends EventEmitter<EventMap> {
     readonly #missingMetadata: MediaMetadata;
 
     #controlClient?: ControlClient;
-    #encryptionTypes: EncryptionType = EncryptionType.Unknown;
     #metadataTypes: MetadataType = MetadataType.NotSupported;
     #metadata: MediaMetadata = EMPTY_METADATA;
     #info: Record<string, unknown> = {};
-
-    /** The receiver's mDNS TXT record. */
-    #properties: Map<string, string> = new Map();
 
     /** The streaming loop runs while this is true. */
     #isPlaying: boolean = false;
@@ -95,23 +81,16 @@ export class StreamClient extends EventEmitter<EventMap> {
     }
 
     /**
-     * Reads the receiver's capabilities, binds the control channel, fetches
-     * `/info`, sends auth-setup when needed and runs the protocol SETUP.
+     * Reads the receiver's capabilities, binds the control channel and runs the protocol SETUP.
      *
      * @param properties - The receiver's mDNS TXT record.
+     * @param info - The receiver's `/info` dictionary.
      */
-    async initialize(properties: Map<string, string>): Promise<void> {
-        this.#properties = properties;
-        this.#encryptionTypes = getEncryptionTypes(properties);
+    async initialize(properties: Map<string, string>, info: Record<string, unknown>): Promise<void> {
         this.#metadataTypes = getMetadataTypes(properties);
+        this.#info = info;
 
-        this.#context.logger.info(`Initializing RTSP with encryption=${this.#encryptionTypes}, metadata=${this.#metadataTypes}`);
-
-        const intersection = this.#encryptionTypes & SUPPORTED_ENCRYPTIONS;
-
-        if (!intersection || intersection === EncryptionType.Unknown) {
-            this.#context.logger.debug('No supported encryption type, continuing anyway');
-        }
+        this.#context.logger.info(`Initializing RTSP with metadata=${this.#metadataTypes}`);
 
         this.#updateOutputProperties(properties);
 
@@ -123,15 +102,6 @@ export class StreamClient extends EventEmitter<EventMap> {
         );
 
         this.#context.logger.debug(`Local ports: control=${this.#controlClient.port}, timing=${this.#timingServer.port}`);
-
-        const info = await this.#rtsp.info();
-
-        Object.assign(this.#info, info);
-        this.#context.logger.debug('Updated info parameters to:', this.#info);
-
-        if (this.#requiresAuthSetup) {
-            await this.#rtsp.authSetup();
-        }
 
         await this.#protocol.setup(this.#timingServer.port, this.#controlClient.port);
     }

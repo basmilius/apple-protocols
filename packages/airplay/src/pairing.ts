@@ -5,6 +5,7 @@ import { ControlChannel } from './channels/control';
 import { DEFAULT_PORT } from './const';
 import { resolveIdentity } from './identity';
 import { fetchInfo } from './info';
+import type { RtspClient } from './rtsp';
 import type { AirPlayTarget, PairOptions } from './types';
 
 /** `X-Apple-HKP` is 3 for a PIN pairing and pair-verify, 4 for a transient pairing. */
@@ -40,7 +41,7 @@ function assertAuthorized(response: Response, hkp: HkpMode): void {
  * Posts each pairing message as an octet-stream body. Apart from a refused transient pairing the
  * HTTP status is not checked, the TLV carries errors.
  */
-function rtspTransport(control: ControlChannel, context: Context, path: string, hkp: HkpMode): PairingTransport {
+function rtspTransport(control: RtspClient, context: Context, path: string, hkp: HkpMode): PairingTransport {
     return async (payload) => {
         const response = await control.post(path, payload, pairingHeaders(context, hkp));
 
@@ -51,7 +52,7 @@ function rtspTransport(control: ControlChannel, context: Context, path: string, 
 }
 
 /** `/pair-pin-start` goes first for both a PIN and a transient pairing. */
-async function pinStart(control: ControlChannel, context: Context, hkp: HkpMode): Promise<void> {
+async function pinStart(control: RtspClient, context: Context, hkp: HkpMode): Promise<void> {
     const response = await control.post('/pair-pin-start', null, pairingHeaders(context, hkp));
 
     assertAuthorized(response, hkp);
@@ -62,7 +63,7 @@ async function pinStart(control: ControlChannel, context: Context, hkp: HkpMode)
 }
 
 /** Pair-verify over `/pair-verify`, followed by the control keys. */
-export async function verifyPairing(control: ControlChannel, context: Context, credentials: AccessoryCredentials): Promise<AccessoryKeys> {
+export async function verifyPairing(control: RtspClient, context: Context, credentials: AccessoryCredentials): Promise<AccessoryKeys> {
     const verify = new PairVerify(context, rtspTransport(control, context, '/pair-verify', 3));
     const keys = await verify.start(credentials);
 
@@ -74,13 +75,26 @@ export async function verifyPairing(control: ControlChannel, context: Context, c
 }
 
 /** Pair-setup M1 to M4 with the transient flag, for receivers that need no PIN (HomePod). */
-export async function transientPairing(control: ControlChannel, context: Context): Promise<AccessoryKeys> {
+export async function transientPairing(control: RtspClient, context: Context): Promise<AccessoryKeys> {
     const setup = new PairSetup(context, rtspTransport(control, context, '/pair-setup', 4));
 
     await setup.start();
     await pinStart(control, context, 4);
 
     return await setup.transient();
+}
+
+/** Sends `/auth-setup`; a refusal or failure is logged, because the session may still work without it. */
+export async function authSetup(control: RtspClient, context: Context): Promise<void> {
+    try {
+        const response = await control.authSetup();
+
+        if (response.status !== 200) {
+            context.logger.warn('[protocol]', `POST /auth-setup answered ${response.status}, continuing without MFi authentication.`);
+        }
+    } catch (err) {
+        context.logger.warn('[protocol]', 'POST /auth-setup failed, continuing without MFi authentication.', err);
+    }
 }
 
 /**

@@ -19,7 +19,8 @@ export function pctToDbfs(volume: number): number {
 }
 
 /**
- * Reads the encryption types from the `et` field of the mDNS TXT record.
+ * Reads the encryption types from the `et` field of the mDNS TXT record: 0 none, 1 RSA, 3 FairPlay,
+ * 4 MFi-SAP and 5 FairPlay SAP v2.5. Other values are left out.
  */
 export function getEncryptionTypes(properties: Map<string, string>): EncryptionType {
     const field = properties.get('et');
@@ -33,12 +34,14 @@ export function getEncryptionTypes(properties: Map<string, string>): EncryptionT
     for (const entry of field.split(',')) {
         const type = parseInt(entry.trim(), 10);
 
-        if (type === 0) {
-            types |= EncryptionType.Unencrypted;
+        if (!Number.isInteger(type) || type < 0 || type > 30) {
+            continue;
         }
 
-        if (type === 1) {
-            types |= EncryptionType.MFiSAP;
+        const flag = 1 << type;
+
+        if (Object.values(EncryptionType).includes(flag)) {
+            types |= flag;
         }
     }
 

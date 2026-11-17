@@ -88,6 +88,26 @@ export function hasFeatureFlag(features: bigint, flag: bigint): boolean {
     return (features & flag) === flag;
 }
 
+/**
+ * An MFi receiver (Authentication8) wants `/auth-setup` before the first SETUP. One that supports
+ * unified pair-setup and MFi authenticates during pairing instead and gets none.
+ */
+export function needsAuthSetup(features: bigint): boolean {
+    return hasFeatureFlag(features, AirPlayFeatureFlags.Authentication8)
+        && !hasFeatureFlag(features, AirPlayFeatureFlags.SupportsUnifiedPairSetupAndMFi);
+}
+
+/**
+ * Whether the receiver pairs and encrypts its RTSP connection, so a sender pairs before anything
+ * else. Any of these four flags says so.
+ */
+export function supportsPairing(features: bigint): boolean {
+    return hasFeatureFlag(features, AirPlayFeatureFlags.SupportsUnifiedMediaControl)
+        || hasFeatureFlag(features, AirPlayFeatureFlags.SupportsSystemPairing)
+        || hasFeatureFlag(features, AirPlayFeatureFlags.SupportsHKPairingAndAccessControl)
+        || hasFeatureFlag(features, AirPlayFeatureFlags.SupportsCoreUtilsPairingAndEncryption);
+}
+
 /** Names of the flags set in the bitmask, for debugging and diagnostics. */
 export function describeFlags(features: bigint): AirPlayFeatureFlagName[] {
     const result: AirPlayFeatureFlagName[] = [];

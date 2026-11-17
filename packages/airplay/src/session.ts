@@ -4,7 +4,7 @@ import { ConnectionClosedError, PlaybackError, SetupError, TimeoutError } from '
 import { Plist } from '@apple-protocols/core/encoding';
 import type { AccessoryKeys } from '@apple-protocols/core/pairing';
 import { type CloseReason, Context } from '@apple-protocols/core/transport';
-import { AirPlayFeatureFlags, hasFeatureFlag, SENDER_FEATURES_AUDIO, SENDER_FEATURES_REMOTE_CONTROL } from './airplayFeatures';
+import { AirPlayFeatureFlags, hasFeatureFlag, needsAuthSetup, SENDER_FEATURES_AUDIO, SENDER_FEATURES_REMOTE_CONTROL } from './airplayFeatures';
 import { selectAudioFormat } from './audio/format';
 import { AudioPlayback } from './audio/playback';
 import type { AudioSource } from './audio/source';
@@ -18,7 +18,7 @@ import { encodeFeatures } from './features';
 import { resolveIdentity } from './identity';
 import { fetchInfo, type ReceiverInfo } from './info';
 import * as Proto from './mrp/proto';
-import { transientPairing, verifyPairing } from './pairing';
+import { authSetup, transientPairing, verifyPairing } from './pairing';
 import { UrlPlayback } from './playback/playback';
 import { attachPtpPeer, type PtpClockLink } from './timing/ptp';
 import type { AirPlayTarget, ConnectOptions, PlayUrlOptions, RemoteControlChannels, RemoteControlOptions, SessionCloseReason, StreamAudioOptions, TimingProtocol } from './types';
@@ -162,28 +162,6 @@ async function selectTiming(options: ConnectOptions, features: bigint, context: 
     }
 
     return 'none';
-}
-
-/**
- * An MFi receiver (Authentication8) wants `/auth-setup` before the first SETUP. One that supports
- * unified pair-setup and MFi authenticates during pairing instead and gets none.
- */
-function needsAuthSetup(features: bigint): boolean {
-    return hasFeatureFlag(features, AirPlayFeatureFlags.Authentication8)
-        && !hasFeatureFlag(features, AirPlayFeatureFlags.SupportsUnifiedPairSetupAndMFi);
-}
-
-/** Sends `/auth-setup`; a refusal or failure is logged, because the session may still work without it. */
-async function authSetup(control: ControlChannel, context: Context): Promise<void> {
-    try {
-        const response = await control.authSetup();
-
-        if (response.status !== 200) {
-            context.logger.warn('[protocol]', `POST /auth-setup answered ${response.status}, continuing without MFi authentication.`);
-        }
-    } catch (err) {
-        context.logger.warn('[protocol]', 'POST /auth-setup failed, continuing without MFi authentication.', err);
-    }
 }
 
 /**

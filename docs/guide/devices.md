@@ -63,7 +63,7 @@ const tv = new AppleTV({address: '192.168.1.20'}, {
 | `activeUserAccount` | Apple TV only. An iCloud alternate DSID that Companion Link announces as the active user at startup |
 | `log(entry)` | Receives the log entries of this device at `logLevels` |
 | `logLevels` | Default `['error', 'warn']`. Any of `debug`, `error`, `info`, `net`, `raw`, `warn` |
-| `timing` | The NTP `TimingServer` announced in every SETUP. Omitted: one server shared by all devices, started at the first connect and closed when the last device disconnects. `false`: no timing |
+| `timing` | The timing AirPlay announces in every SETUP: PTP by default, NTP as fallback. Omitted: one `PtpNode` and one `TimingServer` shared by all devices, started at the first connect and closed when the last device disconnects. A `PtpNode`: your node, with the shared server as fallback. A `TimingServer`: NTP only. `false`: no timing, and no audio streams. See [The shared timing](/guide/connection#the-shared-timing) |
 | `resolve(last, signal)` | Looks the device up before a retry when the unicast query at the last address found nothing. With this option the device never scans with multicast. The `signal` aborts after 15 seconds or on `disconnect()` |
 | `identity` | Overrides of the name, model, OS and version this client presents to the device. The name, `Apple Protocols` when omitted, is what the Apple TV lists after a PIN pairing |
 

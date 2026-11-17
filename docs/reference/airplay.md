@@ -10,7 +10,7 @@ See [Sessions and channels](/protocols/airplay) and [URLs and audio streams](/pr
 
 | Export | Description |
 | --- | --- |
-| `connect(target: AirPlayTarget, options?: ConnectOptions): Promise<AirPlaySession>` | TCP, `GET /info`, pair-verify or a transient pairing, then encryption. Throws `PairingError`, `ConnectionClosedError`, and `CredentialsError` when the receiver refuses a transient pairing (470) and needs a PIN pairing |
+| `connect(target: AirPlayTarget, options?: ConnectOptions): Promise<AirPlaySession>` | TCP, `GET /info`, pair-verify or a transient pairing, then encryption. Throws `PairingError`, `ConnectionClosedError`, `CredentialsError` when the receiver refuses a transient pairing (470) and needs a PIN pairing, and `SetupError` when `ptp` cannot serve the receiver (no `SupportsPTP`, or ports 319 and 320 cannot be bound) and there is no `timing` to fall back on |
 | `pair(target: AirPlayTarget, options?: PairOptions): Promise<PinPairing>` | Starts a PIN pairing; the receiver shows its PIN once this resolves |
 
 ### AirPlaySession
@@ -31,11 +31,12 @@ See [Sessions and channels](/protocols/airplay) and [URLs and audio streams](/pr
 | `signal: AbortSignal` | Aborts with a `ConnectionClosedError` when the session ends |
 | `supportsUrlPlayback: boolean` | Whether the receiver plays a URL itself |
 | `target: AirPlayTarget` | |
+| `timingProtocol: TimingProtocol` | The timing every SETUP of the session announces, chosen after `/info` |
 | `hasFeature(feature: bigint): boolean` | |
 | `close(): Promise<void>` | Ends the session and every connection on it, without TEARDOWN |
 | `openRemoteControl(options?: RemoteControlOptions): Promise<RemoteControlChannels>` | SETUP, event channel, RECORD, data channel and keepalive. Throws `SetupError`, `ConnectionClosedError` |
 | `playUrl(url: string, options?: PlayUrlOptions): Promise<UrlPlayback>` | URL playback on a connection of its own. Throws `PlaybackError`, `SetupError` |
-| `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<AudioPlayback>` | An audio stream on a connection of its own, in PCM or ALAC. Throws `PlaybackError`, `SetupError` |
+| `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<AudioPlayback>` | An audio stream on a connection of its own, in PCM or ALAC, timed with PTP or NTP. Throws `PlaybackError`, and `SetupError` when a SETUP fails or the session has no timing (`timingProtocol` is `none`) |
 | event `closed` | Fires once, with the reason and an optional error |
 
 The constructor takes the parts of a finished handshake. Use `connect()`.
@@ -132,6 +133,8 @@ Requests resolve with any status. The caller checks it.
 
 ### TimingServer
 
+The NTP timing server. RAOP always uses it. An AirPlay 2 session uses it as the fallback when PTP cannot serve the receiver; pass it as the `timing` option of `connect()`, after `listen()`.
+
 | Member | Description |
 | --- | --- |
 | `constructor(options?: {logger?: Logger})` | Errors of the socket go to `logger` |
@@ -140,18 +143,21 @@ Requests resolve with any status. The caller checks it.
 | `close(): void` | |
 | `onMessage(data: Buffer, info: RemoteInfo): void`, `onError(err: Error): void` | Socket handlers |
 
-### PtpMaster
+### PtpNode
 
-Experimental IEEE 1588 clock for receivers with PTP support. It starts as grandmaster and follows a receiver that announces a better clock.
+The IEEE 1588 (PTP) node of a process. It owns the two PTP sockets on UDP 319 and 320 and keeps a clock (a `PtpPeer`, internal) per receiver. Receivers send PTP to those ports only, and one process per host can hold them. Pass one node as the `ptp` option of every `connect()`. Each session that uses PTP adds its receiver as a peer and removes it when it closes. Toward each peer the node starts as grandmaster and follows a receiver that announces a better clock.
 
 | Member | Description |
 | --- | --- |
-| `constructor(peerAddress: string)` | |
-| `start(): Promise<{eventPort: number; generalPort: number}>` | Binds 319 and 320, or ephemeral ports without permission |
-| `stop(): void` | |
-| `state: 'idle' \| 'master' \| 'slave' \| 'stopped'` | `slave` once it follows the receiver's clock |
-| `eventPort`, `generalPort`, `clockIdentity`, `syncsSent`, `announcesSent`, `delayReqsReceived`, `delayRespsSent`, `announcesReceived` | Ports and counters |
-| `onEventPacket()`, `onGeneralPacket()`, `onEventError()`, `onGeneralError()` | Socket handlers |
+| `constructor(options?: {logger?: Logger})` | The node logs to `logger` |
+| `listen(): Promise<void>` | Binds 319 and 320. There is no fallback port: when either cannot be bound (no permission, or another process holds it), it closes what it opened and throws a `SetupError`; the next call tries again. A session calls it too. Throws `ConnectionClosedError` after `close()` |
+| `close(): void` | Stops every peer and closes the sockets. A closed node does not listen again |
+| `listening: boolean` | Whether the node holds 319 and 320 |
+| `eventPort: number`, `generalPort: number` | The bound ports (319 and 320); 0 while not bound |
+| `clockIdentity: Buffer \| null` | Our EUI-64 clock identity, from the MAC of the interface the first session connects from. Random when that interface has no usable MAC. Null before the first session |
+| `peers: readonly PtpPeerStatus[]` | The clock per receiver |
+| `peer(address: string): PtpPeerStatus \| null` | The clock toward one receiver, or null when no session uses it |
+| `onEventPacket()`, `onGeneralPacket()`, `onSocketError()` | Socket handlers |
 
 ## Discovery and features
 
@@ -177,13 +183,16 @@ Experimental IEEE 1588 clock for receivers with PTP support. It starts as grandm
 | Type | Definition |
 | --- | --- |
 | `AirPlayTarget` | `{address: string; port?: number; id?: string; txt?: Readonly<Record<string, string>>; features?: bigint}` |
-| `ConnectOptions` | `{credentials?: AccessoryCredentials; context?: Context; identity?: DeviceIdentity; timing?: TimingServer; signal?: AbortSignal}` |
+| `ConnectOptions` | `{credentials?: AccessoryCredentials; context?: Context; identity?: DeviceIdentity; ptp?: PtpNode; timing?: TimingServer; signal?: AbortSignal}`. After `/info` the session picks PTP when `ptp` can bind its ports and the receiver advertises `SupportsPTP`, otherwise NTP when `timing` is set, otherwise no timing |
+| `TimingProtocol` | `'ptp' \| 'ntp' \| 'none'` |
 | `PairOptions` | `Pick<ConnectOptions, 'context' \| 'identity' \| 'signal'>` |
 | `SessionCloseReason` | `'local' \| 'remote' \| 'timeout' \| 'error'` |
 | `RemoteControlChannels` | `{data: DataChannel; events: EventChannel}` |
 | `RemoteControlOptions` | `{subscribe?(data: DataChannel): void}` |
 | `PlayUrlOptions` | `{position?: number; signal?: AbortSignal}` |
-| `StreamAudioOptions` | `{volumeDb?: number; ptpMaster?: PtpMaster; signal?: AbortSignal}` |
+| `StreamAudioOptions` | `{volumeDb?: number; signal?: AbortSignal}` |
+| `PtpRole` | `'master' \| 'slave'`; `slave` once the node follows the receiver's clock |
+| `PtpPeerStatus` | `{address: string; role: PtpRole; grandmaster: string; delayNs: number \| null; samples: number; sessions: number}`. `grandmaster` is the clock identity in hex, `delayNs` the path delay of the best sample, `samples` the samples in the offset filter (known from 12), `sessions` the sessions that use the peer |
 | `PlaybackInfo` | `{duration?; position?; rate?; readyToPlay?; error?: {code; domain}; state?: PlayQueueState}` |
 | `PlayQueueCommand` | `Record<string, unknown>` |
 | `PlayQueueState` | `'loading' \| 'playing' \| 'paused' \| 'stopped'` |

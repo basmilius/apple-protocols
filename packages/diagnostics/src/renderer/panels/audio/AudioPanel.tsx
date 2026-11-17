@@ -8,10 +8,13 @@ import type { PanelProps } from '@/panels/registry';
 import { MissingDevice, NotConnected } from '@/panels/sdk-shared';
 import { useStatus } from '@/panels/shared-media/hooks';
 import { DEFAULT_SOURCE, SourcePicker } from '@/panels/shared-media/SourcePicker';
-import { Sparkline, StatGrid } from '@/panels/shared-media/Telemetry';
+import { StatGrid } from '@/panels/shared-media/Telemetry';
 import { Banner, Button, ControlRow, Field, Icon, ICONS, KeyValue, KeyValueList, Meter, MiddleTruncate, PanelBody, RelativeTime, Section, Segmented, Slider, StatusBar, StatusPill, TextInput, Toggle, useAsyncAction } from '@/ui';
 
 type Mode = 'stream' | 'url';
+
+/** The AirPlay volume scale runs from -30 to 0 dB; -144 is the one value below it and mutes. */
+const MUTED_DB = -144;
 
 /** The device fetches URLs itself. PCM streaming sends RTP packets and supplies telemetry. */
 export function AudioPanel({deviceId}: PanelProps) {
@@ -22,7 +25,7 @@ export function AudioPanel({deviceId}: PanelProps) {
     const [position, setPosition] = useState(0);
     const [source, setSource] = useState<AudioSourceSpec>(DEFAULT_SOURCE);
     const [volumeDb, setVolumeDb] = useState(-20);
-    const [ptp, setPtp] = useState(false);
+    const [muted, setMuted] = useState(false);
     const action = useAsyncAction();
 
     if (device === null || deviceId === null) {
@@ -40,7 +43,6 @@ export function AudioPanel({deviceId}: PanelProps) {
         <PanelBody>
             <StatusBar banner={!canStream ? <NotConnected/> : failure && <Banner placement="inline" tone="error" icon={ICONS.warning} message={failure}/>}>
                 <StatusPill status={playing ? 'busy' : 'off'} icon={playing ? ICONS.audio : undefined}>{running}</StatusPill>
-                {current?.ptpExperiment && <StatusPill status="warning">PTP experiment</StatusPill>}
                 {current?.source && <MiddleTruncate text={current.source} className="min-w-0 max-w-96"/>}
                 {current?.startedAt != null && (
                     <span className="flex items-center gap-1">
@@ -67,22 +69,17 @@ export function AudioPanel({deviceId}: PanelProps) {
                         <SourcePicker value={source} onValueChange={setSource} disabled={playing}/>
                     </Section>
 
-                    <Section title="Volume and timing" icon={ICONS.volume}>
-                        <ControlRow label="Volume" icon={ICONS.volume} value={`${volumeDb} dB`} hint="A fresh audio session starts silent, so the stream sets this before the first packet. -144 mutes, 0 is the loudest.">
-                            <Slider label="Stream volume in dB" value={volumeDb} min={-60} max={0} step={1} heading={false} className="w-full" disabled={playing} onValueChange={setVolumeDb}/>
+                    <Section title="Volume" icon={ICONS.volume}>
+                        <ControlRow label="Volume" icon={ICONS.volume} value={muted ? 'Muted' : `${volumeDb} dB`} hint="A fresh audio session starts silent, so the stream sets this before the first packet. The scale runs from -30 (the quietest) to 0 dB; a receiver treats anything below it as silence.">
+                            <Slider label="Stream volume in dB" value={volumeDb} min={-30} max={0} step={1} heading={false} className="w-full" disabled={playing || muted} onValueChange={setVolumeDb}/>
                         </ControlRow>
-                        <ControlRow
-                            label="Timing"
-                            icon={ICONS.timing}
-                            value={ptp ? 'PTP' : 'NTP'}
-                            hint="NTP through the shared timing server is the proven path. PTP runs this stream with its own grandmaster. So far, PTP-capable receivers play it silent."
-                        >
-                            <Toggle label="Run the PTP experiment" checked={ptp} disabled={playing} onCheckedChange={setPtp}/>
+                        <ControlRow label="Mute" icon={ICONS.volume} hint="Starts the stream muted: it sends -144 dB instead of the slider's value.">
+                            <Toggle label="Start the stream muted" checked={muted} onCheckedChange={setMuted} disabled={playing}/>
                         </ControlRow>
                     </Section>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button variant="primary" size="sm" disabled={!canStream || playing || action.busy} onClick={() => void action.run(() => invoke('audio:stream', {deviceId, source, volumeDb, ptpExperiment: ptp}))}>
+                        <Button variant="primary" size="sm" disabled={!canStream || playing || action.busy} onClick={() => void action.run(() => invoke('audio:stream', {deviceId, source, volumeDb: muted ? MUTED_DB : volumeDb}))}>
                             <Icon icon={ICONS.audio} size={14}/>
                             Start stream
                         </Button>
@@ -119,72 +116,72 @@ export function AudioPanel({deviceId}: PanelProps) {
                 </>
             )}
 
-            {/* Rendered outside the mode switch so the sparkline history survives it. */}
+            <Timing status={current}/>
             <Telemetry status={current}/>
         </PanelBody>
     );
 }
 
-function Telemetry({status}: { readonly status: AudioStatus | null }) {
-    const telemetry = status?.telemetry ?? null;
+function Timing({status}: { readonly status: AudioStatus | null }) {
+    const clock = status?.ptp ?? null;
 
-    if (telemetry === null) {
+    // A receiver streams without a device session, so only its PTP peer tells the protocol.
+    const protocol = status?.timing ?? (clock === null ? null : 'ptp');
+
+    if (protocol === null) {
         return (
-            <Section wide title="Telemetry" icon={ICONS.telemetry}>
-                <p className="text-xs text-text-muted">Counters appear once a PCM stream runs and the receiver has negotiated the audio session.</p>
+            <Section wide title="Timing" icon={ICONS.timing}>
+                <p className="text-xs text-text-muted">The timing appears once an AirPlay session to this device is open.</p>
             </Section>
         );
     }
 
-    const buffer = telemetry.sourceBuffer;
+    const clockEntries: [string, string][] = protocol === 'ptp' && clock !== null
+        ? [
+            ['Role', clock.role === 'slave' ? 'following the receiver' : 'grandmaster'],
+            ['Grandmaster', clock.grandmaster],
+            ['Path delay', clock.delayNs === null ? 'none' : `${(clock.delayNs / 1000).toFixed(0)} µs`],
+            ['Samples', String(clock.samples)],
+            ['Sessions', String(clock.sessions)]
+        ]
+        : [];
+
+    return (
+        <Section wide title="Timing" icon={ICONS.timing}>
+            <StatGrid entries={[['Protocol', protocol], ...clockEntries]}/>
+        </Section>
+    );
+}
+
+function Telemetry({status}: { readonly status: AudioStatus | null }) {
+    const buffer = status?.telemetry?.sourceBuffer ?? null;
+
+    if (buffer === null) {
+        return (
+            <Section wide title="Telemetry" icon={ICONS.telemetry}>
+                <p className="text-xs text-text-muted">The source buffer appears once a PCM stream runs from a source that buffers.</p>
+            </Section>
+        );
+    }
 
     return (
         <Section wide title="Telemetry" icon={ICONS.telemetry}>
-            <div className="grid grid-cols-1 gap-2 @[560px]:grid-cols-3">
-                <Sparkline label="Packets sent" value={telemetry.packetsSent}/>
-                <Sparkline label="Bytes sent" value={telemetry.totalBytesSent} format={formatBytes}/>
-                <Sparkline label="Retransmit requests" value={telemetry.retransmitRequests}/>
-            </div>
             <KeyValueList>
-                <KeyValue label="Packet loss">
-                    <span className="flex items-center gap-2">
-                        <Meter label="Packet loss rate" value={telemetry.packetLossRate * 100} max={5} valueText={`${(telemetry.packetLossRate * 100).toFixed(2)}%`} className="w-32"/>
-                        {`${(telemetry.packetLossRate * 100).toFixed(2)}%`}
+                <KeyValue label="Source buffer">
+                    <span className="flex flex-wrap items-center gap-2">
+                        <Meter
+                            label="Source buffer"
+                            value={buffer.bufferedBytes}
+                            max={Math.max(buffer.bufferLimit, buffer.peakBufferedBytes, 1)}
+                            marks={[buffer.bufferLimit]}
+                            valueText={formatBytes(buffer.bufferedBytes)}
+                            className="w-32"
+                        />
+                        {`${formatBytes(buffer.bufferedBytes)}, peak ${formatBytes(buffer.peakBufferedBytes)}, pause at ${formatBytes(buffer.bufferLimit)}`}
+                        <StatusPill status={buffer.paused ? 'warning' : 'ok'}>{buffer.paused ? 'producer paused' : 'producer running'}</StatusPill>
                     </span>
                 </KeyValue>
-                <KeyValue label="Retransmits">{`${telemetry.retransmitsFulfilled} fulfilled, ${telemetry.retransmitsFailed} failed`}</KeyValue>
-                {buffer && (
-                    <KeyValue label="Source buffer">
-                        <span className="flex flex-wrap items-center gap-2">
-                            <Meter
-                                label="Source buffer"
-                                value={buffer.bufferedBytes}
-                                max={Math.max(buffer.bufferLimit, buffer.peakBufferedBytes, 1)}
-                                marks={[buffer.bufferLimit]}
-                                valueText={formatBytes(buffer.bufferedBytes)}
-                                className="w-32"
-                            />
-                            {`${formatBytes(buffer.bufferedBytes)}, peak ${formatBytes(buffer.peakBufferedBytes)}, pause at ${formatBytes(buffer.bufferLimit)}`}
-                            <StatusPill status={buffer.paused ? 'warning' : 'ok'}>{buffer.paused ? 'producer paused' : 'producer running'}</StatusPill>
-                        </span>
-                    </KeyValue>
-                )}
             </KeyValueList>
-            {telemetry.ptp !== null && (
-                <StatGrid
-                    entries={[
-                        ['PTP state', telemetry.ptp.state],
-                        ['Clock identity', telemetry.ptp.clockIdentity],
-                        ['Event port', String(telemetry.ptp.eventPort)],
-                        ['General port', String(telemetry.ptp.generalPort)],
-                        ['Syncs sent', String(telemetry.ptp.syncsSent)],
-                        ['Announces sent', String(telemetry.ptp.announcesSent)],
-                        ['Announces received', String(telemetry.ptp.announcesReceived)],
-                        ['DelayReq received', String(telemetry.ptp.delayReqsReceived)],
-                        ['DelayResp sent', String(telemetry.ptp.delayRespsSent)]
-                    ]}
-                />
-            )}
         </Section>
     );
 }

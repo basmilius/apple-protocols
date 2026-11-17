@@ -35,26 +35,28 @@ A HomePod advertises no video feature and has `supportsUrlPlayback` false. Strea
 ## Audio streams
 
 ```ts
-import { connect, TimingServer } from '@apple-protocols/airplay';
+import { connect, PtpNode, TimingServer } from '@apple-protocols/airplay';
 import { SineWaveSource } from '@apple-protocols/audio-source';
 
+const ptp = new PtpNode();
 const timing = new TimingServer();
+
 await timing.listen();
 
-const session = await connect({address: '192.168.1.30'}, {timing});
+const session = await connect({address: '192.168.1.30'}, {ptp, timing});
 const playback = await session.streamAudio(new SineWaveSource({duration: 5}), {volumeDb: -25});
 
 await playback.ended;
 await session.close();
+ptp.close();
 timing.close();
 ```
 
-`streamAudio(source, options?)` resolves an `AudioPlayback` once the stream is set up. It streams encrypted RTP over UDP with RTCP sync and retransmission of lost packets. The stream stops the source in every case.
+`streamAudio(source, options?)` resolves an `AudioPlayback` once the stream is set up. It streams encrypted RTP over UDP with RTCP sync and retransmission of lost packets. The stream stops the source in every case. A session without timing (`timingProtocol` is `none`) refuses with a `SetupError` before it opens a connection.
 
 | Option | Meaning |
 | --- | --- |
 | `volumeDb` | Stream volume, -144 (silent) to 0. A fresh audio session starts silent, so -20 when omitted |
-| `ptpMaster` | Experimental. A `PtpMaster` for receivers that support PTP; production streams leave this out |
 | `signal` | Cancels the setup or ends the stream |
 
 | Member | Meaning |
@@ -66,15 +68,31 @@ timing.close();
 
 ## Timing
 
-A receiver synchronizes its clock with the sender while it plays audio. `TimingServer` answers its NTP requests on a UDP port. `listen()` binds it, and `port` holds the number. Pass it as the `timing` option of `connect()` and the session announces it in every SETUP. One server can serve every session in a process. `new TimingServer({logger})` sends the errors of its socket to a `Logger`.
+AirPlay 2 times audio with PTP (IEEE 1588) by default and with NTP as the fallback. `connect()` takes both: a `PtpNode` as `ptp` and a `TimingServer` as `timing`. After `/info` the session picks one, and `session.timingProtocol` tells which:
 
-NTP timestamps use the wall clock, so a server restart does not shift them.
+| `timingProtocol` | When |
+| --- | --- |
+| `ptp` | `ptp` is set, the node holds UDP 319 and 320 (the session tries to bind them when it does not yet), and the receiver advertises `SupportsPTP` |
+| `ntp` | PTP cannot serve the receiver and `timing` is set |
+| `none` | Neither is set. The session can control the receiver but cannot stream audio |
 
-`PtpMaster` is an IEEE 1588 clock for receivers that advertise PTP support. It is experimental. With a `PtpMaster`, the session SETUP carries `timingProtocol: PTP`, a `timingPeerInfo` with the session UUID as its ID, the same peer in `timingPeerList`, and `asyncPTPClockConfig`. It sends no `timingPort`. After RECORD the session sends `SETPEERS` with the addresses of the interface it connects from. Without that list a Sonos sends no PTP messages to the sender.
+When `ptp` is set, PTP cannot serve the receiver and there is no `timing`, `connect()` throws a `SetupError` before any SETUP.
 
-The clock starts as grandmaster and announces the clock a Mac announces (priority1 250). A receiver with a better clock wins the best master selection, as a Sonos with priority1 248 does. The clock then stops its Sync and Announce messages and sends a DelayReq every 125 ms. From the receiver's Sync, FollowUp and DelayResp it measures the offset to the receiver's clock. Every Sync and every DelayResp adds a sample. The sample with the shortest path delay of the last two seconds sets the offset, and a sample with a negative delay does not count. The audio stream waits for twelve samples before it starts, at most 5 seconds. Its RTCP time announce then has type 0xD7 (28 bytes): the RTP timestamps of the NTP form, the time in nanoseconds on the grandmaster's clock, and the grandmaster's clock identity. The receiver plays the first of those RTP timestamps at that time.
+`PtpNode` is the PTP node of a process: it owns the sockets on UDP 319 and 320 and keeps a clock (a `PtpPeer`) per receiver, because every receiver is a clock of its own. Receivers send PTP to those two ports only, so the node has no fallback port. One process per host can hold them, and binding them needs a privilege that not every platform grants to an app. In both cases `listen()` throws and the sessions run on NTP. Pass one node as the `ptp` option of every `connect()`.
+
+### PTP
+
+Every session SETUP, also the one for remote control and those of the connections for audio and URL playback, carries `timingProtocol: PTP`, a `timingPeerInfo`, the same peer in `timingPeerList`, and `asyncPTPClockConfig`. It sends no `timingPort`. The peer info has an `ID` that stays the same for every session of a node, as a Mac and an iPhone keep theirs across connections. After RECORD every session sends `SETPEERS` with the addresses of the interface it connects from. Without that list a Sonos sends no PTP messages to the sender.
+
+The first session to a receiver adds it as a peer of the node, and the peer goes away when the last session to that address closes. Two sessions to one receiver, such as remote control and an audio stream, share its clock. The node routes incoming PTP messages to a peer by their sender address. `peer(address)` and `peers` report the role, the grandmaster, the measured delay and the number of samples per receiver. `new PtpNode({logger})` sends its logs to a `Logger`.
+
+Toward each receiver the clock starts as grandmaster and announces the clock a Mac announces (priority1 250). A receiver with a better clock wins the best master selection, as a Sonos with priority1 248 does. The clock then stops its Sync and Announce messages and sends a DelayReq every 125 ms. From the receiver's Sync, FollowUp and DelayResp it measures the offset to the receiver's clock. Every Sync and every DelayResp adds a sample. The sample with the shortest path delay of the last two seconds sets the offset, and a sample with a negative delay does not count. The audio stream waits for twelve samples before it starts, at most 5 seconds. Its RTCP time announce then has type 0xD7 (28 bytes): the RTP timestamp to play, the time in nanoseconds on the grandmaster's clock, the RTP timestamp of the head and the grandmaster's clock identity. The receiver plays the first RTP timestamp at that time. The wait for twelve samples holds for an audio stream only; `connect()` and remote control do not wait for the clock.
 
 Receivers fill a DelayResp in two ways. A Sonos follows IEEE 1588, so the time it received the DelayReq is the receive timestamp minus the correction field. A HomePod puts the precise origin of its last Sync in the receive timestamp and the time since that Sync in the correction field, so the two add up. The clock switches to the second form as soon as a receive timestamp equals the origin of a Sync it got. A HomePod also answers a DelayReq that arrives before its first Sync with a receive timestamp of zero. The clock skips that answer.
+
+### NTP
+
+With NTP every session SETUP carries `timingProtocol: NTP` and the `timingPort` of the `TimingServer`, which answers the receiver's NTP requests on that UDP port. There is no `SETPEERS`. The audio stream starts right away and sends RTCP time announces of type 0xD4 (20 bytes): the RTP timestamp to play, the NTP time of the head and the RTP timestamp of the head. NTP timestamps use the wall clock, so a server restart does not shift them. RAOP (AirPlay 1) has no PTP and always uses NTP: the `timing` option of RAOP `connect()` takes a `TimingServer` too.
 
 ## Audio format
 

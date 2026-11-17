@@ -12,7 +12,7 @@ import { logSinkOf } from '../lifecycle/log';
 import { Resolver } from '../lifecycle/resolve';
 import type { Schedule } from '../lifecycle/schedule';
 import { deriveState, sameStatus, type StatusLink } from '../lifecycle/status';
-import { acquireTimingServer, releaseTimingServer } from '../lifecycle/timing';
+import { acquireTiming, releaseTiming } from '../lifecycle/timing';
 import { MediaController, type MediaControl } from '../media/media';
 import { MultiroomController, type MultiroomControl } from '../multiroom/multiroom';
 import { NowPlayingController, type NowPlayingControl } from '../nowPlaying/nowPlaying';
@@ -276,7 +276,7 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
         this.#nowPlaying.stop();
         this.reset();
 
-        releaseTimingServer(this);
+        releaseTiming(this);
 
         // The pending connect rejects with this status; a connect after it starts anew.
         this.#connecting = undefined;
@@ -394,14 +394,12 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
             await this.#resolver.refreshAirPlay(signal);
         }
 
-        const timing = this.#options.timing === false
-            ? undefined
-            : this.#options.timing ?? await acquireTimingServer(this, this.#logSink);
+        const timing = await acquireTiming(this.#options.timing, this, this.#logSink);
 
         if (signal.aborted) {
-            // A disconnect released the server while this attempt waited for it.
+            // A disconnect released the timing while this attempt waited for it.
             if (!this.#running) {
-                releaseTimingServer(this);
+                releaseTiming(this);
             }
 
             throw new ConnectionClosedError('AirPlay setup was interrupted.');
@@ -410,7 +408,8 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
         const session = await connectAirPlay(toAirPlayTarget(this.#resolver.target), {
             credentials: this.#options.credentials ? accessoryCredentialsOf(this.#options.credentials) : undefined,
             context: this.#context,
-            timing,
+            ptp: timing.ptp,
+            timing: timing.timing,
             signal
         });
 

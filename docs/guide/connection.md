@@ -146,6 +146,10 @@ It works in two steps. First it resets the announced values and emits one `statu
 
 You don't have to await it before you connect again. `connect()` right after `disconnect()`, even in the same tick, starts a new attempt, and the values of the new session stay. A `connect()` that was still pending from before rejects.
 
-## The shared timing server
+## The shared timing
 
-Audio streams need an NTP timing server. Without a `timing` option, the devices share one. The first device that connects starts it, and the last one to disconnect closes it, so a Node.js script exits after `disconnect()`. Its errors go to the `log` option of the devices that use it, with the logger id `timing-server`. With `timing: false`, SETUP announces no timing. Pass your own `TimingServer` to manage it yourself.
+AirPlay 2 times audio with PTP by default, through a `PtpNode` that keeps a clock per device, and with NTP through a `TimingServer` as the fallback. Without a `timing` option, the devices share one of each. The first device that connects starts them, and the last one to disconnect closes them, so a Node.js script exits after `disconnect()`. Their logs go to the `log` option of the devices that use them, with the logger ids `ptp` and `timing-server`.
+
+Each connect passes both to AirPlay, which picks per device: PTP when the device advertises `SupportsPTP`, NTP otherwise. The node needs UDP 319 and 320, which one process per host can hold and which some platforms do not let an app bind. When it cannot bind them, it logs one warning and the devices run on NTP until the last one disconnects; the next start tries again.
+
+Pass your own `PtpNode` to manage PTP yourself; the shared timing server stays the fallback. Pass a `TimingServer` to use NTP only. With `timing: false`, SETUP announces no timing and the device cannot stream audio. A `Receiver` that streams over RAOP always uses NTP, because AirPlay 1 has no PTP.

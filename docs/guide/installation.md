@@ -17,7 +17,7 @@ bun add @apple-protocols/audio-source@next
 ## Requirements
 
 - Node.js 18.17 or later (20.3 or later on the 20 line), or Bun. Every package declares this in `engines`. The packages use `node:net`, `node:dgram`, `node:crypto` and `node:events`, so they do not run in a browser.
-- The process must reach the devices on the local network. That means TCP to the AirPlay and Companion Link ports, UDP 5353 for mDNS, and UDP for audio streams and timing.
+- The process must reach the devices on the local network. That means TCP to the AirPlay and Companion Link ports, UDP 5353 for mDNS, and UDP for audio streams and timing. AirPlay timing binds UDP 319 and 320 for PTP, once per host; a second process on the same host cannot bind them while the first holds them. A process that cannot bind them, for lack of permission or because another process holds them, runs on NTP instead.
 - `FfmpegSource` needs `ffmpeg` on the `PATH`. The other sources decode in WebAssembly or plain TypeScript.
 
 The packages ship as ES modules with type declarations. There is no CommonJS build.

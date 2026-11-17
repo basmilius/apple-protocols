@@ -2,7 +2,7 @@ import type { AccessoryCredentials } from '@apple-protocols/core/pairing';
 import type { CloseReason, Context, DeviceIdentity } from '@apple-protocols/core/transport';
 import type { DataChannel } from './channels/data';
 import type { EventChannel } from './channels/event';
-import type { PtpMaster, TimingServer } from './timing';
+import type { PtpNode, TimingServer } from './timing';
 
 /** Where an AirPlay receiver listens. Only the address is required. */
 export type AirPlayTarget = {
@@ -32,12 +32,28 @@ export type ConnectOptions = {
     /** Overrides of the identity this client presents; ignored when a context is passed. */
     readonly identity?: DeviceIdentity;
 
-    /** NTP timing server to announce in every SETUP. Without one, SETUP announces no timing. */
+    /**
+     * The PTP node of this process. The session uses it when the node holds ports 319 and 320
+     * (it tries to bind them when it does not yet) and the receiver advertises `SupportsPTP`; it
+     * then adds the receiver as a peer of the node and announces PTP in every SETUP.
+     */
+    readonly ptp?: PtpNode;
+
+    /**
+     * The NTP timing server, the fallback when PTP cannot serve the receiver. SETUP then announces
+     * NTP with the port of this server, which must be listening.
+     */
     readonly timing?: TimingServer;
 
     /** Ends the session, or interrupts the handshake, when aborted. */
     readonly signal?: AbortSignal;
 };
+
+/**
+ * The timing a session announces in SETUP: PTP, the NTP fallback, or none. Without timing the
+ * session cannot stream audio.
+ */
+export type TimingProtocol = 'ptp' | 'ntp' | 'none';
 
 /** How a PIN pairing is set up. */
 export type PairOptions = Pick<ConnectOptions, 'context' | 'identity' | 'signal'>;
@@ -76,12 +92,6 @@ export type PlayUrlOptions = {
 export type StreamAudioOptions = {
     /** Stream volume in dB, -144 (silent) to 0. A fresh audio session starts silent, so -20 when omitted. */
     readonly volumeDb?: number;
-
-    /**
-     * Experimental: a PTP grandmaster for receivers that support PTP. PTP gives silent playback on
-     * those receivers, so production streams leave this out and use the NTP timing server.
-     */
-    readonly ptpMaster?: PtpMaster;
 
     /** Cancels the setup, or ends the stream, when aborted. */
     readonly signal?: AbortSignal;

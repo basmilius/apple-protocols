@@ -6,19 +6,17 @@ import { accessoryCredentialsOf } from '../credentials/credentials';
 import { lookupDeviceModel, type DeviceModel } from '../deviceModel';
 import { UnavailableError } from '../errors';
 import { logSinkOf } from '../lifecycle/log';
-import { acquireTimingServer, releaseTimingServer } from '../lifecycle/timing';
+import { acquireTiming, acquireTimingServer, releaseTiming, type Timing } from '../lifecycle/timing';
 import { DEFAULT_VOLUME_DB, type MediaPlayback, toDecibels } from '../media/media';
 import { Pairing, type PairOptions } from '../pairing/pairing';
 import type { DeviceOptions, ReceiverTarget, ReceiverTransport, StreamAudioOptions } from '../types';
 import { toAirPlayTarget } from './device';
 
-export type ReceiverOptions = Pick<DeviceOptions, 'credentials' | 'identity' | 'log' | 'logLevels'> & {
-    /**
-     * The NTP timing server the receiver synchronizes with. When omitted, the receiver uses the
-     * server all devices share, for as long as a stream runs.
-     */
-    readonly timing?: TimingServer;
-
+/**
+ * The `timing` option works as on a device, but the shared timing is held only while a stream
+ * runs. A RAOP stream always uses NTP: the given `TimingServer`, or the shared one.
+ */
+export type ReceiverOptions = Pick<DeviceOptions, 'credentials' | 'identity' | 'log' | 'logLevels' | 'timing'> & {
     /** Answers the password challenge of a RAOP receiver. */
     readonly password?: string;
 
@@ -96,7 +94,8 @@ export class Receiver {
      * stream stops the previous one, and the source is stopped in every case.
      *
      * @throws {CredentialsError} When an AirPlay receiver needs credentials from a PIN pairing.
-     * @throws {UnavailableError} When no timing server could start.
+     * @throws {SetupError} When the given PTP node cannot serve an AirPlay receiver and there is no timing server to fall back on.
+     * @throws {UnavailableError} When there is no timing: `timing: false`, or the shared timing could not start.
      */
     async streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<MediaPlayback> {
         this.#running?.abort.abort();
@@ -110,11 +109,9 @@ export class Receiver {
         let stream: Stream;
 
         try {
-            const timing = await this.#beforeStream(source, () => this.#timing(signal));
-
             stream = this.transport === 'raop'
-                ? await this.#streamRaop(source, timing, signal, options.volume)
-                : await this.#streamAirPlay(source, timing, signal, options.volume);
+                ? await this.#streamRaop(source, await this.#beforeStream(source, () => this.#raopTiming(signal)), signal, options.volume)
+                : await this.#streamAirPlay(source, await this.#beforeStream(source, () => this.#airPlayTiming(signal)), signal, options.volume);
         } catch (err) {
             this.#finish(running);
 
@@ -159,22 +156,23 @@ export class Receiver {
         }
     }
 
-    /** Ends the bookkeeping of a stream, unless a newer one took over, which then holds the timing server. */
+    /** Ends the bookkeeping of a stream, unless a newer one took over, which then holds the timing. */
     #finish(running: Running): void {
         if (this.#running !== running) {
             return;
         }
 
         this.#running = undefined;
-        releaseTimingServer(this);
+        releaseTiming(this);
     }
 
-    async #streamAirPlay(source: AudioSource, timing: TimingServer, signal: AbortSignal, volume?: number): Promise<Stream> {
+    async #streamAirPlay(source: AudioSource, timing: Timing, signal: AbortSignal, volume?: number): Promise<Stream> {
         const target = this.#target;
         const session = await this.#beforeStream(source, () => connectAirPlay(toAirPlayTarget({address: target.address, id: target.id, port: target.airplay?.port, txt: target.airplay?.txt}), {
             credentials: this.#options.credentials ? accessoryCredentialsOf(this.#options.credentials) : undefined,
             context: this.#context,
-            timing,
+            ptp: timing.ptp,
+            timing: timing.timing,
             signal
         }));
 
@@ -214,22 +212,38 @@ export class Receiver {
     }
 
     /**
-     * The timing server of the options, or the shared one.
+     * The timing of an AirPlay stream: PTP and the NTP fallback from the `timing` option, or the
+     * shared ones.
      *
-     * @throws {UnavailableError} When the shared server could not start.
+     * @throws {UnavailableError} When there is no timing at all.
      * @throws {ConnectionClosedError} When the signal aborted while it started.
      */
-    async #timing(signal: AbortSignal): Promise<TimingServer> {
-        const timing = this.#options.timing ?? await acquireTimingServer(this, this.#logSink);
+    async #airPlayTiming(signal: AbortSignal): Promise<Timing> {
+        const timing = await acquireTiming(this.#options.timing, this, this.#logSink);
 
-        if (!timing) {
-            throw new UnavailableError('streamAudio', 'disconnected', 'The timing server could not start, so the receiver has nothing to synchronize with.');
-        }
-
-        if (signal.aborted) {
-            throw new ConnectionClosedError('Audio stream cancelled.');
-        }
-
-        return timing;
+        return available(timing.ptp || timing.timing ? timing : undefined, signal);
     }
+
+    /**
+     * The NTP timing server of a RAOP stream, because AirPlay 1 has no PTP: the one of the
+     * `timing` option, or the shared one.
+     *
+     * @throws {UnavailableError} When there is no timing server.
+     * @throws {ConnectionClosedError} When the signal aborted while it started.
+     */
+    async #raopTiming(signal: AbortSignal): Promise<TimingServer> {
+        return available(await acquireTimingServer(this.#options.timing, this, this.#logSink), signal);
+    }
+}
+
+function available<T>(timing: T | undefined, signal: AbortSignal): T {
+    if (!timing) {
+        throw new UnavailableError('streamAudio', 'disconnected', 'The receiver has no timing to synchronize with: it is turned off, or the timing could not start.');
+    }
+
+    if (signal.aborted) {
+        throw new ConnectionClosedError('Audio stream cancelled.');
+    }
+
+    return timing;
 }

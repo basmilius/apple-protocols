@@ -1,5 +1,5 @@
 import type { EventEmitter } from 'node:events';
-import { TimingServer } from '@apple-protocols/airplay';
+import { PtpNode, TimingServer } from '@apple-protocols/airplay';
 import { AppleTV, Credentials, HomePod, type Status } from '@apple-protocols/devices';
 import type { CallRequest, CallResult, DeviceEvent, DeviceEventSource, DeviceSessionStatus, DiscoveredDeviceInfo, ProtocolName, ServiceInfo, StateSnapshot } from '@shared/contract';
 import { runCall, type CallRoots } from './call';
@@ -40,7 +40,7 @@ export type SessionHost = {
 /** Keeps a device snapshot after disconnect and exposes the allowed `device:call` roots. */
 export class DeviceSession {
     readonly #host: SessionHost;
-    readonly #timingServer: TimingServer;
+    readonly #ptp: PtpNode;
     readonly #unsubscribes: (() => void)[] = [];
     readonly #sessionUnsubscribes: (() => void)[] = [];
 
@@ -55,10 +55,10 @@ export class DeviceSession {
     #generation = 0;
     #watched: readonly unknown[] = [];
 
-    constructor(discovered: DiscoveredDevice, host: SessionHost, timingServer: TimingServer) {
+    constructor(discovered: DiscoveredDevice, host: SessionHost, ptp: PtpNode) {
         this.#discovered = discovered;
         this.#host = host;
-        this.#timingServer = timingServer;
+        this.#ptp = ptp;
     }
 
     get id(): string {
@@ -278,7 +278,7 @@ export class DeviceSession {
         const target = targetOf(this.#discovered);
 
         if (this.#discovered.deviceType !== 'appletv') {
-            return new HomePod(target, {timing: this.#timingServer});
+            return new HomePod(target, {timing: this.#ptp});
         }
 
         const credentials = storage.getCredentials(this.#discovered.services.airplay?.id ?? this.#discovered.id, 'airplay');
@@ -287,7 +287,7 @@ export class DeviceSession {
             throw new Error('No AirPlay credentials stored for this device. Pair first.');
         }
 
-        return new AppleTV(target, {credentials: Credentials.from(credentials), timing: this.#timingServer});
+        return new AppleTV(target, {credentials: Credentials.from(credentials), timing: this.#ptp});
     }
 
     /** A recovery brings new sessions; the channel and model watchers follow them. */
@@ -388,11 +388,16 @@ export class DeviceSession {
     }
 }
 
-/** Shares one timing server across sessions so disconnecting one device does not interrupt the others. */
+/**
+ * Shares one PTP node across sessions so disconnecting one device does not interrupt the others,
+ * and one NTP timing server for RAOP, which has no PTP. A device falls back on the NTP server that
+ * `devices` shares when the node cannot bind ports 319 and 320, so the app keeps working.
+ */
 export class SessionManager {
     readonly #sessions = new Map<string, DeviceSession>();
     readonly #host: SessionHost;
     readonly #storage: JsonStorage;
+    readonly #ptp = new PtpNode();
 
     #timingServer: TimingServer | null = null;
     #timingPromise?: Promise<TimingServer>;
@@ -441,7 +446,12 @@ export class SessionManager {
         return this.#discovered.get(deviceId) ?? null;
     }
 
-    /** The shared NTP timing server, started on first use. RAOP streams against the same one. */
+    /** The shared PTP node; the first AirPlay session binds it, and a later one tries again when that failed. */
+    get ptp(): PtpNode {
+        return this.#ptp;
+    }
+
+    /** The shared NTP timing server for RAOP, started on first use. */
     async timingServer(): Promise<TimingServer> {
         return await this.#timing();
     }
@@ -453,8 +463,7 @@ export class SessionManager {
             throw new Error(`Device '${deviceId}' is not in the last discovery result. Scan first.`);
         }
 
-        const timing = await this.#timing();
-        const session = this.#sessions.get(deviceId) ?? new DeviceSession(discovered, this.#host, timing);
+        const session = this.#sessions.get(deviceId) ?? new DeviceSession(discovered, this.#host, this.#ptp);
         this.#sessions.set(deviceId, session);
         session.discovered = discovered;
 
@@ -494,6 +503,7 @@ export class SessionManager {
         await this.#timingPromise?.catch(() => {});
         this.#timingServer?.close();
         this.#timingServer = null;
+        this.#ptp.close();
     }
 
     async #timing(): Promise<TimingServer> {

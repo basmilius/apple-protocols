@@ -49,33 +49,24 @@ export type StreamRequest = {
 
     /** -144 mutes, 0 is the loudest the receiver accepts. */
     readonly volumeDb?: number;
-
-    /** Uses a separate PTP grandmaster instead of shared NTP. Known to produce silent playback on PTP-capable receivers. */
-    readonly ptpExperiment?: boolean;
 };
 
-/** What `AudioStream.stats` reports, plus the PTP counters when the experiment is on. */
+/** The source buffer of a running PCM stream. */
 export type AudioTelemetry = {
     readonly sourceBuffer: {readonly bufferedBytes: number; readonly peakBufferedBytes: number; readonly bufferLimit: number; readonly paused: boolean} | null;
-    readonly packetsSent: number;
-    readonly retransmitRequests: number;
-    readonly retransmitsFulfilled: number;
-    readonly retransmitsFailed: number;
-    readonly packetLossRate: number;
-    readonly totalBytesSent: number;
-    readonly ptp: PtpTelemetry | null;
 };
 
-export type PtpTelemetry = {
-    readonly state: string;
-    readonly eventPort: number;
-    readonly generalPort: number;
-    readonly clockIdentity: string;
-    readonly syncsSent: number;
-    readonly announcesSent: number;
-    readonly announcesReceived: number;
-    readonly delayReqsReceived: number;
-    readonly delayRespsSent: number;
+/** The PTP clock toward the device, as the shared PTP node keeps it. */
+export type PtpClockInfo = {
+    readonly role: 'master' | 'slave';
+
+    /** Clock identity of the grandmaster in hex. */
+    readonly grandmaster: string;
+
+    /** Path delay of the best sample in nanoseconds; null as master or before the first sample. */
+    readonly delayNs: number | null;
+    readonly samples: number;
+    readonly sessions: number;
 };
 
 export type AudioMode = 'idle' | 'url' | 'stream';
@@ -86,10 +77,15 @@ export type AudioStatus = {
     readonly playing: boolean;
     readonly source: string | null;
     readonly volumeDb: number | null;
-    readonly ptpExperiment: boolean;
     readonly startedAt: number | null;
     readonly error: string | null;
     readonly telemetry: AudioTelemetry | null;
+
+    /** The timing the device's AirPlay session announces; null while it has none. */
+    readonly timing: 'ptp' | 'ntp' | 'none' | null;
+
+    /** Null while no AirPlay session uses the device's clock. */
+    readonly ptp: PtpClockInfo | null;
 };
 
 export type RaopServiceInfo = {

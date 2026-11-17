@@ -17,7 +17,8 @@ export type {
     RemoteControlChannels,
     RemoteControlOptions,
     SessionCloseReason,
-    StreamAudioOptions
+    StreamAudioOptions,
+    TimingProtocol
 } from './types';
 
 export {
@@ -89,6 +90,8 @@ export {
 } from './identifiers';
 
 export {
-    PtpMaster,
-    TimingServer
+    PtpNode,
+    TimingServer,
+    type PtpPeerStatus,
+    type PtpRole
 } from './timing';

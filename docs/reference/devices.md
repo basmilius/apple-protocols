@@ -71,7 +71,7 @@ A receiver that is neither an Apple TV nor a HomePod, such as a speaker, a TV or
 | `address: string`, `id: string` | The address, and the target id or the address |
 | `model: DeviceModel`, `modelName: string` | From the TXT record; `modelName` is empty when unknown |
 | `transport: ReceiverTransport` | The transport a stream uses: the `transport` option, otherwise AirPlay when the target has that service and RAOP when it has only RAOP |
-| `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>` | Resolves once the stream is set up. A new stream stops the previous one. Throws `CredentialsError` when an AirPlay receiver needs a PIN pairing, `UnavailableError` when no timing server could start, `PlaybackError` when the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo |
+| `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>` | Resolves once the stream is set up. A new stream stops the previous one. Throws `CredentialsError` when an AirPlay receiver needs a PIN pairing, `SetupError` when a given `PtpNode` cannot serve an AirPlay receiver and there is no timing server to fall back on, `UnavailableError` when there is no timing (`timing: false`, or the shared timing could not start), `PlaybackError` when the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo |
 | `static pair(target: ReceiverTarget, options: PairOptions = {}): Promise<Pairing>` | Starts a PIN pairing over AirPlay |
 
 ## Discovery
@@ -79,7 +79,7 @@ A receiver that is neither an Apple TV nor a HomePod, such as a speaker, a TV or
 | Export | Description |
 | --- | --- |
 | `discover(options: DiscoverOptions = {}): Promise<DiscoveredDevice[]>` | One multicast scan for AirPlay, Companion Link and RAOP; services of one host merge by address |
-| `createDevice(found: DiscoveredDevice, options: AppleTVOptions = {}): AppleTV \| HomePod \| Receiver` | An `AppleTV` for the Apple TV family, a `HomePod` for the HomePod family, a `Receiver` for everything else. The receiver takes the credentials, the identity, the log and a timing server from the options |
+| `createDevice(found: DiscoveredDevice, options: AppleTVOptions = {}): AppleTV \| HomePod \| Receiver` | An `AppleTV` for the Apple TV family, a `HomePod` for the HomePod family, a `Receiver` for everything else. The receiver takes the credentials, the identity, the log and the timing from the options |
 | `WAKE_PORTS: readonly number[]` | Ports knocked on to wake a device: `[7000, 3689, 49152, 32498]` |
 
 ## Credentials and pairing
@@ -318,9 +318,9 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | Type | Definition |
 | --- | --- |
 | `DeviceTarget` | `{address: string; port?: number; txt?: Readonly<Record<string, string>>; id?: string}` |
-| `DeviceOptions` | `{credentials?: Credentials; log?(entry: LogEntry): void; logLevels?: readonly LogLevel[]; timing?: TimingServer \| false; resolve?(last: DeviceTarget, signal: AbortSignal): Promise<DeviceTarget \| null>; identity?: ClientIdentity}`. The `signal` of `resolve` aborts after 15 seconds or when `disconnect()` cancels the attempt |
+| `DeviceOptions` | `{credentials?: Credentials; log?(entry: LogEntry): void; logLevels?: readonly LogLevel[]; timing?: PtpNode \| TimingServer \| false; resolve?(last: DeviceTarget, signal: AbortSignal): Promise<DeviceTarget \| null>; identity?: ClientIdentity}`. `timing` omitted: the shared `PtpNode` and NTP `TimingServer`, and AirPlay picks PTP or NTP per receiver; when the node cannot bind 319 and 320 it logs one warning and the devices run on NTP. A `PtpNode`: that node, with the shared timing server as fallback. A `TimingServer`: NTP only. `false`: no timing and no audio streams. The `signal` of `resolve` aborts after 15 seconds or when `disconnect()` cancels the attempt |
 | `AppleTVOptions` | `DeviceOptions & {activeUserAccount?: string}` |
-| `ReceiverOptions` | `Pick<DeviceOptions, 'credentials' \| 'identity' \| 'log' \| 'logLevels'> & {timing?: TimingServer; password?: string; transport?: ReceiverTransport}`. Without `timing` a stream uses the shared server for as long as it runs. `password` answers a RAOP receiver |
+| `ReceiverOptions` | `Pick<DeviceOptions, 'credentials' \| 'identity' \| 'log' \| 'logLevels' \| 'timing'> & {password?: string; transport?: ReceiverTransport}`. `timing` works as on a device, but the shared timing is held only while a stream runs. A RAOP stream always uses NTP (the given `TimingServer` or the shared one), because AirPlay 1 has no PTP. `password` answers a RAOP receiver |
 | `ReceiverTarget` | `{address: string; id?: string; airplay?: ServiceEndpoint; raop?: ServiceEndpoint}` |
 | `ReceiverTransport` | `'airplay' \| 'raop'` |
 | `ServiceEndpoint` | `{port?: number; txt?: Readonly<Record<string, string>>}` |

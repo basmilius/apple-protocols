@@ -1,4 +1,4 @@
-import type { AirPlaySession, AuthPlan, TimingServer } from '@apple-protocols/airplay';
+import type { AirPlaySession, AuthPlan, PtpNode, TimingServer } from '@apple-protocols/airplay';
 import type { MediaRemote } from '@apple-protocols/airplay/mrp';
 import type { CompanionLinkSession } from '@apple-protocols/companion-link';
 import type { Credentials } from './credentials/credentials';
@@ -84,11 +84,15 @@ export type DeviceOptions = {
     readonly logLevels?: readonly LogLevel[];
 
     /**
-     * The NTP timing server that every SETUP announces. When omitted, all devices share one server
-     * that starts at the first connect of a device that uses it. With `false`, SETUP announces no
-     * timing.
+     * The timing AirPlay announces in SETUP. PTP is the default and NTP the fallback, chosen per
+     * receiver: NTP serves a receiver without `SupportsPTP`, and every receiver when ports 319 and
+     * 320 cannot be bound. When omitted, all devices share one `PtpNode` and one NTP
+     * `TimingServer`, which start at the first connect of a device that uses them and close after
+     * the last disconnect. A `PtpNode` is used with the shared timing server as fallback. A
+     * `TimingServer` gives NTP only. With `false`, SETUP announces no timing and the device cannot
+     * stream audio.
      */
-    readonly timing?: TimingServer | false;
+    readonly timing?: PtpNode | TimingServer | false;
 
     /**
      * Looks the device up before a recovery attempt when the unicast query at the last address

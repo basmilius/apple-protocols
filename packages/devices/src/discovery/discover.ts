@@ -88,8 +88,8 @@ export async function discover(options: DiscoverOptions = {}): Promise<Discovere
 /**
  * Creates an `AppleTV` for the Apple TV family, a `HomePod` for the HomePod family and a
  * `Receiver` for everything else. The receiver gets the services discovery found, so one with only
- * RAOP streams over RAOP. Of the options it takes the credentials, the identity, the log and a
- * timing server.
+ * RAOP streams over RAOP. Of the options it takes the credentials, the identity, the log and the
+ * timing.
  */
 export function createDevice(found: DiscoveredDevice, options: AppleTVOptions = {}): AppleTV | HomePod | Receiver {
     if (found.family === DeviceFamily.AppleTV) {
@@ -112,6 +112,6 @@ export function createDevice(found: DiscoveredDevice, options: AppleTVOptions = 
         identity: options.identity,
         log: options.log,
         logLevels: options.logLevels,
-        timing: options.timing || undefined
+        timing: options.timing
     });
 }

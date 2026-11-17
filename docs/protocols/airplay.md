@@ -56,7 +56,8 @@ console.log(session.info.name, session.features.toString(16), session.supportsUr
 | `credentials` | Long-term credentials for pair-verify. Without them the session pairs transiently |
 | `context` | A `Context` with the logger and identity to use |
 | `identity` | Overrides of the identity this client presents; ignored when you pass a context. The name defaults to `Apple Protocols` and goes into SETUP, URL playback, the MRP device info, the pair-setup M5 message and the `X-Apple-Client-Name` header of the pairing requests, which the receiver shows in its pairing prompt |
-| `timing` | A listening `TimingServer` to announce in every SETUP. Without one, SETUP announces no timing |
+| `ptp` | The `PtpNode` of the process. The session uses PTP when the node holds UDP 319 and 320 and the receiver advertises `SupportsPTP`. When it cannot and `timing` is not set, `connect()` throws a `SetupError` before SETUP |
+| `timing` | A listening `TimingServer`, the NTP fallback for a receiver PTP cannot serve. Without `ptp` and `timing`, SETUP announces no timing and the session cannot stream audio. `session.timingProtocol` tells which one the session uses (see [Timing](/protocols/airplay-media#timing)) |
 | `signal` | Ends the session, or interrupts the handshake, when aborted |
 
 ## The session

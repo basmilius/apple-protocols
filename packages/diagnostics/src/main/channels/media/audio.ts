@@ -1,8 +1,7 @@
 import { dialog } from 'electron';
-import { type AudioPlayback, connect, PtpMaster, toTarget } from '@apple-protocols/airplay';
 import type { AccessoryCredentials } from '@apple-protocols/core/pairing';
 import { Credentials, type MediaControl, type MediaPlayback, Receiver } from '@apple-protocols/devices';
-import type { AudioSourceKind, AudioStatus, AudioTelemetry, PtpTelemetry } from '@shared/contract';
+import type { AudioSourceKind, AudioStatus, AudioTelemetry, PtpClockInfo } from '@shared/contract';
 import type { DiscoveredDevice } from '../../discovery';
 import { handle } from '../../ipc';
 import type { DeviceSession } from '../../session';
@@ -27,16 +26,9 @@ type AudioState = {
     playing: boolean;
     source: string | null;
     volumeDb: number | null;
-    ptpExperiment: boolean;
     startedAt: number | null;
     error: string | null;
     built: BuiltSource | null;
-
-    /** Only set for the PTP experiment, which runs on an AirPlay session of its own. */
-    ptpAbort: AbortController | null;
-    ptpPlayback: AudioPlayback | null;
-    ptpMaster: PtpMaster | null;
-
     telemetry: NodeJS.Timeout | null;
     urlPlayback: MediaPlayback | null;
     audioPlayback: MediaPlayback | null;
@@ -64,13 +56,9 @@ export function registerAudioChannels(context: ChannelContext): void {
             playing: false,
             source: null,
             volumeDb: null,
-            ptpExperiment: false,
             startedAt: null,
             error: null,
             built: null,
-            ptpAbort: null,
-            ptpPlayback: null,
-            ptpMaster: null,
             telemetry: null,
             urlPlayback: null,
             audioPlayback: null
@@ -101,8 +89,8 @@ export function registerAudioChannels(context: ChannelContext): void {
         return discovered;
     };
 
-    /** A receiver streams on a connection of its own, against the timing server the sessions share. */
-    const receiverOf = async (discovered: DiscoveredDevice, credentials: AccessoryCredentials | undefined): Promise<Receiver> => {
+    /** A receiver streams on a connection of its own, against the PTP node the sessions share, with NTP as fallback. */
+    const receiverOf = (discovered: DiscoveredDevice, credentials: AccessoryCredentials | undefined): Receiver => {
         const service = discovered.services.airplay;
 
         if (!service) {
@@ -111,7 +99,7 @@ export function registerAudioChannels(context: ChannelContext): void {
 
         return new Receiver({address: service.address, id: service.id, airplay: {port: service.service.port, txt: service.txt}}, {
             credentials: credentials ? Credentials.from(credentials) : undefined,
-            timing: await context.sessions.timingServer()
+            timing: context.sessions.ptp
         });
     };
 
@@ -125,25 +113,26 @@ export function registerAudioChannels(context: ChannelContext): void {
         return device.media;
     };
 
-    /* The counters live on the stream's own connection, which the device does not expose, so only the PTP experiment reports them. */
-    const readTelemetry = (deviceId: string): AudioTelemetry | null => {
-        const state = stateOf(deviceId);
-        const playback = state.ptpPlayback;
-        const stats = playback?.stats ?? null;
+    /* The packet counters live on the stream's own connection, which the device does not expose. */
+    const readTelemetry = (deviceId: string): AudioTelemetry => ({
+        sourceBuffer: stateOf(deviceId).built?.bufferStats() ?? null
+    });
 
-        if (stats === null) {
+    const readClock = (deviceId: string): PtpClockInfo | null => {
+        const discovered = context.sessions.discoveredDevice(deviceId);
+        const address = discovered?.services.airplay?.address ?? discovered?.address;
+        const peer = address ? context.sessions.ptp.peer(address) : null;
+
+        if (peer === null) {
             return null;
         }
 
         return {
-            sourceBuffer: state.built?.bufferStats() ?? null,
-            packetsSent: stats.packetsSent,
-            retransmitRequests: stats.retransmitRequests,
-            retransmitsFulfilled: stats.retransmitsFulfilled,
-            retransmitsFailed: stats.retransmitsFailed,
-            packetLossRate: stats.packetLossRate,
-            totalBytesSent: stats.totalBytesSent,
-            ptp: ptpTelemetry(state.ptpMaster)
+            role: peer.role,
+            grandmaster: peer.grandmaster,
+            delayNs: peer.delayNs,
+            samples: peer.samples,
+            sessions: peer.sessions
         };
     };
 
@@ -156,10 +145,11 @@ export function registerAudioChannels(context: ChannelContext): void {
             playing: state.playing,
             source: state.source,
             volumeDb: state.volumeDb,
-            ptpExperiment: state.ptpExperiment,
             startedAt: state.startedAt,
             error: state.error,
-            telemetry: state.playing && state.mode === 'stream' ? readTelemetry(deviceId) : null
+            telemetry: state.playing && state.mode === 'stream' ? readTelemetry(deviceId) : null,
+            timing: context.sessions.sessions.get(deviceId)?.device?.sessions.airplay?.timingProtocol ?? null,
+            ptp: readClock(deviceId)
         };
     };
 
@@ -181,9 +171,6 @@ export function registerAudioChannels(context: ChannelContext): void {
 
         state.built?.dispose();
         state.built = null;
-        state.ptpAbort = null;
-        state.ptpPlayback = null;
-        state.ptpMaster = null;
         state.urlPlayback = null;
         state.audioPlayback = null;
         state.playing = false;
@@ -206,7 +193,6 @@ export function registerAudioChannels(context: ChannelContext): void {
         state.playing = true;
         state.source = request.url;
         state.volumeDb = null;
-        state.ptpExperiment = false;
         state.startedAt = Date.now();
         state.error = null;
         push(request.deviceId);
@@ -263,7 +249,7 @@ export function registerAudioChannels(context: ChannelContext): void {
         let receiver: Receiver | null;
 
         try {
-            receiver = discovered.deviceType === 'receiver' ? await receiverOf(discovered, credentials) : null;
+            receiver = discovered.deviceType === 'receiver' ? receiverOf(discovered, credentials) : null;
             built = await buildSource(request.source);
         } catch (error) {
             finish(request.deviceId, error, generation);
@@ -278,13 +264,11 @@ export function registerAudioChannels(context: ChannelContext): void {
         }
 
         const volumeDb = request.volumeDb ?? DEFAULT_VOLUME_DB;
-        const ptp = request.ptpExperiment === true;
 
         state.mode = 'stream';
         state.playing = true;
         state.source = built.description;
         state.volumeDb = volumeDb;
-        state.ptpExperiment = ptp;
         state.startedAt = Date.now();
         state.error = null;
         state.built = built;
@@ -292,15 +276,13 @@ export function registerAudioChannels(context: ChannelContext): void {
 
         push(request.deviceId);
 
-        const running = ptp
-            ? streamOverPtp(discovered, state, built, volumeDb, credentials)
-            : (receiver ?? mediaOf(request.deviceId)).streamAudio(built.source, {volume: fractionOf(volumeDb)}).then(playback => {
-                if (state.generation === generation) {
-                    state.audioPlayback = playback;
-                }
+        const running = (receiver ?? mediaOf(request.deviceId)).streamAudio(built.source, {volume: fractionOf(volumeDb)}).then(playback => {
+            if (state.generation === generation) {
+                state.audioPlayback = playback;
+            }
 
-                return playback.ended;
-            });
+            return playback.ended;
+        });
 
         running.then(
             () => finish(request.deviceId, null, generation),
@@ -311,13 +293,7 @@ export function registerAudioChannels(context: ChannelContext): void {
     handle('audio:stopStream', request => {
         const state = stateOf(request.deviceId);
         state.generation++;
-
-        if (state.ptpAbort !== null) {
-            state.ptpAbort.abort();
-        } else {
-            state.audioPlayback?.stop();
-        }
-
+        state.audioPlayback?.stop();
         finish(request.deviceId, null);
     });
 
@@ -332,54 +308,4 @@ export function registerAudioChannels(context: ChannelContext): void {
 
         return result.canceled ? null : (result.filePaths[0] ?? null);
     });
-}
-
-/**
- * Streams on an AirPlay session of its own with a PTP grandmaster, independent of the device's
- * session. The SDK leaves PTP off because it produces silent playback on PTP-capable receivers.
- */
-async function streamOverPtp(discovered: DiscoveredDevice, state: AudioState, built: BuiltSource, volumeDb: number, credentials: AccessoryCredentials | undefined): Promise<void> {
-    const service = discovered.services.airplay;
-
-    if (!service) {
-        throw new Error('This device advertises no AirPlay service.');
-    }
-
-    const abort = new AbortController();
-    const master = new PtpMaster(service.address);
-
-    state.ptpAbort = abort;
-    state.ptpMaster = master;
-
-    const parent = await connect(toTarget(service), {credentials, signal: abort.signal});
-
-    try {
-        const playback = await parent.streamAudio(built.source, {volumeDb, ptpMaster: master, signal: abort.signal});
-
-        if (state.ptpAbort === abort) {
-            state.ptpPlayback = playback;
-        }
-
-        await playback.ended;
-    } finally {
-        void parent.close();
-    }
-}
-
-function ptpTelemetry(master: PtpMaster | null): PtpTelemetry | null {
-    if (master === null) {
-        return null;
-    }
-
-    return {
-        state: master.state,
-        eventPort: master.eventPort,
-        generalPort: master.generalPort,
-        clockIdentity: master.clockIdentity.toString('hex'),
-        syncsSent: master.syncsSent,
-        announcesSent: master.announcesSent,
-        announcesReceived: master.announcesReceived,
-        delayReqsReceived: master.delayReqsReceived,
-        delayRespsSent: master.delayRespsSent
-    };
 }

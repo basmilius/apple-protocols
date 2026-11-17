@@ -20,9 +20,8 @@ import { fetchInfo, type ReceiverInfo } from './info';
 import * as Proto from './mrp/proto';
 import { transientPairing, verifyPairing } from './pairing';
 import { UrlPlayback } from './playback/playback';
-import { type PtpMaster, selectTimingStrategy } from './timing';
-import { ptpClockOf } from './timing/ptp';
-import type { AirPlayTarget, ConnectOptions, PlayUrlOptions, RemoteControlChannels, RemoteControlOptions, SessionCloseReason, StreamAudioOptions } from './types';
+import { attachPtpPeer, type PtpClockLink } from './timing/ptp';
+import type { AirPlayTarget, ConnectOptions, PlayUrlOptions, RemoteControlChannels, RemoteControlOptions, SessionCloseReason, StreamAudioOptions, TimingProtocol } from './types';
 import { getMacAddress, interfaceAddresses, randomInt64 } from './utils';
 
 /**
@@ -66,7 +65,7 @@ type SessionParts = {
     readonly control: ControlChannel;
     readonly keys: AccessoryKeys;
     readonly info: ReceiverInfo;
-    readonly ptpMaster?: PtpMaster;
+    readonly timingProtocol: TimingProtocol;
 };
 
 /**
@@ -75,6 +74,7 @@ type SessionParts = {
  * an MFi receiver, `POST /auth-setup`.
  *
  * @throws {ConnectionClosedError} When the signal aborts during the handshake.
+ * @throws {SetupError} When a PTP node was given that cannot serve the receiver, and no timing server.
  * @throws {CredentialsError} When the receiver refuses a transient pairing and needs a PIN pairing.
  * @throws {PairingError} When pairing fails.
  */
@@ -82,7 +82,7 @@ export async function connect(target: AirPlayTarget, options: ConnectOptions = {
     return await establish(target, options);
 }
 
-async function establish(target: AirPlayTarget, options: ConnectOptions, ptpMaster?: PtpMaster): Promise<AirPlaySession> {
+async function establish(target: AirPlayTarget, options: ConnectOptions): Promise<AirPlaySession> {
     const signal = options.signal;
 
     if (signal?.aborted) {
@@ -99,6 +99,7 @@ async function establish(target: AirPlayTarget, options: ConnectOptions, ptpMast
         await control.connect();
 
         const info = await fetchInfo(control, context);
+        const timingProtocol = await selectTiming(options, info.features, context);
         const keys = options.credentials
             ? await verifyPairing(control, context, options.credentials)
             : await transientPairing(control, context);
@@ -117,7 +118,7 @@ async function establish(target: AirPlayTarget, options: ConnectOptions, ptpMast
             }
         }
 
-        return new AirPlaySession({target, options, context, control, keys, info, ptpMaster});
+        return new AirPlaySession({target, options, context, control, keys, info, timingProtocol});
     } catch (err) {
         control.destroy();
 
@@ -125,6 +126,42 @@ async function establish(target: AirPlayTarget, options: ConnectOptions, ptpMast
     } finally {
         signal?.removeEventListener('abort', interrupt);
     }
+}
+
+/**
+ * PTP when the node holds ports 319 and 320 and the receiver advertises `SupportsPTP`, otherwise
+ * NTP when a timing server was given, otherwise no timing.
+ *
+ * @throws {SetupError} When a PTP node was given that cannot serve this receiver and there is no timing server to fall back on.
+ */
+async function selectTiming(options: ConnectOptions, features: bigint, context: Context): Promise<TimingProtocol> {
+    let reason: string | undefined;
+
+    if (options.ptp && !hasFeatureFlag(features, AirPlayFeatureFlags.SupportsPTP)) {
+        reason = 'This receiver does not advertise PTP.';
+    } else if (options.ptp) {
+        try {
+            await options.ptp.listen();
+
+            return 'ptp';
+        } catch (err) {
+            reason = err instanceof Error ? err.message : String(err);
+        }
+    }
+
+    if (options.timing) {
+        if (reason) {
+            context.logger.debug('[protocol]', `${reason} Using NTP timing instead.`);
+        }
+
+        return 'ntp';
+    }
+
+    if (reason) {
+        throw new SetupError(`${reason} Pass a timing server to fall back on NTP.`);
+    }
+
+    return 'none';
 }
 
 /**
@@ -215,15 +252,21 @@ export class AirPlaySession extends EventEmitter<EventMap> {
         return this.#target;
     }
 
+    /** The timing every SETUP of this session announces, chosen after `/info`. */
+    get timingProtocol(): TimingProtocol {
+        return this.#timingProtocol;
+    }
+
     readonly #context: Context;
     readonly #control: ControlChannel;
     readonly #controller: AbortController = new AbortController();
     readonly #keys: AccessoryKeys;
     readonly #options: ConnectOptions;
-    readonly #ptpMaster?: PtpMaster;
     readonly #sessionUUID: string = randomUUID().toUpperCase();
     readonly #target: AirPlayTarget;
+    readonly #timingProtocol: TimingProtocol;
     #closeReason?: SessionCloseReason;
+    #clock?: PtpClockLink;
     #info: ReceiverInfo;
     #keepalive?: NodeJS.Timeout;
     #remote?: RemoteControlChannels;
@@ -238,8 +281,8 @@ export class AirPlaySession extends EventEmitter<EventMap> {
         this.#info = parts.info;
         this.#keys = parts.keys;
         this.#options = parts.options;
-        this.#ptpMaster = parts.ptpMaster;
         this.#target = parts.target;
+        this.#timingProtocol = parts.timingProtocol;
 
         this.#control.on('closed', (reason, error) => this.#channelClosed('control', reason, error));
 
@@ -290,6 +333,7 @@ export class AirPlaySession extends EventEmitter<EventMap> {
             await this.#control.record(this.#path);
             this.#checkpoint();
             this.#observe('event', events);
+            await this.#setPeers();
 
             const data = await this.#connectData(options.subscribe);
             this.#checkpoint();
@@ -341,7 +385,7 @@ export class AirPlaySession extends EventEmitter<EventMap> {
      * take PCM.
      *
      * @throws {PlaybackError} When the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo.
-     * @throws {SetupError} When a SETUP fails.
+     * @throws {SetupError} When the session has no timing ({@link timingProtocol} `none`) or a SETUP fails.
      */
     async streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<AudioPlayback> {
         const sourceSession = new AudioSourceSession(source);
@@ -367,7 +411,11 @@ export class AirPlaySession extends EventEmitter<EventMap> {
     }
 
     async #openAudioLink(options: AudioLinkOptions): Promise<AudioLink> {
-        const dedicated = await this.#spawn(options.signal, options.ptpMaster);
+        if (this.#timingProtocol === 'none') {
+            throw new SetupError('Streaming audio needs timing; pass `ptp` or `timing` to connect().');
+        }
+
+        const dedicated = await this.#spawn(options.signal);
 
         try {
             return await dedicated.#openAudio(options.volumeDb ?? DEFAULT_VOLUME_DB, options);
@@ -398,11 +446,7 @@ export class AirPlaySession extends EventEmitter<EventMap> {
         await this.#control.record(this.#path);
         this.#checkpoint();
         this.#observe('event', events);
-
-        if (body.timingProtocol === 'PTP') {
-            await this.#control.setPeers(this.#path, interfaceAddresses(this.#control.localAddress));
-            this.#checkpoint();
-        }
+        await this.#setPeers();
 
         // A fresh AirPlay audio session starts silent.
         await this.#control.setParameter('volume', String(volumeDb));
@@ -415,7 +459,7 @@ export class AirPlaySession extends EventEmitter<EventMap> {
             control: this.#control,
             address: this.#target.address,
             format,
-            ptp: body.timingProtocol === 'PTP' ? ptpClockOf(this.#ptpMaster) : undefined
+            ptp: this.#clock
         }, options);
 
         this.signal.addEventListener('abort', () => stream.close(), {once: true});
@@ -456,6 +500,7 @@ export class AirPlaySession extends EventEmitter<EventMap> {
         await this.#control.record(this.#path);
         this.#checkpoint();
         this.#observe('event', events);
+        await this.#setPeers();
 
         try {
             return await UrlPlayback.start({
@@ -485,40 +530,40 @@ export class AirPlaySession extends EventEmitter<EventMap> {
     }
 
     /**
-     * Fills `timingProtocol` and `timingPort`: PTP when the receiver supports it and a PTP master
-     * was given, NTP when a timing server was given, otherwise `None`.
+     * Fills the timing of the session SETUP. With PTP it names our peer info and adds the receiver
+     * as a peer of the node until the session ends; with NTP it names the port of the timing server.
      */
     async #applyTiming(body: Record<string, unknown>): Promise<void> {
-        const master = this.#ptpMaster;
-
-        if (master && selectTimingStrategy(this.#info.features) === 'PTP') {
-            if (master.state === 'idle') {
-                await master.start();
-            }
-
-            // A PTP sender names itself as a timing peer instead of a timing port; the receiver answers with its own peer info.
-            const peer = {
-                ID: this.#sessionUUID.toUpperCase(),
-                DeviceType: 0,
-                SupportsClockPortMatchingOverride: true
-            };
-
-            body.timingProtocol = 'PTP';
-            body.timingPeerInfo = peer;
-            body.timingPeerList = [peer];
-            body.asyncPTPClockConfig = true;
+        if (this.#timingProtocol === 'none') {
+            body.timingProtocol = 'None';
 
             return;
         }
 
-        if (this.#options.timing) {
+        if (this.#timingProtocol === 'ntp') {
             body.timingPort = this.#options.timing.port;
             body.timingProtocol = 'NTP';
 
             return;
         }
 
-        body.timingProtocol = 'None';
+        this.#clock ??= await attachPtpPeer(this.#options.ptp, this.#target.address, this.#control.localAddress, this.signal);
+
+        // A PTP sender names itself as a timing peer instead of a timing port; the receiver answers with its own peer info.
+        body.timingProtocol = 'PTP';
+        body.timingPeerInfo = this.#clock.peerInfo;
+        body.timingPeerList = [this.#clock.peerInfo];
+        body.asyncPTPClockConfig = true;
+    }
+
+    /** After RECORD, a PTP session sends the addresses its clock answers on, as every connection of a sender does. */
+    async #setPeers(): Promise<void> {
+        if (!this.#clock) {
+            return;
+        }
+
+        await this.#control.setPeers(this.#path, interfaceAddresses(this.#control.localAddress));
+        this.#checkpoint();
     }
 
     #assertOpen(): void {
@@ -626,13 +671,6 @@ export class AirPlaySession extends EventEmitter<EventMap> {
         this.#stopKeepalive();
         this.#controller.abort(new ConnectionClosedError(`AirPlay session closed (${reason}).`));
         this.#control.destroy();
-
-        try {
-            this.#ptpMaster?.stop();
-        } catch (err) {
-            this.#context.logger.warn('[protocol]', 'Error stopping PTP master', err);
-        }
-
         this.emit('closed', reason, error);
     }
 
@@ -709,14 +747,14 @@ export class AirPlaySession extends EventEmitter<EventMap> {
     }
 
     /** A new connection to the same receiver with the same credentials and timing, ending with this session. */
-    async #spawn(signal?: AbortSignal, ptpMaster?: PtpMaster): Promise<AirPlaySession> {
+    async #spawn(signal?: AbortSignal): Promise<AirPlaySession> {
         this.#assertOpen();
 
         return await establish(this.#target, {
             ...this.#options,
             context: this.#context,
             signal: signal ? AbortSignal.any([this.signal, signal]) : this.signal
-        }, ptpMaster);
+        });
     }
 
     /**

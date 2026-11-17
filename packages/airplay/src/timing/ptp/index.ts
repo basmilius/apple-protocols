@@ -34,6 +34,9 @@ const MASTER_SETTLE_MS = 2500;
 /** The longest a stream waits for the timeline to settle. */
 const SETTLE_TIMEOUT_MS = 5000;
 
+/** Sync origins of the grandmaster kept to recognize a DelayResp that refers to one. */
+const SYNC_ORIGIN_COUNT = 16;
+
 /** IANA event port for PTP (Sync, DelayReq). */
 const EVENT_PORT = 319;
 
@@ -50,10 +53,21 @@ const GENERAL_PORT = 320;
  */
 export type PtpMasterState = 'idle' | 'master' | 'slave' | 'stopped';
 
+/**
+ * How the wait for a settled timeline ended.
+ *
+ * - `slave`: we follow a grandmaster and its offset is known.
+ * - `master`: we lead, and no receiver announced a better clock in time.
+ * - `stopped`: the master stopped.
+ * - `aborted`: the signal fired.
+ * - `timeout`: neither happened within the settle timeout.
+ */
+export type PtpSettleResult = 'slave' | 'master' | 'stopped' | 'aborted' | 'timeout';
+
 /** What an audio stream needs from a {@link PtpMaster}: the timeline, and a wait until it settled. */
 export type PtpClockLink = {
     readonly timeline: PtpTimeline;
-    settled(signal?: AbortSignal): Promise<void>;
+    settled(signal?: AbortSignal): Promise<PtpSettleResult>;
 };
 
 /** Package-internal: the timeline of a master, without a public method for it. */
@@ -141,6 +155,8 @@ export class PtpMaster {
     #lastAnnounceAt: number = 0;
     #pendingSync?: { sequenceId: number; receivedNs: bigint };
     #pendingDelayReq?: { sequenceId: number; sentNs: bigint };
+    #syncOrigins: bigint[] = [];
+    #delayRespOnSync: boolean = false;
     #syncsSent: number = 0;
     #announcesSent: number = 0;
     #delayReqsReceived: number = 0;
@@ -293,8 +309,16 @@ export class PtpMaster {
                     return;
                 }
 
+                const origin = toNanoseconds(decoded.body.preciseOriginTimestamp);
+
                 this.#pendingSync = undefined;
-                this.#timeline.addSync(toNanoseconds(decoded.body.preciseOriginTimestamp) + scaledToNanoseconds(decoded.header.correctionField), sync.receivedNs);
+                this.#syncOrigins.push(origin);
+
+                if (this.#syncOrigins.length > SYNC_ORIGIN_COUNT) {
+                    this.#syncOrigins.shift();
+                }
+
+                this.#timeline.addSync(origin + scaledToNanoseconds(decoded.header.correctionField), sync.receivedNs);
                 break;
             }
 
@@ -306,7 +330,13 @@ export class PtpMaster {
                 }
 
                 this.#pendingDelayReq = undefined;
-                this.#timeline.addDelay(request.sentNs, toNanoseconds(decoded.body.receiveTimestamp) - scaledToNanoseconds(decoded.header.correctionField));
+
+                const receivedNs = this.#delayRespReceiveTime(toNanoseconds(decoded.body.receiveTimestamp), scaledToNanoseconds(decoded.header.correctionField));
+
+                if (receivedNs !== null) {
+                    this.#timeline.addDelay(request.sentNs, receivedNs);
+                }
+
                 break;
             }
         }
@@ -348,8 +378,31 @@ export class PtpMaster {
         this.#lastAnnounceAt = performance.now();
         this.#pendingSync = undefined;
         this.#pendingDelayReq = undefined;
+        this.#syncOrigins = [];
+        this.#delayRespOnSync = false;
         this.#timeline.follow(Buffer.from(body.grandmasterIdentity));
         this.#delayReqTimer = setInterval(() => this.#sendDelayReq(), DELAY_REQ_INTERVAL_MS);
+    }
+
+    /**
+     * When the grandmaster received our DelayReq, on its clock. A Sonos follows IEEE 1588: the
+     * receive time minus the correction. A HomePod puts the precise origin of its last Sync in the
+     * receive time and the time since then in the correction, so the two add up. Once a receive
+     * time equals a Sync origin, the grandmaster counts as one that adds.
+     *
+     * @returns Null for a receive time of zero, which a HomePod sends before its first Sync.
+     */
+    #delayRespReceiveTime(receiveNs: bigint, correctionNs: bigint): bigint | null {
+        if (receiveNs === 0n) {
+            return null;
+        }
+
+        if (!this.#delayRespOnSync && this.#syncOrigins.includes(receiveNs)) {
+            this.#delayRespOnSync = true;
+            this.#logger.debug(`Grandmaster ${this.#grandmasterAddress} times its DelayResp from its last Sync`);
+        }
+
+        return this.#delayRespOnSync ? receiveNs + correctionNs : receiveNs - correctionNs;
     }
 
     #isGrandmaster(sourcePortIdentity: Buffer): boolean {
@@ -373,26 +426,32 @@ export class PtpMaster {
      * offset is known, as grandmaster once a receiver had time to announce a
      * better clock. Gives up waiting after {@link SETTLE_TIMEOUT_MS}.
      */
-    async #settled(signal?: AbortSignal): Promise<void> {
+    async #settled(signal?: AbortSignal): Promise<PtpSettleResult> {
         const deadline = performance.now() + SETTLE_TIMEOUT_MS;
 
-        while (performance.now() < deadline && !signal?.aborted) {
+        while (performance.now() < deadline) {
+            if (signal?.aborted) {
+                return 'aborted';
+            }
+
             if (this.#state === 'slave' && this.#timeline.isReady) {
-                return;
+                return 'slave';
             }
 
             if (this.#state === 'master' && performance.now() - this.#masterSince >= MASTER_SETTLE_MS) {
-                return;
+                return 'master';
             }
 
             if (this.#state === 'stopped') {
-                return;
+                return 'stopped';
             }
 
             await waitFor(50);
         }
 
-        this.#logger.warn(`PTP timeline did not settle within ${SETTLE_TIMEOUT_MS} ms (state=${this.#state})`);
+        this.#logger.warn(`PTP timeline did not settle within ${SETTLE_TIMEOUT_MS} ms (state=${this.#state}, samples=${this.#timeline.sampleCount})`);
+
+        return 'timeout';
     }
 
     #stopTimers(): void {

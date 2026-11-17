@@ -1,8 +1,8 @@
-/** Offset samples kept for the filter: two seconds at the Sync rate. */
-const SAMPLE_COUNT = 16;
+/** Offset samples kept for the filter: two seconds, as every Sync and every DelayResp adds one. */
+const SAMPLE_COUNT = 32;
 
-/** Samples needed before the offset counts as known. */
-const READY_SAMPLES = 4;
+/** Samples needed before the offset counts as known: enough for one without event loop delay. */
+const READY_SAMPLES = 12;
 
 type Sample = {
     readonly offset: bigint;
@@ -14,6 +14,7 @@ type Sample = {
  * local PTP clock and that grandmaster. As grandmaster ourselves the offset is zero. As a slave the
  * offset comes from Sync, FollowUp, DelayReq and DelayResp, and the sample with the shortest path
  * delay of the last {@link SAMPLE_COUNT} wins, because event loop latency only ever adds delay.
+ * For the same reason a sample with a negative delay is wrong and does not count.
  */
 export class PtpTimeline {
     /** The clock identity of the grandmaster, the clock ID in an RTCP time announce. */
@@ -26,21 +27,19 @@ export class PtpTimeline {
         return this.#isMaster || this.#samples.length >= READY_SAMPLES;
     }
 
+    /** Samples in the filter, at most {@link SAMPLE_COUNT}. */
+    get sampleCount(): number {
+        return this.#samples.length;
+    }
+
+    /** Path delay of the sample the offset comes from, in nanoseconds; null without one. */
+    get delay(): bigint | null {
+        return this.#best()?.delay ?? null;
+    }
+
     /** Local clock minus grandmaster clock, in nanoseconds. */
     get offset(): bigint {
-        if (this.#isMaster || this.#samples.length === 0) {
-            return 0n;
-        }
-
-        let best = this.#samples[0];
-
-        for (const sample of this.#samples) {
-            if (sample.delay < best.delay) {
-                best = sample;
-            }
-        }
-
-        return best.offset;
+        return this.#best()?.offset ?? 0n;
     }
 
     #grandmasterIdentity: Buffer;
@@ -100,14 +99,36 @@ export class PtpTimeline {
         this.#slaveToMaster = undefined;
     }
 
+    #best(): Sample | null {
+        if (this.#isMaster || this.#samples.length === 0) {
+            return null;
+        }
+
+        let best = this.#samples[0];
+
+        for (const sample of this.#samples) {
+            if (sample.delay < best.delay) {
+                best = sample;
+            }
+        }
+
+        return best;
+    }
+
     #sample(): void {
         if (this.#isMaster || this.#masterToSlave === undefined || this.#slaveToMaster === undefined) {
             return;
         }
 
+        const delay = (this.#masterToSlave + this.#slaveToMaster) / 2n;
+
+        if (delay < 0n) {
+            return;
+        }
+
         this.#samples.push({
             offset: (this.#masterToSlave - this.#slaveToMaster) / 2n,
-            delay: (this.#masterToSlave + this.#slaveToMaster) / 2n
+            delay
         });
 
         if (this.#samples.length > SAMPLE_COUNT) {

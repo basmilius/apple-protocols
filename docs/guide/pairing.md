@@ -82,6 +82,25 @@ const tv = new AppleTV({address: '192.168.1.20'}, {credentials: Credentials.from
 
 An `AppleTV` without credentials still connects. AirPlay pairs transiently, which gives remote keys, now playing, playback and volume. Companion Link stays `off` with a `CredentialsError` in `status.companionLink.error`, and the device reports `degraded`. Apps, accounts, power state, system settings and touch then never work.
 
+## Pairings on the device
+
+A device keeps a list of the controllers paired with it. A connected `AppleTV` or `HomePod` reads it over AirPlay with `listPairings()`, and `removePairing(identifier)` removes one:
+
+```ts
+import { AppleTV, Credentials } from '@apple-protocols/devices';
+
+declare const stored: string;
+
+const tv = new AppleTV({address: '192.168.1.20'}, {credentials: Credentials.parse(stored)});
+await tv.connect();
+
+for (const peer of await tv.listPairings()) {
+    console.log(peer.identifier, peer.permissions);
+}
+```
+
+The device decides who may ask, and refuses with a `TLV8PairingError`. Removing the pairing behind your own `credentials` makes them useless, so check the identifier first.
+
 ## Credentials that stopped working
 
 When the user removes the pairing on the Apple TV, pair-verify fails. The device keeps retrying on its schedule, and the error sits in `status.airplay.error` or `status.companionLink.error`. Check for a `PairingError` there and offer to pair again:

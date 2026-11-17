@@ -1,3 +1,5 @@
+import type { PairResumeCache } from './resume';
+
 /** The HAP pairing message a controller sends: M1, M3 or M5. */
 export type PairingStep = 'm1' | 'm3' | 'm5';
 
@@ -54,4 +56,10 @@ export type ControllerResolver = (pairingId: string) => Buffer | undefined;
 export type PairingOptions = {
     /** AES-128-CTR instead of ChaCha20-Poly1305 for the encrypted sub-TLVs, for legacy devices. */
     readonly useAes?: boolean;
+};
+
+/** Options of `PairVerify` and `PairVerifyServer`. */
+export type PairVerifyOptions = PairingOptions & {
+    /** Remembers each verified session, so a later pair-verify with the same peer can resume it. */
+    readonly resumeCache?: PairResumeCache;
 };

@@ -6,7 +6,8 @@ import { AuthenticationError, PairingError } from '../errors';
 import { type Context, DEFAULT_CLIENT_NAME } from '../transport';
 import { decodeTlv, deriveControlKeys, deriveKey, pairingCipher } from './cipher';
 import { TRANSIENT_PAIRING_PIN } from './const';
-import type { AccessoryCredentials, AccessoryKeys, PairingOptions, PairingTransport } from './types';
+import { decodeSessionId, deriveResumeKey, encodeSessionId, type PairResumeCache, type PairResumeSession, verifySessionId } from './resume';
+import type { AccessoryCredentials, AccessoryKeys, PairingOptions, PairingTransport, PairVerifyOptions } from './types';
 
 /**
  * Runs HAP pair-setup as the controller, with SRP-6a followed by an Ed25519 identity exchange.
@@ -188,16 +189,28 @@ export class PairSetup {
 /**
  * Runs HAP pair-verify as the controller. An ephemeral Curve25519 exchange proves both long-term
  * identities from an earlier pair-setup, so every session gets fresh keys without the PIN.
+ *
+ * With a {@link PairResumeCache} it resumes the last session with the same accessory instead, in
+ * one round trip. An accessory that no longer knows the session answers the resume request with a
+ * pair-verify M2, and the verify continues from there.
  */
 export class PairVerify {
+    /** Whether the last {@link start} resumed a session instead of running a full pair-verify. */
+    get resumed(): boolean {
+        return this.#resumed;
+    }
+
     readonly #context: Context;
     readonly #ephemeralKeyPair: KeyPair;
+    readonly #resumeCache: PairResumeCache | undefined;
     readonly #transport: PairingTransport;
     readonly #useAes: boolean;
+    #resumed = false;
 
-    constructor(context: Context, transport: PairingTransport, options: PairingOptions = {}) {
+    constructor(context: Context, transport: PairingTransport, options: PairVerifyOptions = {}) {
         this.#context = context;
         this.#ephemeralKeyPair = Curve25519.generateKeyPair();
+        this.#resumeCache = options.resumeCache;
         this.#transport = transport;
         this.#useAes = options.useAes ?? false;
     }
@@ -209,10 +222,27 @@ export class PairVerify {
      * @throws {AuthenticationError} If the accessory's identity does not match the credentials.
      */
     async start(credentials: AccessoryCredentials): Promise<AccessoryKeys> {
-        const m1 = await this.#m1();
+        this.#resumed = false;
+
+        const session = this.#resumeCache?.findByPeer(credentials.accessoryIdentifier);
+        const m1 = session ? await this.#resume(credentials, session) : await this.#m1();
+
+        if (Buffer.isBuffer(m1)) {
+            this.#resumed = true;
+
+            return {
+                accessoryToControllerKey: Buffer.alloc(0),
+                controllerToAccessoryKey: Buffer.alloc(0),
+                pairingId: credentials.pairingId,
+                sharedSecret: m1
+            };
+        }
+
         const m2 = await this.#m2(credentials.accessoryIdentifier, credentials.accessoryLongTermPublicKey, m1);
 
         await this.#m3(credentials.pairingId, credentials.secretKey, m2);
+
+        this.#resumeCache?.save(credentials.accessoryIdentifier, verifySessionId(m2.sharedSecret), m2.sharedSecret);
 
         return {
             accessoryToControllerKey: Buffer.alloc(0),
@@ -234,6 +264,59 @@ export class PairVerify {
             encryptedData: data.get(TLV8.Value.EncryptedData),
             serverPublicKey: data.get(TLV8.Value.PublicKey)
         };
+    }
+
+    /**
+     * Sends a resume request and resolves the new shared secret, or the pair-verify M2 with which
+     * an accessory answers when it no longer knows the session.
+     *
+     * @throws {AuthenticationError} If the accessory's resume response does not decrypt.
+     */
+    async #resume(credentials: AccessoryCredentials, session: PairResumeSession): Promise<Buffer | VerifyM1> {
+        const publicKey = Buffer.from(this.#ephemeralKeyPair.publicKey);
+        const requestKey = deriveResumeKey(session.sharedSecret, publicKey, session.sessionId, 'Pair-Resume-Request-Info');
+        const requestCipher = pairingCipher('Pair-Verify', session.sharedSecret, requestKey, false);
+
+        const response = await this.#transport(TLV8.encode([
+            [TLV8.Value.State, TLV8.State.M1],
+            [TLV8.Value.Method, TLV8.Method.PairResume],
+            [TLV8.Value.SessionID, encodeSessionId(session.sessionId)],
+            [TLV8.Value.EncryptedData, requestCipher.seal('PR-Msg01', Buffer.alloc(0))],
+            [TLV8.Value.PublicKey, publicKey]
+        ]), 'm1');
+
+        const data = decodeTlv(this.#context, response);
+
+        if (data.get(TLV8.Value.Method)?.[0] !== TLV8.Method.PairResume) {
+            this.#context.logger.debug(`Pair-resume of session ${session.sessionId} refused, continuing with pair-verify.`);
+            this.#resumeCache.forget(credentials.accessoryIdentifier);
+
+            return {
+                encryptedData: data.get(TLV8.Value.EncryptedData),
+                serverPublicKey: data.get(TLV8.Value.PublicKey)
+            };
+        }
+
+        const sessionId = decodeSessionId(data.get(TLV8.Value.SessionID));
+        const encryptedData = data.get(TLV8.Value.EncryptedData);
+
+        if (sessionId === undefined || !encryptedData || encryptedData.byteLength < 16) {
+            throw new AuthenticationError('Invalid pair-resume response.');
+        }
+
+        const responseKey = deriveResumeKey(session.sharedSecret, publicKey, sessionId, 'Pair-Resume-Response-Info');
+
+        try {
+            pairingCipher('Pair-Verify', session.sharedSecret, responseKey, false).open('PR-Msg02', encryptedData);
+        } catch {
+            throw new AuthenticationError('Pair-resume response does not decrypt.');
+        }
+
+        const sharedSecret = deriveResumeKey(session.sharedSecret, publicKey, sessionId, 'Pair-Resume-Shared-Secret-Info');
+
+        this.#resumeCache.save(credentials.accessoryIdentifier, sessionId, sharedSecret);
+
+        return sharedSecret;
     }
 
     /** Derives the shared secret and verifies the accessory's signed identity. Sends nothing. */

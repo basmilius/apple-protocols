@@ -44,6 +44,7 @@ function describe(address: string, services: Services): DiscoveredDevice {
         id: primary.id,
         name: primary.fqdn,
         address,
+        addresses: [...new Set([services.airplay, services.companionLink, services.raop].flatMap((result) => result?.addresses ?? []))],
         model: lookupDeviceModel(modelName),
         modelName,
         family: familyOf(modelName),

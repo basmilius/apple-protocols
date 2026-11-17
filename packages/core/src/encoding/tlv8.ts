@@ -32,7 +32,8 @@ export const Method = {
     PairVerify: 0x02,
     AddPairing: 0x03,
     RemovePairing: 0x04,
-    ListPairing: 0x05
+    ListPairing: 0x05,
+    PairResume: 0x06
 } as const;
 
 /**
@@ -67,9 +68,11 @@ export const Value = {
     Permissions: 0x0B,
     FragmentData: 0x0C,
     FragmentLast: 0x0D,
+    SessionID: 0x0E,
 
     Name: 0x11,
-    Flags: 0x13
+    Flags: 0x13,
+    Separator: 0xFF
 } as const;
 
 /** Throws the {@link TLV8PairingError} for the error or back-off in a decoded pairing response. */

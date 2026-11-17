@@ -77,9 +77,9 @@ The subpath exports namespaces and two types. Acronyms stay in capitals: `AES`, 
 | `mdnsMulticast(services: string[], timeout = 4): Promise<MdnsService[]>` | Timeout in seconds |
 | `mdnsUnicast(hosts: string[], services: string[], timeout = 4, wakePorts = []): Promise<MdnsService[]>` | |
 | `class MdnsResponder` | `constructor(logger: Logger, service: AdvertisedService, address?: string)`; `start()`, `stop()`, static `localAddress()` |
-| type `DiscoveryResult` | `{id: string; fqdn: string; address: string; txt: Readonly<Record<string, string>>; service: {port: number; protocol: 'tcp' \| 'udp'; type: string}}`. The model identifier sits in `txt.model` or `txt.am` |
+| type `DiscoveryResult` | `{id: string; fqdn: string; address: string; addresses: readonly string[]; txt: Readonly<Record<string, string>>; service: {port: number; protocol: 'tcp' \| 'udp'; type: string}}`. `address` is the first of `addresses`: IPv4 first, then routable IPv6, then link-local IPv6 with its `%zone`. The model identifier sits in `txt.model` or `txt.am` |
 | type `DiscoverOptions` | `{useCache?: boolean}`; reuses a scan younger than 30 seconds, default true. The one definition the protocol packages and devices share |
-| type `MdnsService` | `{name; type; address; port; properties: Record<string, string>}` |
+| type `MdnsService` | `{name; type; address; addresses: readonly string[]; port; properties: Record<string, string>}` |
 | type `AdvertisedService` | `{instance; type; host; port; txt}` |
 
 ## @apple-protocols/core/encoding
@@ -99,9 +99,14 @@ The subpath exports namespaces and two types. Acronyms stay in capitals: `AES`, 
 | Export | Description |
 | --- | --- |
 | `class PairSetup` | `constructor(context: Context, transport: PairingTransport, options?: PairingOptions)`; `start()`, `pin(askPin): Promise<AccessoryCredentials>`, `transient(): Promise<AccessoryKeys>`, `m1()` to `m6()` |
-| `class PairVerify` | `constructor(context, transport, options?)`; `start(credentials: AccessoryCredentials): Promise<AccessoryKeys>` |
+| `class PairVerify` | `constructor(context, transport, options?: PairVerifyOptions)`; `start(credentials: AccessoryCredentials): Promise<AccessoryKeys>`, `resumed` (the last `start()` resumed a session) |
 | `class PairSetupServer` | `constructor(context, identity: AccessoryIdentity, pin: string, options?)`; `handle(request: Buffer): Promise<Buffer>`, `controller`, `sharedSecret`, `transient` (M1 asked for a transient pairing with the fixed code; done after M4) |
-| `class PairVerifyServer` | `constructor(context, identity, resolveController: ControllerResolver, options?)`; `handle(request)`, `pairingId`, `sharedSecret` |
+| `class PairVerifyServer` | `constructor(context, identity, resolveController: ControllerResolver, options?: PairVerifyOptions)`; `handle(request)`, `pairingId`, `resumed`, `sharedSecret` |
+| `class PairResumeCache` | `constructor(options?: PairResumeCacheOptions)`; `findByPeer(peer)`, `findBySessionId(sessionId: bigint)`, `save(peer, sessionId, sharedSecret): PairResumeSession`, `forget(peer)`, `remove(sessionId)`, `clear()`. In memory, one session per peer |
+| `PAIR_RESUME_TTL` | `172800000`: a resume session lasts 48 hours (milliseconds) |
+| `PAIR_RESUME_MAX_SESSIONS` | `8`: a cache drops its oldest session beyond this |
+| `listPairings(context, transport: PairingTransport): Promise<PairingPeer[]>` | M1 with method 5; the M2 lists identifier, public key and permissions per pairing, separated by TLV `0xFF`. Throws `TLV8PairingError` on an error TLV |
+| `removePairing(context, transport, identifier: string): Promise<void>` | M1 with method 4 and the identifier. Throws `TLV8PairingError` on an error TLV |
 | `generateAccessoryIdentity(): AccessoryIdentity` | A random identifier and a new Ed25519 key pair |
 | `deriveControlKeys(sharedSecret: Buffer): {accessoryToControllerKey: Buffer; controllerToAccessoryKey: Buffer}` | |
 | `TRANSIENT_PAIRING_PIN` | `'3939'` |
@@ -109,8 +114,12 @@ The subpath exports namespaces and two types. Acronyms stay in capitals: `AES`, 
 | type `AccessoryKeys` | `{pairingId; sharedSecret; accessoryToControllerKey; controllerToAccessoryKey}`, all `Buffer` |
 | type `AccessoryIdentity` | `{identifier: string; publicKey: Buffer; secretKey: Buffer}` |
 | type `PairedController` | `{identifier: string; longTermPublicKey: Buffer}` |
+| type `PairingPeer` | `{identifier: string; publicKey: Buffer; permissions: number}` |
 | type `ControllerResolver` | `(pairingId: string) => Buffer \| undefined` |
 | type `PairingOptions` | `{useAes?: boolean}` |
+| type `PairVerifyOptions` | `PairingOptions & {resumeCache?: PairResumeCache}` |
+| type `PairResumeCacheOptions` | `{ttl?: number; maxSessions?: number}` |
+| type `PairResumeSession` | `{peer: string; sessionId: bigint; sharedSecret: Buffer; expiresAt: number}` (`expiresAt` on the `performance.now()` clock) |
 | type `PairingStep` | `'m1' \| 'm3' \| 'm5'` |
 | type `PairingTransport` | `(payload: Buffer, step: PairingStep) => Promise<Buffer>` |
 

@@ -1,8 +1,13 @@
-import { createSocket, type Socket as UdpSocket } from 'node:dgram';
-import { createConnection } from 'node:net';
+import { createSocket, type RemoteInfo, type Socket as UdpSocket } from 'node:dgram';
+import { createConnection, isIPv6 } from 'node:net';
+import { networkInterfaces } from 'node:os';
+import { formatIPv6, interfaceOf, isLinkLocal, sortAddresses, withoutZone } from './address';
 
 /** The IPv4 multicast address of mDNS, from RFC 6762. */
 const MDNS_ADDRESS = '224.0.0.251';
+
+/** The IPv6 link-local multicast address of mDNS, from RFC 6762. */
+const MDNS_ADDRESS_IPV6 = 'ff02::fb';
 
 const MDNS_PORT = 5353;
 const QUERY_ID = 0x35FF;
@@ -24,7 +29,13 @@ const QueryType = {
 export type MdnsService = {
     readonly name: string;
     readonly type: string;
+
+    /** The preferred address, the first of {@link addresses}. */
     readonly address: string;
+
+    /** Every A and AAAA address of the host, IPv4 first; a link-local IPv6 address carries its `%zone`. */
+    readonly addresses: readonly string[];
+
     readonly port: number;
     readonly properties: Record<string, string>;
 };
@@ -314,17 +325,10 @@ function decodeResource(buf: Buffer, offset: number): [DnsResource, number] | nu
 
             break;
 
-        case QueryType.AAAA: {
-            const parts: string[] = [];
-
-            for (let i = 0; i < 8; i++) {
-                parts.push(buf.readUInt16BE(rdOffset + i * 2).toString(16));
-            }
-
-            rdata = parts.join(':');
+        case QueryType.AAAA:
+            rdata = formatIPv6(buf, rdOffset);
 
             break;
-        }
 
         case QueryType.PTR: {
             const [name] = decodeQName(buf, rdOffset);
@@ -408,7 +412,7 @@ export function decodeDnsResponse(buf: Buffer): { header: DnsHeader; answers: Dn
  * Collects the records of several mDNS responses and joins their PTR, SRV, TXT and A records
  * into {@link MdnsService} values.
  */
-class ServiceCollector {
+export class ServiceCollector {
     /** The instance names per service type, from PTR records. */
     readonly #ptrMap = new Map<string, Set<string>>();
 
@@ -418,13 +422,20 @@ class ServiceCollector {
     /** The TXT properties per instance name. */
     readonly #txtMap = new Map<string, Record<string, string>>();
 
-    /** The IPv4 address per hostname, from A records. */
-    readonly #addressMap = new Map<string, string>();
+    /** The addresses per hostname, from A and AAAA records. */
+    readonly #addressMap = new Map<string, Set<string>>();
 
     /**
-     * Sorts answer and additional records into the maps by record type.
+     * Sorts answer and additional records into the maps by record type. A link-local AAAA address
+     * gets `zone`, the interface the response came in on, and is dropped without one.
      */
-    addRecords(answers: DnsResource[], resources: DnsResource[]): void {
+    addRecords(answers: DnsResource[], resources: DnsResource[], zone?: string): void {
+        const addAddress = (hostname: string, address: string): void => {
+            const addresses = this.#addressMap.get(hostname) ?? new Set();
+            addresses.add(address);
+            this.#addressMap.set(hostname, addresses);
+        };
+
         for (const record of [...answers, ...resources]) {
             switch (record.qtype) {
                 case QueryType.PTR: {
@@ -450,16 +461,28 @@ class ServiceCollector {
                     break;
 
                 case QueryType.A:
-                    this.#addressMap.set(record.qname, record.rdata as string);
+                    addAddress(record.qname, record.rdata as string);
 
                     break;
+
+                case QueryType.AAAA: {
+                    const address = record.rdata as string;
+
+                    if (!isLinkLocal(address)) {
+                        addAddress(record.qname, address);
+                    } else if (zone) {
+                        addAddress(record.qname, `${address}%${zone}`);
+                    }
+
+                    break;
+                }
             }
         }
     }
 
     /**
-     * The services that have a PTR record, an SRV record with a nonzero port and an A record
-     * for the SRV target.
+     * The services that have a PTR record, an SRV record with a nonzero port and an A or AAAA
+     * record for the SRV target.
      */
     get services(): MdnsService[] {
         const results: MdnsService[] = [];
@@ -472,9 +495,9 @@ class ServiceCollector {
                     continue;
                 }
 
-                const address = this.#addressMap.get(srv.target);
+                const addresses = sortAddresses(this.#addressMap.get(srv.target) ?? []);
 
-                if (!address) {
+                if (addresses.length === 0) {
                     continue;
                 }
 
@@ -483,7 +506,7 @@ class ServiceCollector {
                 const name = typeIndex >= 0 ? instanceQName.substring(0, typeIndex) : instanceQName;
 
                 if (!results.some(result => result.name === name && result.type === serviceType)) {
-                    results.push({ name, type: serviceType, address, port: srv.port, properties: txt });
+                    results.push({ name, type: serviceType, address: addresses[0], addresses, port: srv.port, properties: txt });
                 }
             }
         }
@@ -521,7 +544,7 @@ export function mdnsUnicast(hosts: string[], services: string[], timeout: number
     return new Promise((resolve) => {
         const queries = createQueryPackets(services, QueryType.PTR, true);
         const collector = new ServiceCollector();
-        const socket = createSocket('udp4');
+        const sockets = new Map<'udp4' | 'udp6', UdpSocket>();
         let resolved = false;
 
         const finish = () => {
@@ -532,25 +555,41 @@ export function mdnsUnicast(hosts: string[], services: string[], timeout: number
             resolved = true;
             clearInterval(interval);
 
-            try {
-                socket.close();
-            } catch {}
+            for (const socket of sockets.values()) {
+                try {
+                    socket.close();
+                } catch {}
+            }
 
             resolve(collector.services.filter(service => services.includes(service.type)));
         };
 
-        socket.on('message', (data) => {
+        const onMessage = (data: Buffer, info: RemoteInfo) => {
             try {
                 const response = decodeDnsResponse(data);
-                collector.addRecords(response.answers, response.resources);
+                const host = hosts.find(candidate => withoutZone(candidate) === withoutZone(info.address)) ?? info.address;
+
+                collector.addRecords(response.answers, response.resources, interfaceOf(host));
 
                 if (collector.services.length >= expectedCount) {
                     finish();
                 }
             } catch {}
-        });
+        };
 
-        socket.on('error', () => {});
+        const socketFor = (host: string): UdpSocket => {
+            const type = isIPv6(withoutZone(host)) ? 'udp6' : 'udp4';
+            let socket = sockets.get(type);
+
+            if (!socket) {
+                socket = createSocket(type);
+                socket.on('message', onMessage);
+                socket.on('error', () => {});
+                sockets.set(type, socket);
+            }
+
+            return socket;
+        };
 
         for (const host of hosts) {
             knock(host, wakePorts);
@@ -559,7 +598,9 @@ export function mdnsUnicast(hosts: string[], services: string[], timeout: number
         const sendQueries = () => {
             for (const host of hosts) {
                 for (const query of queries) {
-                    socket.send(query, MDNS_PORT, host);
+                    try {
+                        socketFor(host).send(query, MDNS_PORT, host, () => {});
+                    } catch {}
                 }
             }
         };
@@ -574,7 +615,8 @@ export function mdnsUnicast(hosts: string[], services: string[], timeout: number
 
 /**
  * Discovers services with multicast DNS-SD on every local interface. It binds port 5353 when
- * it can, plus one socket on a random port per interface.
+ * it can, plus one socket on a random port per IPv4 address and one per IPv6 interface, which
+ * queries `ff02::fb` on that interface.
  *
  * @param timeout - Duration in seconds.
  */
@@ -603,17 +645,23 @@ export function mdnsMulticast(services: string[], timeout: number = 4): Promise<
             resolve(collector.services.filter(service => services.includes(service.type)));
         };
 
-        const onMessage = (data: Buffer) => {
-            try {
-                const response = decodeDnsResponse(data);
-                collector.addRecords(response.answers, response.resources);
-            } catch {}
+        const destinations = new Map<UdpSocket, string>();
+
+        // The zone of a link-local AAAA record is the interface the response came in on. The
+        // shared port 5353 socket learns it from the IPv4 subnet of the sender.
+        const listen = (socket: UdpSocket, zone: string | undefined) => {
+            socket.on('message', (data: Buffer, info: RemoteInfo) => {
+                try {
+                    const response = decodeDnsResponse(data);
+                    collector.addRecords(response.answers, response.resources, zone ?? interfaceOf(info.address));
+                } catch {}
+            });
         };
 
         const addSocket = (address: string | null, port: number): Promise<UdpSocket | null> => {
             return new Promise((resolveSocket) => {
                 const socket = createSocket({ type: 'udp4', reuseAddr: true });
-                socket.on('message', onMessage);
+                listen(socket, address ? interfaceOf(address) : undefined);
 
                 socket.on('error', () => {
                     resolveSocket(null);
@@ -632,37 +680,68 @@ export function mdnsMulticast(services: string[], timeout: number = 4): Promise<
                     }
 
                     sockets.push(socket);
+                    destinations.set(socket, MDNS_ADDRESS);
                     resolveSocket(socket);
                 });
             });
         };
 
-        const getPrivateAddresses = (): string[] => {
-            try {
-                const { networkInterfaces } = require('node:os');
-                const interfaces = networkInterfaces();
-                const addresses: string[] = [];
+        const addSocketIPv6 = (name: string): Promise<UdpSocket | null> => {
+            return new Promise((resolveSocket) => {
+                const socket = createSocket({ type: 'udp6', reuseAddr: true, ipv6Only: true });
+                const scope = `::%${name}`;
+                listen(socket, name);
 
-                for (const nets of Object.values(interfaces)) {
-                    for (const net of (nets as any[])) {
-                        if (net.family === 'IPv4' && net.internal === false) {
-                            addresses.push(net.address);
-                        }
+                socket.on('error', () => {
+                    resolveSocket(null);
+                });
+
+                socket.bind(0, '::', () => {
+                    try {
+                        socket.setMulticastInterface(scope);
+                        socket.addMembership(MDNS_ADDRESS_IPV6, scope);
+                    } catch {}
+
+                    sockets.push(socket);
+                    destinations.set(socket, `${MDNS_ADDRESS_IPV6}%${name}`);
+                    resolveSocket(socket);
+                });
+            });
+        };
+
+        const localInterfaces = (): {ipv4: string[]; ipv6: string[]} => {
+            const ipv4: string[] = [];
+            const ipv6: string[] = [];
+
+            for (const [name, nets] of Object.entries(networkInterfaces())) {
+                for (const net of nets ?? []) {
+                    if (net.internal) {
+                        continue;
+                    }
+
+                    if (net.family === 'IPv4') {
+                        ipv4.push(net.address);
+                    } else if (net.family === 'IPv6' && !ipv6.includes(name)) {
+                        ipv6.push(name);
                     }
                 }
-
-                return addresses;
-            } catch {
-                return [];
             }
+
+            return {ipv4, ipv6};
         };
 
         const setup = async () => {
+            const {ipv4, ipv6} = localInterfaces();
+
             // Port 5353 receives multicast responses. Binding it can fail, as it does on Homey.
             await addSocket(null, MDNS_PORT);
 
-            for (const address of getPrivateAddresses()) {
+            for (const address of ipv4) {
                 await addSocket(address, 0);
+            }
+
+            for (const name of ipv6) {
+                await addSocketIPv6(name);
             }
 
             if (sockets.length === 0) {
@@ -675,7 +754,7 @@ export function mdnsMulticast(services: string[], timeout: number = 4): Promise<
                 for (const socket of sockets) {
                     for (const query of queries) {
                         try {
-                            socket.send(query, MDNS_PORT, MDNS_ADDRESS);
+                            socket.send(query, MDNS_PORT, destinations.get(socket), () => {});
                         } catch {}
                     }
                 }

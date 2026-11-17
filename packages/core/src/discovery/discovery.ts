@@ -81,7 +81,7 @@ export class Discovery {
      */
     async findByAddress(address: string, timeout: number = 4, wakePorts: readonly number[] = []): Promise<DiscoveryResult | null> {
         const services = await mdnsUnicast([address], [this.#service], timeout, wakePorts);
-        const match = services.find(service => service.address === address);
+        const match = services.find(service => service.addresses.includes(address));
 
         return match ? toDiscoveryResult(match) : null;
     }
@@ -150,6 +150,7 @@ function toDiscoveryResult(service: MdnsService): DiscoveryResult {
         id: `${hostname}.local`,
         fqdn: `${hostname}.local`,
         address: service.address,
+        addresses: service.addresses,
         txt,
         service: {
             port: service.port,

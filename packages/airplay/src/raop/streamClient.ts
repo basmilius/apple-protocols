@@ -5,6 +5,7 @@ import type { Context } from '@apple-protocols/core/transport';
 import type { AudioSource } from '../audio/source';
 import { AUDIO_FRAMES_PER_PACKET } from '../const';
 import type { TimingServer } from '../timing';
+import { udpTypeFor, withZoneOf } from '../utils';
 import { EMPTY_METADATA, MAX_PACKETS_COMPENSATE, PACKET_BACKLOG_SIZE, SLOW_WARNING_THRESHOLD } from './const';
 import { ControlClient } from './controlClient';
 import { AudioPacketHeader, PacketFifo } from './packets';
@@ -97,7 +98,7 @@ export class StreamClient extends EventEmitter<EventMap> {
         this.#controlClient = new ControlClient(this.#context, this.#streamContext, this.#packetBacklog);
 
         await this.#controlClient.bind(
-            this.#rtsp.connection.localIp,
+            withZoneOf(this.#rtsp.connection.localIp, this.#rtsp.connection.remoteIp),
             this.#settings.protocols.raop.controlPort
         );
 
@@ -142,7 +143,7 @@ export class StreamClient extends EventEmitter<EventMap> {
         let transport: UdpSocket | undefined;
 
         try {
-            transport = createSocket('udp4');
+            transport = createSocket(udpTypeFor(this.#rtsp.connection.remoteIp));
 
             await new Promise<void>((resolve, reject) => {
                 transport!.once('error', reject);

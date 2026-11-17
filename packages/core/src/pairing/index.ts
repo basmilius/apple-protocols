@@ -1,5 +1,11 @@
 /// <reference types="node" preserve="true" />
 export {
+    listPairings,
+    removePairing,
+    type PairingPeer
+} from './admin';
+
+export {
     deriveControlKeys
 } from './cipher';
 
@@ -11,6 +17,17 @@ export {
 export {
     TRANSIENT_PAIRING_PIN
 } from './const';
+
+export {
+    PAIR_RESUME_MAX_SESSIONS,
+    PAIR_RESUME_TTL,
+    PairResumeCache
+} from './resume';
+
+export type {
+    PairResumeCacheOptions,
+    PairResumeSession
+} from './resume';
 
 export {
     generateAccessoryIdentity,
@@ -26,5 +43,6 @@ export type {
     PairedController,
     PairingOptions,
     PairingStep,
-    PairingTransport
+    PairingTransport,
+    PairVerifyOptions
 } from './types';

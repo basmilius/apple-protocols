@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { isIPv6 } from 'node:net';
 import { networkInterfaces } from 'node:os';
 
 /**
@@ -62,18 +63,49 @@ export function parseHeaderSeqno(header: Buffer): bigint {
  * IPv6 zone suffix. Falls back to `localAddress` alone when no interface holds it.
  */
 export function interfaceAddresses(localAddress: string): string[] {
+    const local = withoutZone(localAddress);
+
     for (const iface of Object.values(networkInterfaces())) {
-        if (!iface?.some(net => net.address === localAddress)) {
+        if (!iface?.some(net => withoutZone(net.address) === local)) {
             continue;
         }
 
         const ipv4 = iface.filter(net => net.family === 'IPv4').map(net => net.address);
-        const ipv6 = iface.filter(net => net.family === 'IPv6').map(net => net.address.replace(/%.*$/, ''));
+        const ipv6 = iface.filter(net => net.family === 'IPv6').map(net => withoutZone(net.address));
 
         return [...ipv4, ...ipv6];
     }
 
-    return [localAddress];
+    return [local];
+}
+
+/** The address without its IPv6 `%zone` suffix. */
+export function withoutZone(address: string): string {
+    return address.replace(/%.*$/, '');
+}
+
+/**
+ * Gives a local link-local address the zone of the remote address it talks to. Some runtimes
+ * report a socket's local address without its zone, and a bind to it then fails.
+ */
+export function withZoneOf(localAddress: string, remoteAddress: string): string {
+    const zone = remoteAddress.indexOf('%');
+
+    if (localAddress.includes('%') || zone < 0 || !localAddress.toLowerCase().startsWith('fe80:')) {
+        return localAddress;
+    }
+
+    return localAddress + remoteAddress.slice(zone);
+}
+
+/** The UDP socket type that reaches this address. */
+export function udpTypeFor(address: string): 'udp4' | 'udp6' {
+    return isIPv6(withoutZone(address)) ? 'udp6' : 'udp4';
+}
+
+/** The host part of a URI: an IPv6 literal goes between brackets, without its zone. */
+export function uriHost(address: string): string {
+    return isIPv6(withoutZone(address)) ? `[${withoutZone(address)}]` : address;
 }
 
 /**

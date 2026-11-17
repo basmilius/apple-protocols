@@ -521,7 +521,13 @@ export type ServiceRecord = {
 export type DiscoveredDevice = {
     readonly id: string;
     readonly name: string;
+
+    /** The preferred address, IPv4 when the host has one. */
     readonly address: string;
+
+    /** Every address of the host, IPv4 first; a link-local IPv6 address carries its `%zone`. */
+    readonly addresses: readonly string[];
+
     readonly model: DeviceModel;
     readonly modelName: string;
     readonly family: DeviceFamily;

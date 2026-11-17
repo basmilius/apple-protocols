@@ -5,6 +5,7 @@ import type { Context } from '@apple-protocols/core/transport';
 import { AUDIO_FRAMES_PER_PACKET } from '../const';
 import { generateActiveRemoteId, generateDacpId, generateSessionId } from '../identifiers';
 import { type ExchangeOptions, type Method, RtspClient } from '../rtsp';
+import { udpTypeFor, uriHost, withoutZone } from '../utils';
 import type { MediaMetadata } from './types';
 
 const USER_AGENT = 'AirPlay/550.10';
@@ -115,13 +116,18 @@ function getDigestPayload(method: string, uri: string, info: DigestInfo, nonceCo
     return `Digest ${fields.join(', ')}`;
 }
 
+/** The address type and address of an SDP `o=` or `c=` line, without an IPv6 zone. */
+function sdpAddress(address: string): string {
+    return udpTypeFor(address) === 'udp6' ? `IP6 ${withoutZone(address)}` : `IP4 ${address}`;
+}
+
 /** Builds the SDP body of the RTSP ANNOUNCE request, with CRLF line endings. */
 function buildAnnouncePayload(options: AnnouncePayloadOptions): string {
     return [
         'v=0',
-        `o=iTunes ${options.sessionId} 0 IN IP4 ${options.localIp}`,
+        `o=iTunes ${options.sessionId} 0 IN ${sdpAddress(options.localIp)}`,
         's=iTunes',
-        `c=IN IP4 ${options.remoteIp}`,
+        `c=IN ${sdpAddress(options.remoteIp)}`,
         't=0 0',
         'm=audio 0 RTP/AVP 96',
         options.alac ? 'a=rtpmap:96 AppleLossless' : `a=rtpmap:96 L16/${options.sampleRate}/${options.channels}`,
@@ -158,7 +164,7 @@ export class RaopRtspClient extends RtspClient {
 
     /** RTSP URI of this session, in the form `rtsp://<localIp>/<sessionId>`. */
     get uri(): string {
-        return `rtsp://${this.connection.localIp}/${this.#sessionId}`;
+        return `rtsp://${uriHost(this.connection.localIp)}/${this.#sessionId}`;
     }
 
     get connection(): { localIp: string; remoteIp: string } {

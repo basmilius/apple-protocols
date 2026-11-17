@@ -51,6 +51,19 @@ function rtspTransport(control: RtspClient, context: Context, path: string, hkp:
     };
 }
 
+/** Posts an admin pairing request (list, remove) as an octet-stream body on the encrypted control connection. */
+export function adminTransport(control: RtspClient, path: '/pair-list' | '/pair-remove'): PairingTransport {
+    return async (payload) => {
+        const response = await control.post(path, payload, {'Content-Type': 'application/octet-stream'});
+
+        if (response.status !== 200) {
+            throw new PairingError(`POST ${path} answered ${response.status} ${response.statusText}.`);
+        }
+
+        return Buffer.from(await response.arrayBuffer());
+    };
+}
+
 /** `/pair-pin-start` goes first for both a PIN and a transient pairing. */
 async function pinStart(control: RtspClient, context: Context, hkp: HkpMode): Promise<void> {
     const response = await control.post('/pair-pin-start', null, pairingHeaders(context, hkp));

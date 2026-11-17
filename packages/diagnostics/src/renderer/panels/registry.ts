@@ -35,7 +35,7 @@ export type PanelSection = {
 /** The sidebar of a device, in reading order: what it is, what it does, what goes over the line. */
 export const PANEL_SECTIONS: readonly PanelSection[] = [
     {title: 'Device', panels: ['overview', 'connection', 'pairing']},
-    {title: 'Control', panels: ['remote', 'nowplaying', 'playback', 'volume', 'multiroom', 'appletv']},
+    {title: 'Control', panels: ['remote', 'nowplaying', 'playback', 'volume', 'multiroom', 'appletv', 'gamepad']},
     {title: 'Streaming', panels: ['audio', 'raop']},
     {title: 'Inspect', panels: ['statistics', 'traffic', 'events', 'state', 'raw']}
 ];

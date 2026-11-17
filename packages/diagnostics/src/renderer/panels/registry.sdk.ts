@@ -1,4 +1,4 @@
-import { Gamepad2, ListTree, Music, Play, Tv, Volume2 } from 'lucide-react';
+import { Gamepad2, Joystick, ListTree, Music, Play, Tv, Volume2 } from 'lucide-react';
 import { ICONS } from '@/ui/icons';
 import type { PanelContext, PanelDefinition } from './registry';
 import { RemotePanel } from './remote/RemotePanel';
@@ -8,6 +8,7 @@ import { VolumePanel } from './volume/VolumePanel';
 import { MultiroomPanel } from './multiroom/MultiroomPanel';
 import { StatePanel } from './state/StatePanel';
 import { AppleTVPanel } from './appletv/AppleTVPanel';
+import { GamepadPanel } from './gamepad/GamepadPanel';
 
 /** A receiver only takes audio streams, so the panels that need the remote control session leave it out. */
 function hasRemoteControl(context: PanelContext): boolean {
@@ -63,5 +64,12 @@ export const SDK_PANELS: readonly PanelDefinition[] = [
         icon: Tv,
         appliesTo: context => context.device?.deviceType === 'appletv',
         component: AppleTVPanel
+    },
+    {
+        id: 'gamepad',
+        title: 'Gamepad',
+        icon: Joystick,
+        appliesTo: context => context.device?.deviceType === 'appletv',
+        component: GamepadPanel
     }
 ];

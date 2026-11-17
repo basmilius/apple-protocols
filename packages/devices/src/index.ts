@@ -55,6 +55,15 @@ export {
 } from './lifecycle/resolve';
 
 export {
+    streamAudioGroup,
+    type GroupDevice,
+    type GroupMemberOptions,
+    type GroupPlayback,
+    type GroupPlaybackEventMap,
+    type StreamAudioGroupOptions
+} from './media/group';
+
+export {
     DeviceFamily,
     DeviceModel,
     getDeviceFamily,

@@ -1,4 +1,4 @@
-import { type AudioSource, connect as connectAirPlay, type TimingServer } from '@apple-protocols/airplay';
+import { type AirPlaySession, type AudioSource, connect as connectAirPlay, type TimingServer } from '@apple-protocols/airplay';
 import { connect as connectRaop } from '@apple-protocols/airplay/raop';
 import { ConnectionClosedError, type LogSink } from '@apple-protocols/core';
 import { Context } from '@apple-protocols/core/transport';
@@ -7,6 +7,7 @@ import { lookupDeviceModel, type DeviceModel } from '../deviceModel';
 import { UnavailableError } from '../errors';
 import { logSinkOf } from '../lifecycle/log';
 import { acquireTiming, acquireTimingServer, releaseTiming, type Timing } from '../lifecycle/timing';
+import { claimAudio, releaseAudio } from '../media/claim';
 import { DEFAULT_VOLUME_DB, type MediaPlayback, toDecibels } from '../media/media';
 import { Pairing, type PairOptions } from '../pairing/pairing';
 import type { DeviceOptions, ReceiverTarget, ReceiverTransport, StreamAudioOptions } from '../types';
@@ -33,8 +34,31 @@ type Stream = {
 
 type Running = {
     readonly abort: AbortController;
+
+    /** Stops this stream when another one claims the receiver. */
+    release(): void;
+
     stop?(): void;
 };
+
+/** An AirPlay session a group stream opened on a receiver, with the timing it holds. */
+export type ReceiverGroupSession = {
+    readonly session: AirPlaySession;
+    close(): void;
+};
+
+/** Package-internal: how a group stream connects to a receiver without a public method for it. */
+const groupSessions = new WeakMap<Receiver, (signal: AbortSignal) => Promise<ReceiverGroupSession>>();
+
+/**
+ * Connects to an AirPlay receiver for a group stream, with timing of its own for as long as the
+ * session lives; `close()` ends both.
+ *
+ * @throws {UnavailableError} When there is no timing.
+ */
+export async function openReceiverGroupSession(receiver: Receiver, signal: AbortSignal): Promise<ReceiverGroupSession> {
+    return await groupSessions.get(receiver)(signal);
+}
 
 /**
  * A receiver that is neither an Apple TV nor a HomePod, such as a speaker, a TV or a Mac. It
@@ -79,6 +103,8 @@ export class Receiver {
         this.#target = target;
         this.#logSink = logSinkOf(this.#id, options);
         this.#context = new Context(this.#id, options.identity, this.#logSink);
+
+        groupSessions.set(this, signal => this.#openGroupSession(signal));
     }
 
     /**
@@ -99,12 +125,18 @@ export class Receiver {
      * @throws {UnavailableError} When there is no timing: `timing: false`, or the shared timing could not start.
      */
     async streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<MediaPlayback> {
-        this.#running?.abort.abort();
-        this.#running?.stop?.();
+        const running: Running = {
+            abort: new AbortController(),
+            release: () => {
+                running.abort.abort();
+                running.stop?.();
+            }
+        };
 
-        const running: Running = {abort: new AbortController()};
         const signal = options.signal ? AbortSignal.any([running.abort.signal, options.signal]) : running.abort.signal;
 
+        // Stops the previous stream, or takes the receiver out of a group stream.
+        claimAudio(this, running.release);
         this.#running = running;
 
         let stream: Stream;
@@ -159,6 +191,8 @@ export class Receiver {
 
     /** Ends the bookkeeping of a stream, unless a newer one took over, which then holds the timing. */
     #finish(running: Running): void {
+        releaseAudio(this, running.release);
+
         if (this.#running !== running) {
             return;
         }
@@ -167,15 +201,41 @@ export class Receiver {
         releaseTiming(this);
     }
 
-    async #streamAirPlay(source: AudioSource, timing: Timing, signal: AbortSignal, volume?: number): Promise<Stream> {
+    async #connectAirPlay(timing: Timing, signal: AbortSignal): Promise<AirPlaySession> {
         const target = this.#target;
-        const session = await this.#beforeStream(source, () => connectAirPlay(toAirPlayTarget({address: target.address, id: target.id, port: target.airplay?.port, txt: target.airplay?.txt}), {
+
+        return await connectAirPlay(toAirPlayTarget({address: target.address, id: target.id, port: target.airplay?.port, txt: target.airplay?.txt}), {
             credentials: this.#options.credentials ? accessoryCredentialsOf(this.#options.credentials) : undefined,
             context: this.#context,
             ptp: timing.ptp,
             timing: timing.timing,
             signal
-        }));
+        });
+    }
+
+    /** A group stream holds timing under a key of its own, so it never releases the timing of a stream of the receiver itself. */
+    async #openGroupSession(signal: AbortSignal): Promise<ReceiverGroupSession> {
+        const user = {};
+
+        try {
+            const session = await this.#connectAirPlay(await this.#airPlayTiming(signal, user), signal);
+
+            return {
+                session,
+                close: () => {
+                    void session.close();
+                    releaseTiming(user);
+                }
+            };
+        } catch (err) {
+            releaseTiming(user);
+
+            throw err;
+        }
+    }
+
+    async #streamAirPlay(source: AudioSource, timing: Timing, signal: AbortSignal, volume?: number): Promise<Stream> {
+        const session = await this.#beforeStream(source, () => this.#connectAirPlay(timing, signal));
 
         try {
             const playback = await session.streamAudio(source, {
@@ -220,8 +280,8 @@ export class Receiver {
      * @throws {UnavailableError} When there is no timing at all.
      * @throws {ConnectionClosedError} When the signal aborted while it started.
      */
-    async #airPlayTiming(signal: AbortSignal): Promise<Timing> {
-        const timing = await acquireTiming(this.#options.timing, this, this.#logSink);
+    async #airPlayTiming(signal: AbortSignal, user: object = this): Promise<Timing> {
+        const timing = await acquireTiming(this.#options.timing, user, this.#logSink);
 
         return available(timing.ptp || timing.timing ? timing : undefined, signal);
     }

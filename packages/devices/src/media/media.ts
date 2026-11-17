@@ -1,6 +1,7 @@
 import type { AirPlaySession, AudioSource } from '@apple-protocols/airplay';
 import { ConnectionClosedError } from '@apple-protocols/core';
 import { requireSession, UnavailableError } from '../errors';
+import { claimAudio, releaseAudio } from './claim';
 import type { PlayUrlOptions, StreamAudioOptions } from '../types';
 
 /** The volume in dB of a new audio stream without a `volume` option; it would start silent otherwise. */
@@ -147,14 +148,17 @@ export class MediaController implements MediaControl {
      */
     async streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<MediaPlayback> {
         const session = requireSession(this.#session(), 'streamAudio');
-
-        this.#audio?.abort.abort();
-        this.#audio?.playback?.stop();
-
         const running: Running = {abort: new AbortController()};
         const signal = options.signal ? AbortSignal.any([running.abort.signal, options.signal]) : running.abort.signal;
         const volumeDb = options.volume === undefined ? DEFAULT_VOLUME_DB : toDecibels(options.volume);
 
+        const stop = (): void => {
+            running.abort.abort();
+            running.playback?.stop();
+        };
+
+        // Stops the previous stream, or takes the device out of a group stream.
+        claimAudio(this, stop);
         this.#audio = running;
 
         const playback = await session.streamAudio(source, {volumeDb, signal});
@@ -166,6 +170,8 @@ export class MediaController implements MediaControl {
         }
 
         const finished = playback.ended.finally(() => {
+            releaseAudio(this, stop);
+
             if (this.#audio === running) {
                 this.#audio = undefined;
             }

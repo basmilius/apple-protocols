@@ -88,6 +88,42 @@ export type AudioStatus = {
     readonly ptp: PtpClockInfo | null;
 };
 
+export type GroupMemberRequest = {
+    readonly deviceId: string;
+
+    /** -144 mutes, 0 is the loudest the receiver accepts; -20 when omitted. */
+    readonly volumeDb?: number;
+};
+
+export type GroupStartRequest = {
+    readonly source: AudioSourceSpec;
+    readonly members: readonly GroupMemberRequest[];
+};
+
+/** `ended` after a removal or a stream of the device's own, `failed` when the member dropped out with an error. */
+export type GroupMemberState = 'joining' | 'playing' | 'ended' | 'failed';
+
+export type GroupMemberStatus = {
+    readonly deviceId: string;
+    readonly name: string;
+    readonly state: GroupMemberState;
+
+    /** The timing toward this member while it plays; null once it left. */
+    readonly timing: 'ptp' | 'ntp' | null;
+    readonly volumeDb: number;
+    readonly error: string | null;
+};
+
+export type GroupStatus = {
+    readonly playing: boolean;
+    readonly source: string | null;
+    readonly startedAt: number | null;
+    readonly error: string | null;
+
+    /** The members of the running or the last group, those that left included. */
+    readonly members: readonly GroupMemberStatus[];
+};
+
 export type RaopServiceInfo = {
     readonly id: string;
     readonly fqdn: string;
@@ -247,6 +283,13 @@ export type MediaInvokeMap = {
     'audio:status': [{ readonly deviceId: string }, AudioStatus | null];
     'audio:pickFile': [{ readonly kind: AudioSourceKind }, string | null];
 
+    'group:start': [GroupStartRequest, GroupStatus];
+    'group:add': [GroupMemberRequest, GroupStatus];
+    'group:remove': [{ readonly deviceId: string }, GroupStatus];
+    'group:setVolume': [{ readonly deviceId: string; readonly volumeDb: number }, void];
+    'group:stop': [void, void];
+    'group:status': [void, GroupStatus];
+
     'raop:services': [{ readonly rescan?: boolean }, readonly RaopServiceInfo[]];
     'raop:connect': [RaopConnectRequest, RaopStatus];
     'raop:stream': [RaopStreamRequest, void];
@@ -269,6 +312,7 @@ export type MediaInvokeMap = {
 export type MediaEventMap = {
     'pair:status': PairStatus;
     'audio:status': AudioStatus;
+    'group:status': GroupStatus;
     'raop:status': RaopStatus;
     'recovery:status': RecoveryStatus;
 };
@@ -286,6 +330,12 @@ export const MEDIA_INVOKE_CHANNELS: readonly (keyof MediaInvokeMap)[] = [
     'audio:stopStream',
     'audio:status',
     'audio:pickFile',
+    'group:start',
+    'group:add',
+    'group:remove',
+    'group:setVolume',
+    'group:stop',
+    'group:status',
     'raop:services',
     'raop:connect',
     'raop:stream',
@@ -302,4 +352,4 @@ export const MEDIA_INVOKE_CHANNELS: readonly (keyof MediaInvokeMap)[] = [
     'catalog:animatedArtwork'
 ];
 
-export const MEDIA_EVENT_CHANNELS: readonly (keyof MediaEventMap)[] = ['pair:status', 'audio:status', 'raop:status', 'recovery:status'];
+export const MEDIA_EVENT_CHANNELS: readonly (keyof MediaEventMap)[] = ['pair:status', 'audio:status', 'group:status', 'raop:status', 'recovery:status'];

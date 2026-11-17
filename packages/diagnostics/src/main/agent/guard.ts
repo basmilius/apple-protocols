@@ -65,14 +65,22 @@ export function refusal(channel: InvokeChannel, request: unknown, confirm: boole
         }
     }
 
-    if (channel === 'audio:stream') {
-        const value = body.volumeDb ?? -20;
+    if (channel === 'audio:stream' || channel === 'group:start' || channel === 'group:add' || channel === 'group:setVolume') {
+        const members = channel === 'group:start' ? body.members : [body];
 
-        if (typeof value !== 'number' || !Number.isFinite(value) || value < -144 || value > 0) {
-            return 'Audio volumeDb must be between -144 and 0 dB.';
+        if (!Array.isArray(members)) {
+            return 'A group stream needs a list of members.';
         }
 
-        volume = value === -144 ? 0 : 10 ** (value / 20);
+        for (const member of members) {
+            const value = (member as Record<string, unknown> | null)?.volumeDb ?? (channel === 'group:setVolume' ? undefined : -20);
+
+            if (typeof value !== 'number' || !Number.isFinite(value) || value < -144 || value > 0) {
+                return 'Audio volumeDb must be between -144 and 0 dB.';
+            }
+
+            volume = Math.max(volume ?? 0, value === -144 ? 0 : 10 ** (value / 20));
+        }
     }
 
     if (!confirm && needsConfirm) {

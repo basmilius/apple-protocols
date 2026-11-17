@@ -1,5 +1,4 @@
 import { dialog } from 'electron';
-import type { AccessoryCredentials } from '@apple-protocols/core/pairing';
 import { Credentials, type MediaControl, type MediaPlayback, Receiver } from '@apple-protocols/devices';
 import type { AudioSourceKind, AudioStatus, AudioTelemetry, PtpClockInfo } from '@shared/contract';
 import type { DiscoveredDevice } from '../../discovery';
@@ -35,8 +34,37 @@ type AudioState = {
 };
 
 /** The device takes 0 to 1 and sends `20 * log10(volume)` dB; -20 dB maps back to exactly -20. */
-function fractionOf(volumeDb: number): number {
+export function fractionOf(volumeDb: number): number {
     return volumeDb <= -144 ? 0 : 10 ** (volumeDb / 20);
+}
+
+/** One `Receiver` per device while its address and credentials hold, so a stream of its own takes it out of a group stream. */
+const receivers = new Map<string, { readonly key: string; readonly receiver: Receiver }>();
+
+/** A receiver streams on a connection of its own, against the PTP node the sessions share, with NTP as fallback. */
+export function receiverOf(context: ChannelContext, discovered: DiscoveredDevice): Receiver {
+    const service = discovered.services.airplay;
+
+    if (!service) {
+        throw new Error('This device advertises no AirPlay service.');
+    }
+
+    const credentials = context.storage.storage.getCredentials(service.id ?? discovered.id, 'airplay');
+    const key = JSON.stringify([service.address, service.service.port, service.txt, credentials ?? null]);
+    const cached = receivers.get(discovered.id);
+
+    if (cached?.key === key) {
+        return cached.receiver;
+    }
+
+    const receiver = new Receiver({address: service.address, id: service.id, airplay: {port: service.service.port, txt: service.txt}}, {
+        credentials: credentials ? Credentials.from(credentials) : undefined,
+        timing: context.sessions.ptp
+    });
+
+    receivers.set(discovered.id, {key, receiver});
+
+    return receiver;
 }
 
 /** URL playback uses a receiver-owned session; PCM streaming uses a separate RTP session. */
@@ -87,20 +115,6 @@ export function registerAudioChannels(context: ChannelContext): void {
         }
 
         return discovered;
-    };
-
-    /** A receiver streams on a connection of its own, against the PTP node the sessions share, with NTP as fallback. */
-    const receiverOf = (discovered: DiscoveredDevice, credentials: AccessoryCredentials | undefined): Receiver => {
-        const service = discovered.services.airplay;
-
-        if (!service) {
-            throw new Error('This device advertises no AirPlay service.');
-        }
-
-        return new Receiver({address: service.address, id: service.id, airplay: {port: service.service.port, txt: service.txt}}, {
-            credentials: credentials ? Credentials.from(credentials) : undefined,
-            timing: context.sessions.ptp
-        });
     };
 
     const mediaOf = (deviceId: string): MediaControl => {
@@ -229,7 +243,6 @@ export function registerAudioChannels(context: ChannelContext): void {
         }
 
         const discovered = discoveredOf(request.deviceId);
-        const credentials = context.storage.storage.getCredentials(discovered.services.airplay?.id ?? discovered.id, 'airplay');
         const state = stateOf(request.deviceId);
 
         // A receiver has no session to connect first; every other device streams over its own.
@@ -249,7 +262,7 @@ export function registerAudioChannels(context: ChannelContext): void {
         let receiver: Receiver | null;
 
         try {
-            receiver = discovered.deviceType === 'receiver' ? receiverOf(discovered, credentials) : null;
+            receiver = discovered.deviceType === 'receiver' ? receiverOf(context, discovered) : null;
             built = await buildSource(request.source);
         } catch (error) {
             finish(request.deviceId, error, generation);

@@ -4,6 +4,7 @@ import type { PanelDefinition } from './registry';
 import { EncodingPanel } from './encoding/EncodingPanel';
 import { EncryptionPanel } from './encryption/EncryptionPanel';
 import { FeaturesPanel } from './features/FeaturesPanel';
+import { GroupPanel } from './group/GroupPanel';
 import { MdnsPanel } from './mdns/MdnsPanel';
 import { PerformancePanel } from './performance/PerformancePanel';
 import { ProxyPanel } from './proxy/ProxyPanel';
@@ -59,5 +60,12 @@ export const TOOLS_PANELS: readonly PanelDefinition[] = [
         icon: ICONS.proxy,
         appliesTo: () => true,
         component: ProxyPanel
+    },
+    {
+        id: 'group',
+        title: 'Group stream',
+        icon: ICONS.multiroom,
+        appliesTo: () => true,
+        component: GroupPanel
     }
 ];

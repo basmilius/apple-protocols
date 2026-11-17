@@ -135,6 +135,14 @@ export function tiStart(): OPackMessage {
     return requestBtHP('_tiStart', {_tiV: 1});
 }
 
+/**
+ * The text input start of the TV remote layer. A device that negotiated version 1.2 reports a field
+ * through this layer only: `TextInputStarted` and `TextInputStopped`, with the session in `TextInputData`.
+ */
+export function tvrcTextInputStart(): OPackMessage {
+    return requestBtHP('TextInputStart', {TextInputVersion: 1});
+}
+
 export function tiStop(): OPackMessage {
     return requestBtHP('_tiStop');
 }

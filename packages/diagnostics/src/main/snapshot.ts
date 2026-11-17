@@ -96,7 +96,7 @@ export function buildSnapshot(input: SnapshotInput): StateSnapshot {
         device: infoOf(device, input.deviceType),
         nowPlaying: nowPlayingOf(device, input.artworkUrl),
         volume: volumeOf(state),
-        keyboard: keyboardOf(state),
+        keyboard: keyboardOf(device, state),
         cluster: {
             clusterId: state.clusterID,
             isLeader: state.isClusterLeader,
@@ -197,7 +197,14 @@ function volumeOf(state: AirPlayState): VolumeSnapshot {
     };
 }
 
-function keyboardOf(state: AirPlayState): KeyboardSnapshot {
+/** An Apple TV reports its field through `device.text`, which also covers Companion Link; a HomePod only has the MRP keyboard. */
+function keyboardOf(device: AppleTV | HomePod, state: AirPlayState): KeyboardSnapshot {
+    if ('text' in device) {
+        const field = device.text.state;
+
+        return {active: field.active, text: field.title, placeholder: field.prompt};
+    }
+
     const attributes = state.keyboardAttributes;
 
     return {

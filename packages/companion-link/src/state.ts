@@ -14,7 +14,7 @@ export type CompanionLinkStateEventMap = {
 };
 
 /** The events the state derives something from; a session registers interest in the first five. */
-export const STATE_EVENTS: readonly string[] = ['_iMC', 'SystemStatus', 'TVSystemStatus', 'NowPlayingInfo', 'SupportedActions', '_tiStarted', '_tiStopped'];
+export const STATE_EVENTS: readonly string[] = ['_iMC', 'SystemStatus', 'TVSystemStatus', 'NowPlayingInfo', 'SupportedActions', '_tiStarted', '_tiStopped', 'TextInputStarted', 'TextInputStopped'];
 
 const DEFAULT_TEXT_INPUT: TextInputState = {
     isActive: false,
@@ -96,7 +96,10 @@ export class CompanionLinkState extends EventEmitter<CompanionLinkStateEventMap>
                 return this.#onSupportedActions(content as Record<string, unknown>);
             case '_tiStarted':
                 return this.#onTextInputStarted(content as {readonly _tiD?: Uint8Array});
+            case 'TextInputStarted':
+                return this.#onTextInputStarted({_tiD: (content as {readonly TextInputData?: Uint8Array})?.TextInputData});
             case '_tiStopped':
+            case 'TextInputStopped':
                 return this.#onTextInputStopped();
             case 'FetchAttentionState':
                 return this.#onAttentionStateFetched(content as {readonly state: number});

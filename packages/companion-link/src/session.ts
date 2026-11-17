@@ -412,9 +412,10 @@ export class CompanionLinkSession extends EventEmitter<EventMap> {
         this.#sessionIdLocal = localSid;
         this.#sessionId = (BigInt(Number(sessionStart?._c?._sid ?? 0)) << 32n) | BigInt(localSid);
 
-        // A native remote switches to the TVRC input ids (HIDCommand, HIDTouch, TextInputStart) from
-        // version 1.2; this session keeps the `_hidC`, `_hidT` and `_tiStart` ids, so it only logs it.
+        // From version 1.2 a device reports a text field through the TVRC ids only, so the session
+        // starts that text input too. Buttons and touch keep the `_hidC` and `_hidT` ids.
         const tvrc = await channel.exchange(Messages.tvrcSessionStart());
+        const tvrcVersion = Number.parseFloat(String(tvrc?._c?.ProtocolVersionKey ?? '1.0'));
         this.#checkpoint();
         this.#context.logger.info('[companion-link]', `TVRC protocol version: ${tvrc?._c?.ProtocolVersionKey ?? '1.0'}`);
 
@@ -428,6 +429,16 @@ export class CompanionLinkSession extends EventEmitter<EventMap> {
 
         await this.text.start();
         this.#checkpoint();
+
+        if (tvrcVersion >= 1.2) {
+            const started = await channel.exchange(Messages.tvrcTextInputStart());
+            this.#checkpoint();
+
+            // The reply carries the field that already has focus; the events only report changes.
+            if (started?._c?.TextInputData) {
+                this.state.apply('TextInputStarted', started._c);
+            }
+        }
 
         this.#startHeartbeat();
         this.#feedState();

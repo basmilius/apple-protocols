@@ -27,6 +27,8 @@ export class Text {
 
         channel.listen('_tiStarted', content => this.#onStarted(content));
         channel.listen('_tiStopped', () => this.#onStopped());
+        channel.listen('TextInputStarted', content => this.#onStarted({_tiD: (content as {TextInputData?: Uint8Array})?.TextInputData}));
+        channel.listen('TextInputStopped', () => this.#onStopped());
         channel.signal.addEventListener('abort', () => this.#generation++, {once: true});
     }
 

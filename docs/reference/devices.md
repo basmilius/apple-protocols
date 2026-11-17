@@ -283,6 +283,8 @@ An interface, so `instanceof` does not work on it.
 | event `change: [item: NowPlaying \| null]` | The item differs from the last one emitted |
 | event `state: [state: PlaybackState, previous: PlaybackState, item: NowPlaying]` | The playback state differs from the last one announced |
 | event `artwork: [item: NowPlaying]` | The artwork of the current item changed |
+| `participants: readonly Participant[]` | The people in the shared playback session; empty outside one, cleared by `disconnect()` |
+| event `participants: [participants: readonly Participant[]]` | The participants differ from the last list announced |
 
 ### PlaybackControl
 
@@ -426,6 +428,7 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | `NowPlayingSeries` | `{name: string; season: number; episode: number; episodeTitle: string}` |
 | `NowPlayingCommand` | `'play' \| 'pause' \| 'togglePlayPause' \| 'stop' \| 'next' \| 'previous' \| 'skipForward' \| 'skipBackward' \| 'seek' \| 'repeat' \| 'shuffle' \| 'rate' \| 'sleepTimer' \| 'language'` |
 | `RadioStation` | `{name: string; id: string \| null}` |
+| `Participant` | `{id: string; name: string}`; someone in the shared playback session |
 | `LanguageKind` | `'audio' \| 'subtitles' \| 'unknown'`; `subtitles` is any text track, captions included |
 | `LanguageOption` | `{id: string; kind: LanguageKind; language: string; name: string; characteristics: readonly string[]}`; `language` is a BCP 47 tag |
 | `LanguageGroup` | `{kind: LanguageKind; options: readonly LanguageOption[]; defaultOption: LanguageOption \| null; allowsNone: boolean}` |

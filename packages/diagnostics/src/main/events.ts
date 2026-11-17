@@ -3,7 +3,7 @@
 export const DEVICE_EVENTS = ['status'] as const;
 
 /** The events of `device.nowPlaying`; queue, volume, power and text each have one `change` event. */
-export const STATE_EVENTS = ['change', 'state', 'artwork'] as const;
+export const STATE_EVENTS = ['change', 'state', 'artwork', 'participants'] as const;
 
 export const AIRPLAY_STATE_EVENTS = [
     'activePlayerChanged',

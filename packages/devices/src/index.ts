@@ -123,6 +123,7 @@ export type {
     NowPlayingCommand,
     NowPlayingSeries,
     OutputDevice,
+    Participant,
     PlaybackState,
     PlayUrlOptions,
     PowerState,

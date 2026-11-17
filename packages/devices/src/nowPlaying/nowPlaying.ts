@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import type { Client, MediaRemote, MediaRemoteState } from '@apple-protocols/airplay/mrp';
+import type { Client, MediaRemote, MediaRemoteState, Proto } from '@apple-protocols/airplay/mrp';
 import { UnavailableError } from '../errors';
-import type { Languages, Lyrics, NowPlaying, NowPlayingCommand, PlaybackState } from '../types';
+import type { Languages, Lyrics, NowPlaying, NowPlayingCommand, Participant, PlaybackState } from '../types';
 import { COMMANDS, playbackStateOf, toLanguages, toNowPlaying } from './snapshot';
 
 /**
@@ -30,6 +30,9 @@ export type NowPlayingEventMap = {
 
     /** The artwork of the current item changed: another URL, or image bytes that arrived. */
     artwork: [item: NowPlaying];
+
+    /** The participants differ from the last list this object announced. */
+    participants: [participants: readonly Participant[]];
 };
 
 /** The identifier, URL, item bytes and SET_ARTWORK bytes of the artwork, each null while unknown. */
@@ -78,6 +81,12 @@ export interface NowPlayingControl extends EventEmitter<NowPlayingEventMap> {
      */
     readonly rates: readonly number[];
 
+    /**
+     * The people in the shared playback session, as the device last reported them; empty outside
+     * one. It survives a reconnect until the device reports again.
+     */
+    readonly participants: readonly Participant[];
+
     /** Checks whether the now-playing app accepts the command. During a restore it answers as the held item did. */
     supports(command: NowPlayingCommand): boolean;
 
@@ -108,6 +117,10 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
         return this.#restoring ? this.#heldRates : this.#state.nowPlayingClient?.supportedRates ?? [];
     }
 
+    get participants(): readonly Participant[] {
+        return this.#participants;
+    }
+
     readonly #remote: () => MediaRemote | undefined;
     readonly #state: MediaRemoteState;
     #artwork?: ArtworkParts;
@@ -117,6 +130,7 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
     #heldRates: readonly number[] = [];
     #last?: NowPlaying | null;
     #lastState: PlaybackState = 'unknown';
+    #participants: readonly Participant[] = [];
 
     /** Indexes of the artwork parts the current session reported; the others keep the announced value. */
     readonly #reported: Set<number> = new Set();
@@ -133,6 +147,7 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
         state.on('nowPlayingChanged', client => this.#onNowPlayingChanged(client));
         state.on('playbackStateChanged', client => this.#onPlaybackStateChanged(client));
         state.on('artworkChanged', client => this.#onArtworkChanged(client));
+        state.on('participantsChanged', participants => this.#onParticipantsChanged(participants));
     }
 
     /** Checks whether the now-playing app accepts the command. During a restore it answers as the held item did. */
@@ -237,6 +252,7 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
         this.#heldRates = [];
         this.#last = undefined;
         this.#lastState = 'unknown';
+        this.#participants = [];
         this.#reported.clear();
     }
 
@@ -272,6 +288,20 @@ export class NowPlayingController extends EventEmitter<NowPlayingEventMap> imple
 
         this.#artwork = artwork;
         this.emit('artwork', toNowPlaying(client));
+    }
+
+    #onParticipantsChanged(participants: Proto.PlaybackQueueParticipant[]): void {
+        const next = participants.map(participant => ({
+            id: participant.identifier ?? participant.identity?.identifier ?? '',
+            name: participant.identity?.displayName ?? ''
+        }));
+
+        if (JSON.stringify(next) === JSON.stringify(this.#participants)) {
+            return;
+        }
+
+        this.#participants = next;
+        this.emit('participants', next);
     }
 
     #onNowPlayingChanged(client: Client | null): void {

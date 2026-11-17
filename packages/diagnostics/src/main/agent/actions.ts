@@ -210,7 +210,7 @@ register('device', 'multiroom.mute', {args: [string]});
 register('device', 'multiroom.unmute', {args: [string], confirm: true});
 
 const reads = new Map<string, readonly string[]>([
-    ['device', ['id', 'name', 'address', 'model', 'modelName', 'status', 'nowPlaying.current', 'nowPlaying.elapsed', 'nowPlaying.rates','volume.level', 'volume.muted', 'volume.available', 'volume.mode', 'power.state', 'text.state', 'gamepad.active', 'multiroom.clusterId', 'multiroom.isLeader', 'multiroom.isClusterAware', 'multiroom.outputs', 'queue.items', 'queue.endAction', 'queue.supportedEndActions']],
+    ['device', ['id', 'name', 'address', 'model', 'modelName', 'status', 'nowPlaying.current', 'nowPlaying.elapsed', 'nowPlaying.rates', 'nowPlaying.participants', 'volume.level', 'volume.muted', 'volume.available', 'volume.mode', 'power.state', 'text.state', 'gamepad.active', 'multiroom.clusterId', 'multiroom.isLeader', 'multiroom.isClusterAware', 'multiroom.outputs', 'queue.items', 'queue.endAction', 'queue.supportedEndActions']],
     ['airplay', ['isOpen', 'info', 'features', 'supportsUrlPlayback']],
     ['mediaRemote', ['state.volume', 'state.volumeAvailable', 'state.volumeCapabilities', 'state.outputDeviceUID', 'state.outputDevices', 'state.nowPlayingClient', 'state.keyboardState', 'state.keyboardAttributes', 'state.clusterID', 'state.isClusterLeader']],
     ['companionLink', ['isOpen', 'sourceVersion', 'state']]

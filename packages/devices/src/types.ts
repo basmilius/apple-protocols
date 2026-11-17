@@ -251,6 +251,14 @@ export type NowPlaying = {
     readonly radioStation: RadioStation | null;
 };
 
+/** Someone in the shared playback session of the now-playing app, such as a SharePlay call. */
+export type Participant = {
+    readonly id: string;
+
+    /** The name the device shows; empty when it has none. */
+    readonly name: string;
+};
+
 export type RadioStation = {
     readonly name: string;
 

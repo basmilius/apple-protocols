@@ -72,6 +72,9 @@ tv.nowPlaying.on('artwork', item => {
 | `change` | The snapshot differs from the last one this object emitted (deep equal) |
 | `state` | The playback state differs from the last one announced. Fires before the matching `change`. A `change` to null resets the announced state to `unknown` |
 | `artwork` | The artwork of the current item looks different: another identifier or URL, or other image bytes |
+| `participants` | The people in the shared playback session differ from the last list announced |
+
+`nowPlaying.participants` lists the people in a shared playback session, such as a SharePlay call, each with an `id` and a `name`. It is empty outside one. It keeps the last list across a reconnect until the device reports again, and `disconnect()` clears it.
 
 Every event compares public values with the last values this object announced. The device sends many messages for one visible change, and you get one event.
 

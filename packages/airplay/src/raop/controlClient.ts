@@ -2,6 +2,7 @@ import { createSocket, type Socket as UdpSocket } from 'node:dgram';
 import { EventEmitter } from 'node:events';
 import { NTP } from '@apple-protocols/core/encoding';
 import type { Context } from '@apple-protocols/core/transport';
+import { udpTypeFor } from '../utils';
 import { decodeRetransmitRequest, PacketFifo, SyncPacket } from './packets';
 import type { StreamContext } from './types';
 
@@ -67,7 +68,7 @@ export class ControlClient extends EventEmitter {
      */
     async bind(localIp: string, port: number): Promise<void> {
         return new Promise((resolve, reject) => {
-            this.#transport = createSocket('udp4');
+            this.#transport = createSocket(udpTypeFor(localIp));
 
             this.#transport.on('error', (err) => {
                 this.#appContext.logger.error('[raop-control]', 'Control connection error:', err);

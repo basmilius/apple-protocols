@@ -31,7 +31,9 @@ console.log(all.length, one.address, byAddress?.service.port);
 | `Discovery.clearCache()` | Forgets every cached scan |
 | `Discovery.wake(address, ports)` | Knocks on each port to wake a sleeping device |
 
-A `DiscoveryResult` has the `id`, `address`, `txt` record, `fqdn` and the `service` port, protocol and type. The model identifier is in the TXT record, as `txt.model` or `txt.am`.
+A `DiscoveryResult` has the `id`, `address`, `addresses`, `txt` record, `fqdn` and the `service` port, protocol and type. The model identifier is in the TXT record, as `txt.model` or `txt.am`.
+
+`addresses` holds every A and AAAA record of the host: IPv4 first, then routable IPv6, then link-local IPv6. A link-local address carries the zone of the interface the answer came in on (`fe80::1c2:3ff:fe04:506%en0`), and without a known interface it is left out. `address` is the first entry, so it stays IPv4 for a host that has an IPv4 address. A host with only IPv6 addresses shows up with an IPv6 `address`. Besides the IPv4 sockets, a multicast scan queries `ff02::fb` from one socket per IPv6 interface.
 
 `DiscoverOptions` (`{useCache?: boolean}`) lives here once. The `discover()` of every protocol package and of `@apple-protocols/devices` takes it.
 
@@ -39,7 +41,7 @@ The service constants live in the protocol packages: `AIRPLAY_SERVICE` in `@appl
 
 ## Raw queries
 
-`mdnsMulticast(services, timeout = 4)` and `mdnsUnicast(hosts, services, timeout = 4, wakePorts = [])` return `MdnsService` records with `name`, `type`, `address`, `port` and `properties`. Timeouts are in seconds.
+`mdnsMulticast(services, timeout = 4)` and `mdnsUnicast(hosts, services, timeout = 4, wakePorts = [])` return `MdnsService` records with `name`, `type`, `address`, `addresses`, `port` and `properties`. A unicast query to an IPv6 host goes out over an IPv6 socket. Timeouts are in seconds.
 
 ```ts
 import { mdnsUnicast } from '@apple-protocols/core/discovery';

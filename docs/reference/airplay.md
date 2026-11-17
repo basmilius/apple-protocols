@@ -175,9 +175,9 @@ The NTP timing server. RAOP always uses it. An AirPlay 2 session uses it as the 
 
 | Member | Description |
 | --- | --- |
-| `constructor(options?: {logger?: Logger})` | Errors of the socket go to `logger` |
+| `constructor(options?: {logger?: Logger})` | Errors of the sockets go to `logger` |
 | `port: number` | The UDP port; 0 until bound |
-| `listen(): Promise<void>` | Binds a random port |
+| `listen(): Promise<void>` | Binds a random IPv4 port, plus an IPv6 socket on the same port when that port is free there too |
 | `close(): void` | |
 | `onMessage(data: Buffer, info: RemoteInfo): void`, `onError(err: Error): void` | Socket handlers |
 

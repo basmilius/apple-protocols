@@ -428,7 +428,7 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | `PlayUrlOptions` | `{position?: number; signal?: AbortSignal}` |
 | `StreamAudioOptions` | `{volume?: number; signal?: AbortSignal}`; volume is 0 to 1 |
 | `ServiceRecord` | `{name: string; port: number; txt: Readonly<Record<string, string>>}` |
-| `DiscoveredDevice` | `{id; name; address; model: DeviceModel; modelName; family: DeviceFamily; mac: string \| null; auth?: AuthPlan; target: DeviceTarget; services: {airplay?; companionLink?; raop?: ServiceRecord}}` |
+| `DiscoveredDevice` | `{id; name; address; addresses: readonly string[]; model: DeviceModel; modelName; family: DeviceFamily; mac: string \| null; auth?: AuthPlan; target: DeviceTarget; services: {airplay?; companionLink?; raop?: ServiceRecord}}` |
 | `DiscoverOptions` | `{useCache?: boolean}`; default true. The type of `@apple-protocols/core/discovery`, re-exported |
 | `OutputDevice` | `{uid: string; name: string; model: string; groupId: string \| null; isLocal: boolean; isGroupLeader: boolean; hasVolumeControl: boolean}`; a speaker or TV in the multiroom group. `isLocal` marks the device the session runs on |
 | `NowPlayingEventMap` | `{change: [item: NowPlaying \| null]; state: [state: PlaybackState, previous: PlaybackState, item: NowPlaying]; artwork: [item: NowPlaying]}` |

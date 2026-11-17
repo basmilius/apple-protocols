@@ -8,7 +8,7 @@ import type { ControlChannel } from '../channels/control';
 import { AUDIO_BYTES_PER_CHANNEL, AUDIO_CHANNELS, AUDIO_FRAMES_PER_PACKET, AUDIO_SAMPLE_RATE } from '../const';
 import type { PtpClockLink } from '../timing/ptp';
 import { ptpNowNs } from '../timing/ptp/timestamp';
-import { randomInt32, randomInt64 } from '../utils';
+import { randomInt32, randomInt64, udpTypeFor } from '../utils';
 import type { AudioStreamFormat } from './format';
 import { LatencyManager } from './latency';
 import { streamWithTiming } from './pacing';
@@ -277,7 +277,7 @@ export class AudioStream {
 
         this.#ssrc = randomInt32() >>> 0;
 
-        const socket = this.#controlSocket = createSocket('udp4');
+        const socket = this.#controlSocket = createSocket(udpTypeFor(this.#address));
 
         this.#controlSocket.on('message', (data, rinfo) => this.#onControlMessage(data, rinfo));
 
@@ -421,7 +421,7 @@ export class AudioStream {
             }
         }
 
-        const socket = this.#dataSocket = createSocket('udp4');
+        const socket = this.#dataSocket = createSocket(udpTypeFor(remoteAddress));
 
         await new Promise<void>((resolve, reject) => {
             const cleanup = (): void => {

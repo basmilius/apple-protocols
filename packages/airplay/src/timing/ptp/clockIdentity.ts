@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
+import { withoutZone } from '../../utils';
 
 /** MAC addresses that do not identify a host: none at all, or the placeholder macOS reports for some interfaces. */
 const PLACEHOLDER_MACS = new Set(['00:00:00:00:00:00', '02:00:00:00:00:00']);
@@ -29,7 +30,7 @@ export function clockIdentityFor(localAddress: string): Buffer {
 
 function interfaceMac(localAddress: string): string | null {
     for (const iface of Object.values(networkInterfaces())) {
-        const net = iface?.find(candidate => candidate.address === localAddress);
+        const net = iface?.find(candidate => withoutZone(candidate.address) === withoutZone(localAddress));
 
         if (net && !PLACEHOLDER_MACS.has(net.mac)) {
             return net.mac;

@@ -19,26 +19,31 @@ export class TimingServer {
 
     readonly #logger: Logger;
     readonly #socket: Socket;
+    readonly #socket6: Socket;
     #port: number = 0;
 
     /** @param options.logger - Receives the errors of the server; a `timing-server` logger when omitted. */
     constructor(options: {readonly logger?: Logger} = {}) {
         this.#logger = options.logger ?? new Logger('timing-server');
         this.#socket = createSocket('udp4');
+        this.#socket6 = createSocket({type: 'udp6', ipv6Only: true});
 
         this.onError = this.onError.bind(this);
         this.onMessage = this.onMessage.bind(this);
 
         this.#socket.on('error', this.onError);
         this.#socket.on('message', this.onMessage);
+        this.#socket6.on('message', this.onMessage);
     }
 
-    /** Closes the UDP socket and resets the port. */
+    /** Closes the UDP sockets and resets the port. */
     close(): void {
-        try {
-            this.#socket.close();
-        } catch {
-            // Socket may not be bound yet.
+        for (const socket of [this.#socket, this.#socket6]) {
+            try {
+                socket.close();
+            } catch {
+                // Socket may not be bound yet.
+            }
         }
 
         this.#port = 0;
@@ -46,34 +51,22 @@ export class TimingServer {
 
     /**
      * Binds the UDP socket to a random free port and starts answering NTP
-     * timing requests. Rejects when the socket fails to bind.
+     * timing requests. Rejects when the socket fails to bind. An IPv6 socket
+     * on the same port answers receivers on IPv6; without it IPv4 still works.
      */
-    listen(): Promise<void> {
-        return new Promise<void>((resolve, reject) => {
-            const onError = (err: Error) => {
-                this.#socket.removeListener('listening', onListening);
-                reject(err);
-            };
+    async listen(): Promise<void> {
+        this.#port = await bind(this.#socket, 0);
 
-            const onListening = () => {
-                this.#socket.removeListener('error', onError);
-                this.#onListening();
-                resolve();
-            };
-
-            this.#socket.once('error', onError);
-            this.#socket.once('listening', onListening);
-            this.#socket.bind(0);
-        });
+        try {
+            await bind(this.#socket6, this.#port);
+            this.#socket6.on('error', this.onError);
+        } catch (err) {
+            this.#logger.debug(`Timing server has no IPv6 socket on port ${this.#port}`, err);
+        }
     }
 
     onError(err: Error): void {
         this.#logger.error('Timing server error', err);
-    }
-
-    #onListening(): void {
-        const {port} = this.#socket.address();
-        this.#port = port;
     }
 
     /**
@@ -101,7 +94,9 @@ export class TimingServer {
                 sendtime_frac: receivedFraction
             });
 
-            this.#socket.send(response, info.port, info.address, err => {
+            const socket = info.family === 'IPv6' ? this.#socket6 : this.#socket;
+
+            socket.send(response, info.port, info.address, err => {
                 if (!err) {
                     return;
                 }
@@ -112,4 +107,22 @@ export class TimingServer {
             this.#logger.warn(`Timing server received malformed packet (${data.length} bytes) from ${info.address}:${info.port}`, err);
         }
     }
+}
+
+function bind(socket: Socket, port: number): Promise<number> {
+    return new Promise<number>((resolve, reject) => {
+        const onError = (err: Error) => {
+            socket.removeListener('listening', onListening);
+            reject(err);
+        };
+
+        const onListening = () => {
+            socket.removeListener('error', onError);
+            resolve(socket.address().port);
+        };
+
+        socket.once('error', onError);
+        socket.once('listening', onListening);
+        socket.bind(port);
+    });
 }

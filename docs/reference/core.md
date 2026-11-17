@@ -77,9 +77,9 @@ The subpath exports namespaces and two types. Acronyms stay in capitals: `AES`, 
 | `mdnsMulticast(services: string[], timeout = 4): Promise<MdnsService[]>` | Timeout in seconds |
 | `mdnsUnicast(hosts: string[], services: string[], timeout = 4, wakePorts = []): Promise<MdnsService[]>` | |
 | `class MdnsResponder` | `constructor(logger: Logger, service: AdvertisedService, address?: string)`; `start()`, `stop()`, static `localAddress()` |
-| type `DiscoveryResult` | `{id: string; fqdn: string; address: string; txt: Readonly<Record<string, string>>; service: {port: number; protocol: 'tcp' \| 'udp'; type: string}}`. The model identifier sits in `txt.model` or `txt.am` |
+| type `DiscoveryResult` | `{id: string; fqdn: string; address: string; addresses: readonly string[]; txt: Readonly<Record<string, string>>; service: {port: number; protocol: 'tcp' \| 'udp'; type: string}}`. `address` is the first of `addresses`: IPv4 first, then routable IPv6, then link-local IPv6 with its `%zone`. The model identifier sits in `txt.model` or `txt.am` |
 | type `DiscoverOptions` | `{useCache?: boolean}`; reuses a scan younger than 30 seconds, default true. The one definition the protocol packages and devices share |
-| type `MdnsService` | `{name; type; address; port; properties: Record<string, string>}` |
+| type `MdnsService` | `{name; type; address; addresses: readonly string[]; port; properties: Record<string, string>}` |
 | type `AdvertisedService` | `{instance; type; host; port; txt}` |
 
 ## @apple-protocols/core/encoding

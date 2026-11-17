@@ -1,10 +1,10 @@
-import type { AirPlaySession, AuthPlan, PtpNode, TimingServer } from '@apple-protocols/airplay';
+import type { AirPlaySession, AuthPlan, PtpNode, StreamAudioMode, TimingServer } from '@apple-protocols/airplay';
 import type { MediaRemote } from '@apple-protocols/airplay/mrp';
 import type { CompanionLinkSession } from '@apple-protocols/companion-link';
 import type { Credentials } from './credentials/credentials';
 import type { DeviceFamily, DeviceModel } from './deviceModel';
 
-export type { AudioSource, AuthPlan } from '@apple-protocols/airplay';
+export type { AudioSource, AuthPlan, StreamAudioMode } from '@apple-protocols/airplay';
 
 /** Where a device is. Only the address is required. */
 export type DeviceTarget = {
@@ -512,9 +512,18 @@ export type StreamAudioOptions = {
     /**
      * How many earlier packets go out again after each new packet, 0 to 7; 0 when omitted. Each
      * packet then reaches the device `redundancy + 1` times, and the device no longer asks for
-     * retransmissions. It costs `redundancy + 1` times the bandwidth. A RAOP stream ignores it.
+     * retransmissions. It costs `redundancy + 1` times the bandwidth. A RAOP stream and a
+     * buffered stream ignore it.
      */
     readonly redundancy?: number;
+
+    /**
+     * `realtime` (default) streams RTP at the pace of playback. `buffered` (experimental) sends
+     * ALAC well ahead over TCP and returns a `BufferedPlayback` that pauses, resumes and
+     * seeks. It needs AirPlay on PTP and a receiver that takes ALAC for buffered audio; RAOP has no
+     * buffered stream.
+     */
+    readonly mode?: StreamAudioMode;
 
     readonly signal?: AbortSignal;
 };

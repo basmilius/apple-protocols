@@ -1,4 +1,4 @@
-import { type AirPlaySession, type AudioSource, connect as connectAirPlay, type TimingServer } from '@apple-protocols/airplay';
+import { type AirPlaySession, type AudioSource, type BufferedAudioPlayback, connect as connectAirPlay, type TimingServer } from '@apple-protocols/airplay';
 import { connect as connectRaop } from '@apple-protocols/airplay/raop';
 import { ConnectionClosedError, type LogSink } from '@apple-protocols/core';
 import { Context } from '@apple-protocols/core/transport';
@@ -8,7 +8,7 @@ import { UnavailableError } from '../errors';
 import { logSinkOf } from '../lifecycle/log';
 import { acquireTiming, acquireTimingServer, releaseTiming, type Timing } from '../lifecycle/timing';
 import { claimAudio, releaseAudio } from '../media/claim';
-import { DEFAULT_VOLUME_DB, type MediaPlayback, toDecibels } from '../media/media';
+import { type BufferedPlayback, bufferedPlayback, DEFAULT_VOLUME_DB, type MediaPlayback, toDecibels } from '../media/media';
 import { Pairing, type PairOptions } from '../pairing/pairing';
 import type { DeviceOptions, ReceiverTarget, ReceiverTransport, StreamAudioOptions } from '../types';
 import { toAirPlayTarget } from './device';
@@ -28,6 +28,10 @@ export type ReceiverOptions = Pick<DeviceOptions, 'credentials' | 'identity' | '
 
 type Stream = {
     readonly ended: Promise<void>;
+
+    /** Set for a buffered stream. */
+    readonly buffered?: BufferedAudioPlayback;
+
     stop(): void;
     close(): void;
 };
@@ -122,9 +126,18 @@ export class Receiver {
      *
      * @throws {CredentialsError} When an AirPlay receiver needs credentials from a PIN pairing.
      * @throws {SetupError} When the given PTP node cannot serve an AirPlay receiver and there is no timing server to fall back on.
-     * @throws {UnavailableError} When there is no timing: `timing: false`, or the shared timing could not start.
+     * @throws {UnavailableError} When there is no timing: `timing: false`, or the shared timing could not start; for a buffered stream, when the receiver streams over RAOP.
+     * @throws {PlaybackError} For a buffered stream, when the session is not on PTP or the receiver takes no ALAC for buffered audio.
      */
+    streamAudio(source: AudioSource, options: StreamAudioOptions & {readonly mode: 'buffered'}): Promise<BufferedPlayback>;
+    streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>;
     async streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<MediaPlayback> {
+        if (options.mode === 'buffered' && this.transport === 'raop') {
+            await source.stop();
+
+            throw new UnavailableError('streamAudio', 'unsupported', 'A buffered stream needs AirPlay; this receiver streams over RAOP.');
+        }
+
         const running: Running = {
             abort: new AbortController(),
             release: () => {
@@ -171,6 +184,10 @@ export class Receiver {
         ended.catch(() => undefined);
 
         running.stop = stop;
+
+        if (stream.buffered) {
+            return bufferedPlayback(stream.buffered, ended, stop);
+        }
 
         return {kind: 'audio', ended, stop};
     }
@@ -241,10 +258,16 @@ export class Receiver {
             const playback = await session.streamAudio(source, {
                 volumeDb: options.volume === undefined ? DEFAULT_VOLUME_DB : toDecibels(options.volume),
                 redundancy: options.redundancy,
+                mode: options.mode,
                 signal
             });
 
-            return {ended: playback.ended, stop: () => playback.stop(), close: () => void session.close()};
+            return {
+                ended: playback.ended,
+                buffered: playback.mode === 'buffered' ? playback : undefined,
+                stop: () => playback.stop(),
+                close: () => void session.close()
+            };
         } catch (err) {
             void session.close();
 

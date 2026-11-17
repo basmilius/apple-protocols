@@ -78,7 +78,7 @@ export type { AccountsControl } from './accounts/accounts';
 export type { AppsControl } from './apps/apps';
 export type { ArtworkControl } from './artwork/artwork';
 export type { GamepadControl } from './gamepad/gamepad';
-export type { MediaControl, MediaPlayback } from './media/media';
+export type { BufferedPlayback, MediaControl, MediaPlayback } from './media/media';
 export type { MultiroomControl, MultiroomEventMap } from './multiroom/multiroom';
 export type { NowPlayingControl, NowPlayingEventMap } from './nowPlaying/nowPlaying';
 export type { PlaybackControl } from './playback/playback';
@@ -142,6 +142,7 @@ export type {
     SleepTimer,
     Status,
     StatusReason,
+    StreamAudioMode,
     StreamAudioOptions,
     SwipeDirection,
     TextState,

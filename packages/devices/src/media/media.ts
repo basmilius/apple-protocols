@@ -1,4 +1,4 @@
-import type { AirPlaySession, AudioSource } from '@apple-protocols/airplay';
+import type { AirPlaySession, AudioSource, BufferedAudioPlayback } from '@apple-protocols/airplay';
 import { ConnectionClosedError } from '@apple-protocols/core';
 import { requireSession, UnavailableError } from '../errors';
 import { claimAudio, releaseAudio } from './claim';
@@ -30,6 +30,57 @@ export interface MediaPlayback {
     readonly ended: Promise<void>;
 
     stop(): void;
+}
+
+/**
+ * A buffered audio stream (experimental). The device holds seconds of audio ahead, so it pauses,
+ * resumes and seeks without a new stream.
+ */
+export interface BufferedPlayback extends MediaPlayback {
+    readonly kind: 'audio';
+    readonly mode: 'buffered';
+
+    /** Whether {@link seek} works: the source has a `seek()` method. */
+    readonly canSeek: boolean;
+
+    /** Whether the device holds its play position, after {@link pause} or before playback started. */
+    readonly paused: boolean;
+
+    /** The play position in seconds of the source, estimated from the start the device picked. */
+    readonly position: number;
+
+    pause(): Promise<void>;
+
+    resume(): Promise<void>;
+
+    /**
+     * Jumps to `seconds` in the source; the device drops what it holds and plays from there.
+     *
+     * @throws {PlaybackError} When the source cannot seek.
+     */
+    seek(seconds: number): Promise<void>;
+}
+
+/** Wraps a buffered stream of the airplay package in a {@link BufferedPlayback} with the bookkeeping of the caller. */
+export function bufferedPlayback(playback: BufferedAudioPlayback, ended: Promise<void>, stop: () => void): BufferedPlayback {
+    return {
+        kind: 'audio',
+        mode: 'buffered',
+        ended,
+        get canSeek(): boolean {
+            return playback.canSeek;
+        },
+        get paused(): boolean {
+            return playback.paused;
+        },
+        get position(): number {
+            return playback.position;
+        },
+        pause: () => playback.pause(),
+        resume: () => playback.resume(),
+        seek: (seconds: number) => playback.seek(seconds),
+        stop
+    };
 }
 
 class Playback implements MediaPlayback {
@@ -83,8 +134,12 @@ export interface MediaControl {
 
     /**
      * Streams audio to the device. Resolves once the stream is set up; {@link MediaPlayback.ended}
-     * settles when the source ran out and the stream closed.
+     * settles when the source ran out and the stream closed. With `mode: 'buffered'`
+     * (experimental) it resolves with a {@link BufferedPlayback}.
+     *
+     * @throws {PlaybackError} For a buffered stream, when the session is not on PTP or the device takes no ALAC for buffered audio.
      */
+    streamAudio(source: AudioSource, options: StreamAudioOptions & {readonly mode: 'buffered'}): Promise<BufferedPlayback>;
     streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>;
 }
 
@@ -144,8 +199,11 @@ export class MediaController implements MediaControl {
 
     /**
      * Streams audio to the device. Resolves once the stream is set up; {@link MediaPlayback.ended}
-     * settles when the source ran out and the stream closed.
+     * settles when the source ran out and the stream closed. With `mode: 'buffered'`
+     * (experimental) it resolves with a {@link BufferedPlayback}.
      */
+    streamAudio(source: AudioSource, options: StreamAudioOptions & {readonly mode: 'buffered'}): Promise<BufferedPlayback>;
+    streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>;
     async streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<MediaPlayback> {
         const session = requireSession(this.#session(), 'streamAudio');
         const running: Running = {abort: new AbortController()};
@@ -161,7 +219,7 @@ export class MediaController implements MediaControl {
         claimAudio(this, stop);
         this.#audio = running;
 
-        const playback = await session.streamAudio(source, {volumeDb, redundancy: options.redundancy, signal});
+        const playback = await session.streamAudio(source, {volumeDb, redundancy: options.redundancy, signal, mode: options.mode});
 
         if (this.#audio !== running) {
             playback.stop();
@@ -179,10 +237,16 @@ export class MediaController implements MediaControl {
 
         finished.catch(() => undefined);
 
-        running.playback = new Playback('audio', () => finished, () => {
+        const stopPlayback = (): void => {
             running.abort.abort();
             playback.stop();
-        });
+        };
+
+        running.playback = new Playback('audio', () => finished, stopPlayback);
+
+        if (playback.mode === 'buffered') {
+            return bufferedPlayback(playback, finished, stopPlayback);
+        }
 
         return running.playback;
     }

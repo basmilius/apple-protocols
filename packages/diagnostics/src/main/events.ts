@@ -26,6 +26,7 @@ export const AIRPLAY_STATE_EVENTS = [
 export const DATA_STREAM_EVENTS = [
     'rawMessage',
     'configureConnection',
+    'configureConnectionService',
     'deviceInfo',
     'deviceInfoUpdate',
     'keyboard',
@@ -89,7 +90,10 @@ export const DATA_STREAM_EVENTS = [
     'gameController',
     'gameControllerProperties',
     'registerGameController',
-    'registerGameControllerResponse'
+    'registerGameControllerResponse',
+    'unregisterGameController',
+    'registerForGameControllerEvents',
+    'registerHIDDeviceResult'
 ] as const;
 
 export const EVENT_STREAM_EVENTS = ['command', 'duckAudio', 'unduckAudio', 'sessionDied'] as const;

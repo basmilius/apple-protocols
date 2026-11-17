@@ -4,6 +4,7 @@ import * as Proto from './proto';
 /** The decoded extension of every MRP message type this package understands, by the name it goes by. */
 export type MrpMessageMap = {
     readonly configureConnection: Proto.ConfigureConnectionMessage;
+    readonly configureConnectionService: Proto.ConfigureConnectionMessage;
     readonly deviceInfo: Proto.DeviceInfoMessage;
     readonly deviceInfoUpdate: Proto.DeviceInfoMessage;
     readonly keyboard: Proto.KeyboardMessage;
@@ -70,6 +71,9 @@ export type MrpMessageMap = {
     readonly gameControllerProperties: Proto.GameControllerPropertiesMessage;
     readonly registerGameController: Proto.RegisterGameControllerMessage;
     readonly registerGameControllerResponse: Proto.RegisterGameControllerResponseMessage;
+    readonly unregisterGameController: Proto.UnregisterGameControllerMessage;
+    readonly registerForGameControllerEvents: Proto.RegisterForGameControllerEventsMessage;
+    readonly registerHIDDeviceResult: Proto.RegisterHIDDeviceResultMessage;
 };
 
 export type MrpMessageName = keyof MrpMessageMap;
@@ -150,7 +154,12 @@ const MESSAGES: readonly [Proto.ProtocolMessage_Type, DescExtension, MrpMessageN
     [Proto.ProtocolMessage_Type.GAME_CONTROLLER_MESSAGE, Proto.gameControllerMessage, 'gameController'],
     [Proto.ProtocolMessage_Type.GAME_CONTROLLER_PROPERTIES_MESSAGE, Proto.gameControllerPropertiesMessage, 'gameControllerProperties'],
     [Proto.ProtocolMessage_Type.REGISTER_GAME_CONTROLLER_MESSAGE, Proto.registerGameControllerMessage, 'registerGameController'],
-    [Proto.ProtocolMessage_Type.REGISTER_GAME_CONTROLLER_RESPONSE_MESSAGE, Proto.registerGameControllerResponseMessage, 'registerGameControllerResponse']
+    [Proto.ProtocolMessage_Type.REGISTER_GAME_CONTROLLER_RESPONSE_MESSAGE, Proto.registerGameControllerResponseMessage, 'registerGameControllerResponse'],
+    [Proto.ProtocolMessage_Type.UNREGISTER_GAME_CONTROLLER_MESSAGE, Proto.unregisterGameControllerMessage, 'unregisterGameController'],
+    [Proto.ProtocolMessage_Type.REGISTER_FOR_GAME_CONTROLLER_EVENTS_MESSAGE, Proto.registerForGameControllerEventsMessage, 'registerForGameControllerEvents'],
+    [Proto.ProtocolMessage_Type.REGISTER_HID_DEVICE_RESULT_MESSAGE, Proto.registerHIDDeviceResultMessage, 'registerHIDDeviceResult'],
+    // The service variant carries the same message as CONFIGURE_CONNECTION, in the same extension.
+    [Proto.ProtocolMessage_Type.CONFIGURE_CONNECTION_SERVICE_MESSAGE, Proto.configureConnectionMessage, 'configureConnectionService']
 ];
 
 const KINDS: ReadonlyMap<number, MessageKind> = new Map(MESSAGES.map(([type, extension, name, level = 'info']) => [type, {extension, name, level}]));

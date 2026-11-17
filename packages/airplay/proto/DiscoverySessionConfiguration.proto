@@ -9,4 +9,6 @@ message DiscoverySessionConfiguration {
     optional bool cachedDiscoveryEnabled = 6;
     optional bool enableThrottling = 7;
     optional bool populatesExternalDevice = 8;
+    optional bool discoversCustomProtocolDevices = 9;
+    optional bool discoversDisabledDevices = 10;
 }

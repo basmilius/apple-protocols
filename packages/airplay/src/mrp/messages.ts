@@ -52,6 +52,28 @@ export function configureConnection(groupId: string): [Proto.ProtocolMessage, De
 }
 
 /**
+ * CONFIGURE_CONNECTION_SERVICE (133), which names the service a connection is for and the output
+ * device it comes from. It carries a CONFIGURE_CONNECTION message with an empty group ID, as a
+ * native sender writes it.
+ */
+export function configureConnectionService(serviceName: string, sourceOutputDeviceUID: string, sourceOutputDeviceName: string): [Proto.ProtocolMessage, DescExtension] {
+    const protocolMessage = protocol(Proto.ProtocolMessage_Type.CONFIGURE_CONNECTION_SERVICE_MESSAGE);
+    const message = create(Proto.ConfigureConnectionMessageSchema, {
+        groupID: '',
+        serviceName,
+        sourceOutputDeviceUID,
+        sourceOutputDeviceName
+    });
+
+    setExtension(protocolMessage, Proto.configureConnectionMessage, message);
+
+    return [
+        protocolMessage,
+        Proto.configureConnectionMessage
+    ];
+}
+
+/**
  * DEVICE_INFO, the first message of a session, which introduces this controller to the receiver.
  *
  * @param pairingId - The pairing identifier from pair-verify.

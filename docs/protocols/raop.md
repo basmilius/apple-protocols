@@ -55,7 +55,7 @@ The RAOP target needs the `port` of the `_raop._tcp` service. `toTarget()` takes
 | --- | --- |
 | Pairing | The feature flags in `ft` (or `/info`): a receiver with bit 38, 43, 46 or 48 pairs. It gets pair-verify with `credentials`, or a transient pairing without, and the RTSP connection is then encrypted like the AirPlay control channel. Some receivers answer SETUP with 403 until they are paired |
 | `/auth-setup` | Feature bit 26 (MFi authentication) without bit 51, after the pairing |
-| Codec | The audio stream formats in `/info` when it lists any; otherwise `cn`: PCM (L16) when it lists 0 or is missing, ALAC when it lists only 1. ALAC goes as uncompressed ALAC frames of 352 samples, 16-bit stereo at 44100 Hz |
+| Codec | The audio stream formats in `/info` when it lists any (`supportedFormats.audioStream`, `supportedAudioFormatsExtended.audioStream` or `supportedAudioFormats`, as for an AirPlay audio stream, without the fallback to the feature bits); otherwise `cn`: PCM (L16) when it lists 0 or is missing, ALAC when it lists only 1. ALAC goes as uncompressed ALAC frames of 352 samples, 16-bit stereo at 44100 Hz |
 | Audio encryption | `et`: none when it lists 0 or is missing, RSA when it lists 1. RSA wraps a random AES-128 key with the AirTunes public key (RSA-OAEP, SHA-1) and encrypts each packet with AES-CBC. A receiver that only lists FairPlay (3, 5) or MFi-SAP (4) gets a `SetupError` |
 
 A receiver with a password answers ANNOUNCE with a digest challenge, which the `password` option answers. When its nonce expires during a session, a request gets a 401 with a new nonce, and the request goes once more with that nonce.

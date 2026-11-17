@@ -429,7 +429,7 @@ export class AirPlaySession extends EventEmitter<EventMap> {
     }
 
     async #openAudio(volumeDb: number, options: AudioStreamOptions): Promise<AudioLink> {
-        const format = selectAudioFormat(this.#info.info);
+        const format = selectAudioFormat(this.#info.info, this.#info.features);
 
         const body: Record<string, unknown> = {
             ...this.#setupBody(SENDER_FEATURES_AUDIO),

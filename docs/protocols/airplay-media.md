@@ -98,10 +98,12 @@ With NTP every session SETUP carries `timingProtocol: NTP` and the `timingPort` 
 
 The constants `AUDIO_SAMPLE_RATE` (44100), `AUDIO_CHANNELS` (2) and `AUDIO_BYTES_PER_CHANNEL` (2) describe the PCM an `AudioSource` delivers.
 
-The stream sends that PCM as it is when the receiver takes it. Some receivers only take compressed formats, so the stream wraps each packet of 352 frames in an uncompressed ALAC frame instead. The audio stays bit for bit the same. `streamAudio()` picks the format from the receiver's `GET /info`:
+The stream sends that PCM as it is when the receiver takes it. Some receivers only take compressed formats, so the stream wraps each packet of 352 frames in an uncompressed ALAC frame instead. The audio stays bit for bit the same. `streamAudio()` picks the format for the realtime stream (type 96) from the receiver's `GET /info` and features. The first source that names a format decides:
 
-1. `supportedAudioFormatsExtended.audioStream`, a list of format indices, when the receiver sends it.
-2. Otherwise the mask in `supportedAudioFormats`.
-3. Without either field, PCM.
+1. `supportedFormats.audioStream`, a mask of `audioFormat` bits. Apple receivers send it, with one entry per stream type (`audioStream`, `bufferStream`, `screenStream`, `lowLatencyAudioStream`). This is the field a sender reads for a realtime stream.
+2. `supportedAudioFormatsExtended.audioStream`, a list of bit indices. A Sonos and an LG TV send this instead of `supportedFormats`. Apple receivers list only `bufferStream` there.
+3. The older mask in `supportedAudioFormats`.
+4. The feature bits 18 to 21 (`AudioFormats0` to `AudioFormats3`): PCM, ALAC, AAC-LC and AAC-ELD, all at 44100 Hz stereo. A sender fills in a missing `supportedFormats` this way.
+5. Without any of these, PCM.
 
-From what the receiver lists, PCM at 44100 Hz, 16-bit stereo comes first and ALAC at the same rate second. A receiver that lists formats but neither of these two gets no SETUP. `streamAudio()` throws a `PlaybackError` that names the formats the receiver takes. The log shows the choice once per stream, as `[audio] Streaming PCM 44100/16/2` or `[audio] Streaming ALAC 44100/16/2`.
+From what the receiver lists, PCM at 44100 Hz, 16-bit stereo comes first and ALAC at the same rate second. A native sender puts ALAC first; both are lossless here, and PCM costs no encoding. Apple TVs, HomePods and a Mac list PCM, ALAC, AAC-LC and AAC-ELD for `audioStream` and get PCM; a Sonos Era 100 lists ALAC and AAC-LC and gets ALAC. A receiver that lists formats but neither of these two gets no SETUP. `streamAudio()` throws a `PlaybackError` that names the formats the receiver takes. The log shows the choice once per stream, as `[audio] Streaming PCM 44100/16/2` or `[audio] Streaming ALAC 44100/16/2`.

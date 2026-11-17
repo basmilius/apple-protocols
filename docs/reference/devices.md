@@ -45,6 +45,7 @@ The base of `AppleTV` and `HomePod`. Its constructor is protected. See [Apple TV
 | `constructor(target: DeviceTarget, options: AppleTVOptions = {})` | |
 | `accounts: AccountsControl` | User accounts |
 | `apps: AppsControl` | Apps |
+| `gamepad: GamepadControl` | Virtual game controller |
 | `power: PowerControl` | Power state, wake and sleep |
 | `system: SystemControl` | System settings and Siri |
 | `text: TextControl` | Text input |
@@ -176,6 +177,17 @@ The capabilities are interfaces, and the classes behind them are internal. Reach
 | `getAnimated(width = 600, height = -1): Promise<AnimatedArtwork[]>` | The animated artwork formats the device knows; empty when the current item has none |
 
 Both throw `UnavailableError` while AirPlay is down.
+
+### GamepadControl
+
+A virtual extended game controller on an Apple TV, over Companion Link. A session runs on the Companion Link connection it started on. The controller itself stays on the Apple TV after `stop()`.
+
+| Member | Description |
+| --- | --- |
+| `active: boolean` | True after `start()`. False after `stop()`, after `disconnect()` and once the Companion Link connection it started on closes |
+| `start(): Promise<void>` | Creates the controller on the Apple TV |
+| `stop(): Promise<void>` | Releases every button, centers both sticks and ends the session. It does not remove the controller, because the Apple TV closes the Companion Link connection on the stop message. A new `start()` is safe |
+| `send(state: GamepadState): void` | Sends the full state; a missing field is released or centered. Throws `UnavailableError` without an active controller |
 
 ### MediaControl
 
@@ -325,7 +337,7 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | `Status` | `{state: DeviceState; reason: StatusReason; error: Error \| null; airplay: ProtocolStatus; companionLink?: ProtocolStatus}` |
 | `Capability` | `'remote' \| 'nowPlaying' \| 'playback' \| 'volume' \| 'artwork' \| 'multiroom' \| 'streamAudio' \| 'playUrl'` |
 | `HomePodCapability` | `Capability` |
-| `AppleTVCapability` | `Capability \| 'text' \| 'power' \| 'apps' \| 'accounts' \| 'system' \| 'touch'` |
+| `AppleTVCapability` | `Capability \| 'text' \| 'power' \| 'apps' \| 'accounts' \| 'system' \| 'touch' \| 'gamepad'` |
 | `DeviceSessions` | `{airplay?: AirPlaySession; mediaRemote?: MediaRemote; companionLink?: CompanionLinkSession}` |
 | `PlaybackState` | `'playing' \| 'paused' \| 'stopped' \| 'interrupted' \| 'seeking' \| 'unknown'` |
 | `RepeatMode` | `'off' \| 'one' \| 'all'` |
@@ -345,6 +357,8 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | `App` | `{bundleId: string; name: string}` |
 | `Account` | `{id: string; name: string}` |
 | `SwipeDirection` | `'up' \| 'down' \| 'left' \| 'right'` |
+| `GamepadState` | `{dpadUp?; dpadDown?; dpadLeft?; dpadRight?; buttonA?; buttonB?; buttonX?; buttonY?; leftShoulder?; leftTrigger?; rightShoulder?; rightTrigger?: number; leftThumbstick?, rightThumbstick?: GamepadThumbstick; buttonHome?, buttonMenu?, buttonOptions?: boolean}`. Buttons and triggers run from 0 (released) to 1 |
+| `GamepadThumbstick` | `{x: number; y: number; pressed?: boolean}`. `x` runs from -1 (left) to 1 (right), `y` from -1 (down) to 1 (up). `pressed` is the click of the stick |
 | `Artwork` | `{url: string \| null; data: Uint8Array \| null; mimeType: string; identifier: string \| null; width: number; height: number}` |
 | `AnimatedArtwork` | `{format: string; url: string \| null; source?: 'device' \| 'apple-music'}` |
 | `AudioSource` | The audio source interface of `@apple-protocols/airplay`, re-exported |

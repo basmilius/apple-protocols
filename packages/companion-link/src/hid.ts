@@ -2,7 +2,7 @@ import { waitFor } from '@apple-protocols/core';
 import type { Channel } from './channel';
 import { HidCommand, type HidCommandKey } from './const';
 import * as Messages from './messages';
-import type { ButtonPressType } from './types';
+import type { ButtonPressType, GameControllerState } from './types';
 
 /** Remote buttons as HID commands, and the experimental game controller. */
 export class Hid {
@@ -46,16 +46,21 @@ export class Hid {
         }
     }
 
+    /** Creates the virtual game controller on the device; call it before the first event. */
     async gameControllerStart(): Promise<void> {
         await this.#channel.exchange(Messages.gameControllerStart());
     }
 
+    /**
+     * Removes the virtual game controller. Warning: while a controller exists, the Apple TV closes
+     * the connection on this, because its daemon aborts on the release.
+     */
     async gameControllerStop(): Promise<void> {
         await this.#channel.exchange(Messages.gameControllerStop());
     }
 
-    /** One stick position (-1 to 1 per axis) and the button state. */
-    sendGameControllerEvent(x: number, y: number, isDown: boolean): void {
-        this.#channel.send(Messages.gameControllerEvent(x, y, isDown));
+    /** Sends the full controller state; every event replaces the previous one. */
+    sendGameControllerEvent(state: GameControllerState): void {
+        this.#channel.send(Messages.gameControllerEvent(state));
     }
 }

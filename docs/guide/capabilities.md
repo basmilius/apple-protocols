@@ -20,6 +20,7 @@ Every capability is a property of the device, and every property exists from the
 | `accounts` | `accounts` | Companion Link | Apple TV |
 | `system` | `system` | Companion Link | Apple TV |
 | `touch` | `touch` | Companion Link | Apple TV |
+| `gamepad` | `gamepad` | Companion Link | Apple TV |
 
 `HomePodCapability` types the capability names of a `HomePod`, and `AppleTVCapability` those of an `AppleTV`. Passing `'apps'` to `pod.supports()` is a type error.
 
@@ -29,7 +30,7 @@ Every capability is a property of the device, and every property exists from the
 
 - `playUrl` needs an AirPlay session on a device that plays URLs itself;
 - `text` needs Companion Link or AirPlay;
-- `apps`, `accounts`, `system` and `touch` need Companion Link;
+- `apps`, `accounts`, `system`, `touch` and `gamepad` need Companion Link;
 - everything else needs AirPlay.
 
 ```ts

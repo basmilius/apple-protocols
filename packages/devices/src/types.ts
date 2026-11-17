@@ -147,7 +147,7 @@ export type Status = {
 
 export type Capability = 'remote' | 'nowPlaying' | 'playback' | 'volume' | 'artwork' | 'multiroom' | 'streamAudio' | 'playUrl';
 export type HomePodCapability = Capability;
-export type AppleTVCapability = Capability | 'text' | 'power' | 'apps' | 'accounts' | 'system' | 'touch';
+export type AppleTVCapability = Capability | 'text' | 'power' | 'apps' | 'accounts' | 'system' | 'touch' | 'gamepad';
 
 /** The protocol sessions in use now; a field is undefined while its protocol is down. */
 export type DeviceSessions = {
@@ -322,6 +322,39 @@ export type Account = {
 };
 
 export type SwipeDirection = 'up' | 'down' | 'left' | 'right';
+
+/** One thumbstick of the gamepad. `x` runs from -1 (left) to 1 (right), `y` from -1 (down) to 1 (up). */
+export type GamepadThumbstick = {
+    readonly x: number;
+    readonly y: number;
+
+    /** The click of the stick itself. */
+    readonly pressed?: boolean;
+};
+
+/**
+ * The full state of the gamepad. Analog values run from 0 (released) to 1; a missing field counts
+ * as released or centered.
+ */
+export type GamepadState = {
+    readonly dpadUp?: number;
+    readonly dpadDown?: number;
+    readonly dpadLeft?: number;
+    readonly dpadRight?: number;
+    readonly buttonA?: number;
+    readonly buttonB?: number;
+    readonly buttonX?: number;
+    readonly buttonY?: number;
+    readonly leftShoulder?: number;
+    readonly leftTrigger?: number;
+    readonly rightShoulder?: number;
+    readonly rightTrigger?: number;
+    readonly leftThumbstick?: GamepadThumbstick;
+    readonly rightThumbstick?: GamepadThumbstick;
+    readonly buttonHome?: boolean;
+    readonly buttonMenu?: boolean;
+    readonly buttonOptions?: boolean;
+};
 
 export type Artwork = {
     readonly url: string | null;

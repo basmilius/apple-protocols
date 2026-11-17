@@ -1,5 +1,6 @@
 import { AccountsController, type AccountsControl } from '../accounts/accounts';
 import { AppsController, type AppsControl } from '../apps/apps';
+import { GamepadController, type GamepadControl } from '../gamepad/gamepad';
 import { PowerController, type PowerControl } from '../power/power';
 import { SystemController, type SystemControl } from '../system/system';
 import { TextController, type TextControl } from '../text/text';
@@ -14,17 +15,19 @@ export type AppleTVOptions = DeviceOptions & {
 
 /**
  * An Apple TV: AirPlay for remote control, now playing, volume and media, Companion Link for apps,
- * accounts, power state, text input and touch. Companion Link attaches by itself once it answers;
- * until then the device is `degraded`.
+ * accounts, power state, text input, touch and the gamepad. Companion Link attaches by itself once
+ * it answers; until then the device is `degraded`.
  */
 export class AppleTV extends AppleDevice<AppleTVCapability> {
     readonly accounts: AccountsControl;
     readonly apps: AppsControl;
+    readonly gamepad: GamepadControl;
     readonly power: PowerControl;
     readonly system: SystemControl;
     readonly text: TextControl;
     readonly touch: TouchControl;
 
+    readonly #gamepad: GamepadController;
     readonly #power: PowerController;
 
     constructor(target: DeviceTarget, options: AppleTVOptions = {}) {
@@ -33,10 +36,12 @@ export class AppleTV extends AppleDevice<AppleTVCapability> {
         const companionLink = () => this.sessions.companionLink;
         const mediaRemote = () => this.sessions.mediaRemote;
 
+        this.#gamepad = new GamepadController(companionLink);
         this.#power = new PowerController(this.companionLinkState, mediaRemote);
 
         this.accounts = new AccountsController(companionLink);
         this.apps = new AppsController(companionLink);
+        this.gamepad = this.#gamepad;
         this.power = this.#power;
         this.system = new SystemController(companionLink);
         this.text = new TextController(this.mediaRemoteState, mediaRemote, this.companionLinkState, companionLink);
@@ -46,6 +51,7 @@ export class AppleTV extends AppleDevice<AppleTVCapability> {
     protected override reset(): void {
         super.reset();
 
+        this.#gamepad.reset();
         this.#power.reset();
     }
 }

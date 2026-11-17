@@ -45,3 +45,21 @@ await tv.touch.tap(800);
 ```
 
 `swipe(direction, durationMs = 200)` swipes `up`, `down`, `left` or `right`. `tap(holdMs?)` selects what has focus, held when you pass `holdMs`. Both throw `UnavailableError` while Companion Link is down.
+
+## Gamepad
+
+An Apple TV also accepts a virtual game controller over Companion Link. `start()` creates it, and every `send()` carries the full state of the controller. A field you leave out counts as released or centered.
+
+```ts
+await tv.gamepad.start();
+
+tv.gamepad.send({buttonA: 1});
+tv.gamepad.send({leftThumbstick: {x: -1, y: 0}, rightTrigger: 0.5});
+tv.gamepad.send({});
+
+await tv.gamepad.stop();
+```
+
+Buttons and triggers run from 0 to 1, stick axes from -1 to 1. Up is a positive `y`. The Gamepad API in a browser reports up as a negative `y`, so flip that axis when you pass on a physical controller. `send()` throws `UnavailableError` until `start()` has run on the current Companion Link connection, so start again after a reconnect. `active` tells whether a session runs.
+
+`stop()` releases every control and ends the session. The controller stays on the Apple TV, because the Apple TV closes the Companion Link connection when it gets the stop message. Calling `start()` again is safe.

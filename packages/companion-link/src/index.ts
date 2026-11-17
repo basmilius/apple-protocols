@@ -21,6 +21,8 @@ export type {
     ButtonPressType,
     CompanionLinkTarget,
     ConnectOptions,
+    GameControllerState,
+    GameControllerThumbstick,
     HidTouchPhaseValue,
     LaunchableApp,
     MediaCapabilities,

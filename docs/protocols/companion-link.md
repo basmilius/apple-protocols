@@ -50,8 +50,8 @@ A `CompanionLinkTarget` needs the `address` and the `port` of the `_companion-li
 | Group | Methods |
 | --- | --- |
 | `apps` | `list()`, `launch(bundleId)`, `openUrl(url)`, `topShelf()` |
-| `accounts` | `list()`, `switch(accountId)`, `switchActive(iCloudAltDSID)` and sign-in requests |
-| `hid` | `press(command, type?, holdDelayMs?)` with a `HidCommand` name and `SingleTap`, `DoubleTap` or `Hold`; `command(command, down)` for one edge; game controller events |
+| `accounts` | `list()`, `switch(accountId)`, `switchActive(iCloudAltDSID)` |
+| `hid` | `press(command, type?, holdDelayMs?)` with a `HidCommand` name and `SingleTap`, `DoubleTap` or `Hold`; `command(command, down)` for one edge; a virtual game controller with `gameControllerStart()` and the full controller state per `sendGameControllerEvent(state)`. `gameControllerStop()` (`_gcStop`) removes the controller, but the Apple TV closes the connection on it. The daemon that owns the controller aborts while it releases it. Stick axes run from -1 to 1, with up as a positive y |
 | `touch` | `tap(holdMs?)`, `swipe(direction, duration?)`, and raw `send()` and `sendHid()` touch events |
 | `text` | `set()`, `append()`, `clear()`, and `state` |
 | `power` | `attentionState`, `fetch()`, `isAwake()`, `wake()`, `sleep()` |

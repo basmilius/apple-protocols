@@ -54,13 +54,13 @@ See [Companion Link](/protocols/companion-link).
 
 | Class | Members |
 | --- | --- |
-| `Accounts` | `list(): Promise<UserAccount[]>`, `switch(accountId)`, `switchActive(iCloudAltDSID)`, `requestAppSignIn(bundleId, requestType?)`, `requestTVProvider(providerUrl, providerName)`, `requestRestrictedAccess(restrictionType)` |
+| `Accounts` | `list(): Promise<UserAccount[]>`, `switch(accountId)`, `switchActive(iCloudAltDSID)` |
 | `Apps` | `list(): Promise<LaunchableApp[]>`, `launch(bundleId)`, `openUrl(url)`, `topShelf()` |
-| `Hid` | `command(command: HidCommandKey, down?)`, `press(command: HidCommandKey, type?: ButtonPressType, holdDelayMs?)`, `gameControllerStart()`, `gameControllerStop()`, `sendGameControllerEvent(x, y, isDown)` |
+| `Hid` | `command(command: HidCommandKey, down?)`, `press(command: HidCommandKey, type?: ButtonPressType, holdDelayMs?)`, `gameControllerStart()`, `gameControllerStop()`, `sendGameControllerEvent(state: GameControllerState)`. `gameControllerStart()` creates the virtual controller; send events after it. `gameControllerStop()` removes it, but the Apple TV closes the connection on it while a controller exists |
 | `Interests` | `register(events)`, `deregister(events)`, `subscribe(event, listener)`, `unsubscribe(event, listener?)` |
 | `Media` | `capabilities`, `flags`, `nowPlayingInfo`, `supportedActions`, `volumeAvailable`, `command(command: MediaControlCommandKey, content?)`, `skipBy(seconds)`, `fetchControlStatus()`, `fetchNowPlayingInfo()`, `fetchSupportedActions()`, `play(item)` |
 | `Power` | `attentionState`, `fetch(): Promise<AttentionState>`, `isAwake()`, `wake()`, `sleep()` |
-| `System` | `toggleCaptions()`, `getCaptionSetting()`, `setCaptionSetting(enabled)`, `setAppearance(light: boolean)`, `setReduceLoudSounds(enabled)`, `setFindingMode(enabled)`, `siriStart()`, `siriStop()`, `siriRemoteInfo()`, `fetchUpNext(paginationToken?)`, `addToUpNext(identifier, kind)`, `removeFromUpNext(identifier, kind)`, `markAsWatched(identifier, kind)` |
+| `System` | `toggleCaptions()`, `getCaptionSetting()` (reply `_mcs`: 1 automatic, 2 always on, 3 forced only), `setCaptionSetting(enabled)` (always on, or forced subtitles only), `setAppearance(light: boolean)`, `setReduceLoudSounds(enabled)`, `setFindingMode(enabled)`, `siriStart()`, `siriStop()`, `siriRemoteInfo()`, `fetchUpNext(paginationToken?)`, `addToUpNext(identifier, kind)`, `removeFromUpNext(identifier, kind)`, `markAsWatched(identifier, kind)` |
 | `Text` | `state: TextInputState`, `set(text)`, `append(text)`, `clear()`, `command(text, clearPreviousInput)`, `start()`, `stop()` |
 | `Touch` | `tap(holdMs?)`, `swipe(direction: SwipeDirection, duration?)`, `send(finger, phase, x, y)`, `sendHid(finger, phase, x, y)` |
 
@@ -108,6 +108,8 @@ Events: `attentionStateChanged: [AttentionState]`, `mediaControlFlagsChanged: [f
 | `MediaCapabilities` | Booleans `play`, `pause`, `nextTrack`, `previousTrack`, `fastForward`, `rewind`, `volume`, `skipForward`, `skipBackward` |
 | `TextInputState` | `{isActive; documentText; isSecure; keyboardType; autocorrection; autocapitalization}` |
 | `SwipeDirection` | `'up' \| 'down' \| 'left' \| 'right'` |
+| `GameControllerState` | Analog values from 0 to 1: `dpadUp`, `dpadDown`, `dpadLeft`, `dpadRight`, `buttonA`, `buttonB`, `buttonX`, `buttonY`, `leftShoulder`, `leftTrigger`, `rightShoulder`, `rightTrigger`. Thumbsticks `leftThumbstick` and `rightThumbstick`. Booleans `buttonHome`, `buttonMenu`, `buttonOptions`. All optional; a missing analog value counts as released, a missing Home, Menu or Options button as unchanged |
+| `GameControllerThumbstick` | `{x: number; y: number; pressed?: boolean}`. `x` runs from -1 (left) to 1 (right), `y` from -1 (down) to 1 (up) |
 | `HidCommandKey`, `MediaControlCommandKey` | The keys of `HidCommand` and `MediaControlCommand` |
 | `TouchPhaseValue`, `HidTouchPhaseValue` | The values of `TouchPhase` and `HidTouchPhase` |
 | `CompanionLinkStateEventMap`, `StreamEventMap` | Event maps |

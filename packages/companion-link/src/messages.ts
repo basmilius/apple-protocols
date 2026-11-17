@@ -1,6 +1,7 @@
 import { OPack } from '@apple-protocols/core/encoding';
 import { MediaControlCommand } from './const';
 import { MessageType } from './frame';
+import type { GameControllerState } from './types';
 
 /** An OPack message for the Companion Link stream. */
 export type OPackMessage = Record<string, unknown>;
@@ -153,17 +154,20 @@ export function mediaControlCommand(commandId: number, content?: Record<string, 
     return request('_mcc', {_mcc: commandId, ...(content ?? {})});
 }
 
-/** Skips forward, or backward for a negative number of seconds. */
+/** Skips forward, or backward for a negative number of seconds. The device skips 10 seconds without `_skpS`. */
 export function mediaSkipBySeconds(seconds: number): OPackMessage {
-    return request('_mcc', {_mcc: MediaControlCommand.SkipBy, _ski: seconds});
+    return request('_mcc', {_mcc: MediaControlCommand.SkipBy, _skpS: OPack.float(seconds)});
 }
 
+/** The device replies with `_mcs`: 1 automatic, 2 always on, 3 forced only. */
 export function mediaCaptionSettingGet(): OPackMessage {
     return request('_mcc', {_mcc: MediaControlCommand.GetCaptionSettings});
 }
 
+/** Captions always on when `enabled` is true, forced subtitles only when false. */
 export function mediaCaptionSettingSet(enabled: boolean): OPackMessage {
-    return request('_mcc', {_mcc: MediaControlCommand.SetCaptionSettings, _cse: enabled});
+    // `_mcs` also takes 1 (automatic) and 4 (toggle between always on and forced only).
+    return request('_mcc', {_mcc: MediaControlCommand.SetCaptionSettings, _mcs: enabled ? 2 : 3});
 }
 
 export function launchApp(bundleId: string): OPackMessage {
@@ -280,34 +284,52 @@ export function siriStop(): OPackMessage {
     return request('_siriStop');
 }
 
-/** One stick position (-1 to 1 per axis) and the button state, as an event without a reply. */
-export function gameControllerEvent(x: number, y: number, isDown: boolean): OPackMessage {
-    return event('_gcC', {_gcX: x, _gcY: y, _gcBtS: isDown ? 1 : 0});
+/**
+ * A `_hidGC` event with the full state of an extended game controller, without a reply. The device
+ * reads a missing analog value as 0.
+ */
+export function gameControllerEvent(state: GameControllerState): OPackMessage {
+    const analog = (value: number | undefined) => OPack.float(value ?? 0);
+    const leftStick = state.leftThumbstick;
+    const rightStick = state.rightThumbstick;
+
+    // The high byte marks the button as reported; the device ignores the low bit without it.
+    const systemButton = (pressed: boolean | undefined) => pressed === undefined ? 0 : 0x100 | (pressed ? 1 : 0);
+
+    return event('_hidGC', {
+        _gcDU: analog(state.dpadUp),
+        _gcDD: analog(state.dpadDown),
+        _gcDL: analog(state.dpadLeft),
+        _gcDR: analog(state.dpadRight),
+        _gcLThx: analog(leftStick?.x),
+        _gcLThy: analog(leftStick?.y),
+        _gcRThx: analog(rightStick?.x),
+        _gcRThy: analog(rightStick?.y),
+        _gcBtA: analog(state.buttonA),
+        _gcBtB: analog(state.buttonB),
+        _gcBtX: analog(state.buttonX),
+        _gcBtY: analog(state.buttonY),
+        _gcL1: analog(state.leftShoulder),
+        _gcL2: analog(state.leftTrigger),
+        _gcR1: analog(state.rightShoulder),
+        _gcR2: analog(state.rightTrigger),
+        _gcLThB: leftStick?.pressed ? 1 : 0,
+        _gcRThB: rightStick?.pressed ? 1 : 0,
+        _gcBtHome: systemButton(state.buttonHome),
+        _gcBtMenu: systemButton(state.buttonMenu),
+        _gcBtOptions: systemButton(state.buttonOptions)
+    });
 }
 
+/** Creates the virtual game controller on the device; `_hidGC` events need it. */
 export function gameControllerStart(): OPackMessage {
     return requestBtHP('_gcStart');
 }
 
+/**
+ * Removes the virtual game controller. The device answers with an empty reply, but current
+ * versions abort the receiving daemon instead when a controller exists, which closes the connection.
+ */
 export function gameControllerStop(): OPackMessage {
     return requestBtHP('_gcStop');
-}
-
-/**
- * Runs the sign-in of an Apple TV app through this controller, as a paired iPhone or iPad does.
- *
- * @param requestType - The kind of sign-in: `appleID`, `password` or `custom`.
- */
-export function appSignInRequest(bundleId: string, requestType: string = 'appleID'): OPackMessage {
-    return request('_cpsAISR', {_bundleID: bundleId, _reqType: requestType});
-}
-
-/** A TV provider (MVPD) sign-in request. */
-export function tvProviderRequest(providerUrl: string, providerName: string): OPackMessage {
-    return request('_cpsTVPR', {_pvUrl: providerUrl, _pvName: providerName});
-}
-
-/** A restricted access (parental controls) approval request. */
-export function restrictedAccessRequest(restrictionType: string): OPackMessage {
-    return request('_cpsRAR', {_raType: restrictionType});
 }

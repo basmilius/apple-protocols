@@ -126,3 +126,37 @@ export const HidTouchPhase = {
 export type HidTouchPhaseValue = typeof HidTouchPhase[keyof typeof HidTouchPhase];
 
 export type SwipeDirection = 'up' | 'down' | 'left' | 'right';
+
+/** One thumbstick of the game controller. `x` runs from -1 (left) to 1 (right), `y` from -1 (down) to 1 (up). */
+export type GameControllerThumbstick = {
+    readonly x: number;
+    readonly y: number;
+
+    /** The click of the stick itself. */
+    readonly pressed?: boolean;
+};
+
+/**
+ * The full state of the extended game controller in one `_hidGC` event. Analog values run from 0
+ * (released) to 1; a missing one counts as released or centered. The device takes a missing
+ * Home, Menu or Options button as unchanged, so set those only when they go down or up.
+ */
+export type GameControllerState = {
+    readonly dpadUp?: number;
+    readonly dpadDown?: number;
+    readonly dpadLeft?: number;
+    readonly dpadRight?: number;
+    readonly buttonA?: number;
+    readonly buttonB?: number;
+    readonly buttonX?: number;
+    readonly buttonY?: number;
+    readonly leftShoulder?: number;
+    readonly leftTrigger?: number;
+    readonly rightShoulder?: number;
+    readonly rightTrigger?: number;
+    readonly leftThumbstick?: GameControllerThumbstick;
+    readonly rightThumbstick?: GameControllerThumbstick;
+    readonly buttonHome?: boolean;
+    readonly buttonMenu?: boolean;
+    readonly buttonOptions?: boolean;
+};

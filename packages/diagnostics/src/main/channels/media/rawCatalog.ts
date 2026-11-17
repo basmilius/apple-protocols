@@ -1,5 +1,5 @@
 import { Messages, Proto } from '@apple-protocols/airplay/mrp';
-import { type CompanionLinkSession, FrameType } from '@apple-protocols/companion-link';
+import { type CompanionLinkSession, FrameType, type GameControllerState } from '@apple-protocols/companion-link';
 import { Plist } from '@apple-protocols/core/encoding';
 import type { RawBuilderInfo, RawMessageRequest, RawParam, RawParamOption, RawTransport } from '@shared/contract';
 
@@ -250,16 +250,13 @@ const COMPANION_LINK_ENTRIES: readonly RawEntry[] = [
     companionLink('cl.getCaptionSetting', 'system.getCaptionSetting', 'System', 'Reads the closed captioning setting.', [], target => target.system.getCaptionSetting()),
     companionLink('cl.setCaptionSetting', 'system.setCaptionSetting', 'System', 'Turns closed captioning on or off.', [boolean('enabled', 'Enabled', true)], (target, args) => target.system.setCaptionSetting(asBoolean(args, 'enabled'))),
     companionLink('cl.gameControllerStart', 'hid.gameControllerStart', 'Game controller', 'Opens a game controller session.', [], target => target.hid.gameControllerStart()),
-    companionLink('cl.gameControllerStop', 'hid.gameControllerStop', 'Game controller', 'Closes the game controller session.', [], target => target.hid.gameControllerStop()),
-    companionLink('cl.sendGameControllerEvent', 'hid.sendGameControllerEvent', 'Game controller', 'Sends one analog stick position and button state.', [number('x', 'X (-1 to 1)', 0), number('y', 'Y (-1 to 1)', 0), boolean('isDown', 'Button down', false)], (target, args) =>
-        target.hid.sendGameControllerEvent(asNumber(args, 'x'), asNumber(args, 'y'), asBoolean(args, 'isDown'))
+    companionLink('cl.gameControllerStop', 'hid.gameControllerStop', 'Game controller', 'Removes the game controller. The Apple TV closes the Companion Link connection on it.', [], target => target.hid.gameControllerStop()),
+    companionLink('cl.sendGameControllerEvent', 'hid.sendGameControllerEvent', 'Game controller', 'Sends the full game controller state.', [json('state', 'State', '{"leftThumbstick":{"x":0,"y":0},"buttonA":0}', 'A GameControllerState: analog values 0 to 1, thumbstick axes -1 to 1 with up as a positive y.')], (target, args) =>
+        target.hid.sendGameControllerEvent(asRecord(args, 'state') as GameControllerState)
     ),
     companionLink('cl.sendHidTouchEvent', 'touch.sendHid', 'Input', 'Sends one raw touch sample on the virtual trackpad.', [number('finger', 'Finger', 1), number('phase', 'Phase', 1), number('x', 'X', 0), number('y', 'Y', 0)], (target, args) =>
         target.touch.sendHid(asNumber(args, 'finger', 1), asNumber(args, 'phase', 1), asNumber(args, 'x'), asNumber(args, 'y'))
     ),
-    companionLink('cl.requestAppSignIn', 'accounts.requestAppSignIn', 'Accounts', 'Starts the app sign-in proxy flow.', [string('bundleId', 'Bundle identifier'), string('requestType', 'Request type', 'appleID')], (target, args) => target.accounts.requestAppSignIn(asString(args, 'bundleId'), asString(args, 'requestType'))),
-    companionLink('cl.requestTVProvider', 'accounts.requestTVProvider', 'Accounts', 'Starts a TV provider authentication flow.', [string('providerUrl', 'Provider URL'), string('providerName', 'Provider name')], (target, args) => target.accounts.requestTVProvider(asString(args, 'providerUrl'), asString(args, 'providerName'))),
-    companionLink('cl.requestRestrictedAccess', 'accounts.requestRestrictedAccess', 'Accounts', 'Asks for a parental controls approval.', [string('restrictionType', 'Restriction type')], (target, args) => target.accounts.requestRestrictedAccess(asString(args, 'restrictionType'))),
     companionLink('cl.registerInterests', 'interests.register', 'Interests', 'Subscribes to event names of your choosing.', [stringList('events', 'Interests', ['_iMC', 'SystemStatus', 'TVSystemStatus'])], (target, args) => target.interests.register(asList(args, 'events'))),
     companionLink('cl.deregisterInterests', 'interests.deregister', 'Interests', 'Unsubscribes from event names.', [stringList('events', 'Interests', ['_iMC'])], (target, args) => target.interests.deregister(asList(args, 'events'))),
     {

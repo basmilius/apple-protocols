@@ -38,6 +38,47 @@ function pressOptions(value: unknown): boolean {
     return (mode === undefined || oneOf('tap', 'double', 'hold')(mode)) && (holdMs === undefined || number(0, 10000)(holdMs));
 }
 
+const GAMEPAD_ANALOG = ['dpadUp', 'dpadDown', 'dpadLeft', 'dpadRight', 'buttonA', 'buttonB', 'buttonX', 'buttonY', 'leftShoulder', 'leftTrigger', 'rightShoulder', 'rightTrigger'];
+const GAMEPAD_STICKS = ['leftThumbstick', 'rightThumbstick'];
+const GAMEPAD_BUTTONS = ['buttonHome', 'buttonMenu', 'buttonOptions'];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function boolean(value: unknown): boolean {
+    return typeof value === 'boolean';
+}
+
+function thumbstick(value: unknown): boolean {
+    if (!isRecord(value)) {
+        return false;
+    }
+
+    const {x, y, pressed, ...rest} = value;
+
+    return Object.keys(rest).length === 0 && number(-1, 1)(x) && number(-1, 1)(y) && (pressed === undefined || boolean(pressed));
+}
+
+/** A `GamepadState` with known fields only, each within its range. */
+function gamepadState(value: unknown): boolean {
+    if (!isRecord(value)) {
+        return false;
+    }
+
+    return Object.entries(value).every(([key, field]) => {
+        if (GAMEPAD_ANALOG.includes(key)) {
+            return fraction(field);
+        }
+
+        if (GAMEPAD_STICKS.includes(key)) {
+            return thumbstick(field);
+        }
+
+        return GAMEPAD_BUTTONS.includes(key) && boolean(field);
+    });
+}
+
 // `volumeUp` raises the volume, so it needs a confirm like `volume.up`; checkAction asks for it.
 register('device', 'remote.press', {args: [oneOf(...REMOTE_KEYS, 'volumeUp'), pressOptions], optional: 1});
 register('device', 'volume.set', {args: [fraction], volume: 0});
@@ -86,13 +127,16 @@ for (const name of ['launch', 'openUrl']) {
 register('device', 'accounts.switch', {args: [string]});
 register('device', 'touch.swipe', {args: [oneOf('up', 'down', 'left', 'right'), number(50, 2000)], optional: 1});
 register('device', 'touch.tap', {args: [number(0, 2000)], optional: 1});
+register('device', 'gamepad.start', {args: []});
+register('device', 'gamepad.send', {args: [gamepadState]});
+register('device', 'gamepad.stop', {args: []});
 register('device', 'multiroom.getVolume', {args: [string]});
 register('device', 'multiroom.setVolume', {args: [string, fraction], volume: 1});
 register('device', 'multiroom.mute', {args: [string]});
 register('device', 'multiroom.unmute', {args: [string], confirm: true});
 
 const reads = new Map<string, readonly string[]>([
-    ['device', ['id', 'name', 'address', 'model', 'modelName', 'status', 'nowPlaying.current', 'nowPlaying.elapsed', 'volume.level', 'volume.muted', 'volume.available', 'volume.mode', 'power.state', 'text.state', 'multiroom.clusterId', 'multiroom.isLeader', 'multiroom.isClusterAware', 'multiroom.outputs']],
+    ['device', ['id', 'name', 'address', 'model', 'modelName', 'status', 'nowPlaying.current', 'nowPlaying.elapsed', 'volume.level', 'volume.muted', 'volume.available', 'volume.mode', 'power.state', 'text.state', 'gamepad.active', 'multiroom.clusterId', 'multiroom.isLeader', 'multiroom.isClusterAware', 'multiroom.outputs']],
     ['airplay', ['isOpen', 'info', 'features', 'supportsUrlPlayback']],
     ['mediaRemote', ['state.volume', 'state.volumeAvailable', 'state.volumeCapabilities', 'state.outputDeviceUID', 'state.outputDevices', 'state.nowPlayingClient', 'state.keyboardState', 'state.keyboardAttributes', 'state.clusterID', 'state.isClusterLeader']],
     ['companionLink', ['isOpen', 'sourceVersion', 'state']]

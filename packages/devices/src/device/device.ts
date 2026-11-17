@@ -301,6 +301,7 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
             case 'accounts':
             case 'system':
             case 'touch':
+            case 'gamepad':
                 return !!companionLink;
 
             default:

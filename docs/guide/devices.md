@@ -11,7 +11,7 @@ Both classes extend `AppleDevice`, which holds the connection, the status and th
 | Protocols | AirPlay and Companion Link | AirPlay |
 | Pairing | PIN, once; the credentials are yours to store | None (transient) |
 | Shared capabilities | `remote`, `nowPlaying`, `playback`, `volume`, `artwork`, `multiroom`, `media` | the same |
-| Own capabilities | `apps`, `accounts`, `power`, `system`, `text`, `touch` | none |
+| Own capabilities | `apps`, `accounts`, `power`, `system`, `text`, `touch`, `gamepad` | none |
 | `playUrl` | Yes | No; stream the audio instead |
 | Retry schedule | quick, slow, then rare | quick, then rare |
 

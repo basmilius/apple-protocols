@@ -36,12 +36,15 @@ const fresh = await discover({useCache: false});
 | `address` | The address that answered |
 | `model`, `modelName`, `family` | The `DeviceModel`, the raw model identifier (`AppleTV14,1`) and the `DeviceFamily` |
 | `mac` | The `deviceid` from the TXT record as `AA:BB:CC:DD:EE:FF`, or null |
-| `target` | A `DeviceTarget` to construct a device with |
+| `auth` | How the AirPlay service wants a client to authenticate, from its status flags: `pairing` is `transient` or `pin`. Absent without an AirPlay service |
+| `target` | A `DeviceTarget` to construct an `AppleTV` or a `HomePod` with |
 | `services` | The `airplay`, `companionLink` and `raop` records (name, port, TXT), each when present |
 
 ## Creating a device
 
-`createDevice()` returns an `AppleTV` for the Apple TV family and a `HomePod` for every other receiver. It takes the same options as the `AppleTV` constructor.
+`createDevice()` returns an `AppleTV` for the Apple TV family, a `HomePod` for the HomePod family and a `Receiver` for everything else. It takes the same options as the `AppleTV` constructor.
+
+A `Receiver` is a speaker, a TV or a Mac that takes audio streams and nothing else. It streams over AirPlay when the host has that service and over RAOP when it has only RAOP. See [URLs and audio streams](/guide/media#other-receivers).
 
 ```ts
 import { AppleTV, createDevice, Credentials, discover } from '@apple-protocols/devices';
@@ -78,4 +81,4 @@ const model = lookupDeviceModel('AudioAccessory5,1');
 console.log(model === DeviceModel.HomePodMini, getDeviceModelName(model), isHomePod(model));
 ```
 
-A model the table does not know is `DeviceModel.Unknown`. `discover()` still sorts it into a family by its identifier, so a new Apple TV model gets an `AppleTV` from `createDevice()`.
+A model the table does not know is `DeviceModel.Unknown`. `discover()` still sorts it into a family by its identifier, so a new Apple TV model gets an `AppleTV` from `createDevice()`. A model outside the Apple TV and HomePod families gets a `Receiver`.

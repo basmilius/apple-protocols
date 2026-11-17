@@ -31,7 +31,7 @@ await tv.volume.set(0.3);
 await tv.disconnect();
 ```
 
-Pair an Apple TV once with `AppleTV.pair(target)` to get the credentials. A HomePod connects without them.
+Pair an Apple TV once with `AppleTV.pair(target)` to get the credentials. A HomePod connects without them. Any other AirPlay or RAOP receiver is a `Receiver`, which streams audio.
 
 ## License
 

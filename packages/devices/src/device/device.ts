@@ -1,14 +1,14 @@
 import { EventEmitter } from 'node:events';
-import { format } from 'node:util';
 import { type AirPlaySession, type AirPlayTarget, connect as connectAirPlay, parseFeatures } from '@apple-protocols/airplay';
 import { MediaRemote, MediaRemoteState } from '@apple-protocols/airplay/mrp';
 import { type CompanionLinkSession, CompanionLinkState, connect as connectCompanionLink } from '@apple-protocols/companion-link';
-import { ConnectionClosedError, CredentialsError, type DebugGroup, DiscoveryError, type LogSink } from '@apple-protocols/core';
+import { ConnectionClosedError, CredentialsError, DiscoveryError, type LogSink } from '@apple-protocols/core';
 import { type CloseReason, Context } from '@apple-protocols/core/transport';
 import { ArtworkController, type ArtworkControl } from '../artwork/artwork';
-import { accessoryCredentialsOf, type Credentials } from '../credentials/credentials';
+import { accessoryCredentialsOf } from '../credentials/credentials';
 import { lookupDeviceModel, type DeviceModel } from '../deviceModel';
 import { Link } from '../lifecycle/link';
+import { logSinkOf } from '../lifecycle/log';
 import { Resolver } from '../lifecycle/resolve';
 import type { Schedule } from '../lifecycle/schedule';
 import { deriveState, sameStatus, type StatusLink } from '../lifecycle/status';
@@ -16,16 +16,14 @@ import { acquireTimingServer, releaseTimingServer } from '../lifecycle/timing';
 import { MediaController, type MediaControl } from '../media/media';
 import { MultiroomController, type MultiroomControl } from '../multiroom/multiroom';
 import { NowPlayingController, type NowPlayingControl } from '../nowPlaying/nowPlaying';
+import { Pairing, type PairOptions } from '../pairing/pairing';
 import { PlaybackController, type PlaybackControl } from '../playback/playback';
 import { RemoteController, type RemoteControl } from '../remote/remote';
-import type { AppleTVCapability, Capability, DeviceOptions, DeviceSessions, DeviceTarget, LogLevel, ProtocolStatus, Status, StatusReason } from '../types';
+import type { AppleTVCapability, Capability, DeviceOptions, DeviceSessions, DeviceTarget, ProtocolStatus, Status, StatusReason } from '../types';
 import { VolumeController, type VolumeControl } from '../volume/volume';
 
-const DEFAULT_LOG_LEVELS: readonly LogLevel[] = ['error', 'warn'];
-
-/** Options both device classes accept; only an Apple TV exposes the Companion Link ones. */
+/** Options both device classes accept; only an Apple TV exposes the Companion Link one. */
 export type BaseOptions = DeviceOptions & {
-    readonly credentials?: Credentials;
     readonly activeUserAccount?: string;
 };
 
@@ -40,7 +38,7 @@ type EventMap = {
 
 const NO_COMPANION_LINK: ProtocolStatus = {state: 'off', attempt: 0, phase: null, nextAttemptAt: null, error: null};
 
-function toAirPlayTarget(target: DeviceTarget): AirPlayTarget {
+export function toAirPlayTarget(target: DeviceTarget): AirPlayTarget {
     const features = target.txt?.features ?? target.txt?.ft;
     let parsed: bigint | undefined;
 
@@ -150,11 +148,9 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
     protected constructor(target: DeviceTarget, options: BaseOptions, schedule: Schedule, companionLink: boolean) {
         super();
 
-        const levels = options.logLevels ?? DEFAULT_LOG_LEVELS;
-
         this.#id = target.id ?? target.address;
         this.#options = options;
-        this.#logSink = options.log ? (group, args) => this.#log(levels, group, args) : undefined;
+        this.#logSink = logSinkOf(this.#id, options);
         this.#context = new Context(this.#id, options.identity, this.#logSink);
         this.#resolver = new Resolver(target, this.#context.logger, options.resolve);
 
@@ -194,6 +190,14 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
         this.volume = this.#volume;
 
         this.#status = this.#buildStatus('requested', null);
+    }
+
+    /**
+     * Starts a PIN pairing; the PIN shows on screen once this resolves. The credentials it yields
+     * go into the `credentials` option.
+     */
+    static async pair(target: DeviceTarget, options: PairOptions = {}): Promise<Pairing> {
+        return await Pairing.start(target, options);
     }
 
     /**
@@ -343,14 +347,6 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
                 this.#context.logger.error('[device]', 'A status listener threw.', err);
             }
         }
-    }
-
-    #log(levels: readonly LogLevel[], group: DebugGroup, args: readonly unknown[]): void {
-        if (!levels.includes(group)) {
-            return;
-        }
-
-        this.#options.log({level: group, device: this.#id, message: format(...args), args, timestamp: Date.now()});
     }
 
     /**

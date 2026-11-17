@@ -30,7 +30,7 @@ One GitHub release publishes every package under the same version. Upgrade them 
 
 | Import | Contents |
 | --- | --- |
-| `@apple-protocols/devices` | `AppleTV`, `HomePod`, `discover`, `createDevice`, `Credentials`, `Pairing`, every error class, device models |
+| `@apple-protocols/devices` | `AppleTV`, `HomePod`, `Receiver`, `discover`, `createDevice`, `Credentials`, `Pairing`, every error class, device models |
 | `@apple-protocols/devices/catalog` | `fetchLyrics`, `fetchAnimatedArtwork`, `CatalogError` |
 | `@apple-protocols/airplay` | `connect`, `pair`, `discover`, `AirPlaySession`, channels, URL playback, audio streams, timing |
 | `@apple-protocols/airplay/mrp` | `MediaRemote`, `MediaRemoteState`, keys, commands, volume, keyboard, message codec, protobuf types |

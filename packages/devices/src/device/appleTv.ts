@@ -1,7 +1,5 @@
 import { AccountsController, type AccountsControl } from '../accounts/accounts';
 import { AppsController, type AppsControl } from '../apps/apps';
-import type { Credentials } from '../credentials/credentials';
-import { Pairing, type PairOptions } from '../pairing/pairing';
 import { PowerController, type PowerControl } from '../power/power';
 import { SystemController, type SystemControl } from '../system/system';
 import { TextController, type TextControl } from '../text/text';
@@ -10,9 +8,6 @@ import type { AppleTVCapability, DeviceOptions, DeviceTarget } from '../types';
 import { AppleDevice } from './device';
 
 export type AppleTVOptions = DeviceOptions & {
-    /** The credentials from a PIN pairing. Without them AirPlay pairs transiently and Companion Link stays off. */
-    readonly credentials?: Credentials;
-
     /** The iCloud alternate DSID that Companion Link announces during its startup. */
     readonly activeUserAccount?: string;
 };
@@ -46,11 +41,6 @@ export class AppleTV extends AppleDevice<AppleTVCapability> {
         this.system = new SystemController(companionLink);
         this.text = new TextController(this.mediaRemoteState, mediaRemote, this.companionLinkState, companionLink);
         this.touch = new TouchController(companionLink);
-    }
-
-    /** Starts a PIN pairing; the PIN shows on screen once this resolves. */
-    static async pair(target: DeviceTarget, options: PairOptions = {}): Promise<Pairing> {
-        return await Pairing.start(target, options);
     }
 
     protected override reset(): void {

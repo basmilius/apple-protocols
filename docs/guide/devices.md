@@ -17,6 +17,8 @@ Both classes extend `AppleDevice`, which holds the connection, the status and th
 
 `HomePod` covers the HomePod, the HomePod mini and the second generation HomePod. `model` tells them apart.
 
+Any other AirPlay or RAOP receiver is a [`Receiver`](/guide/media#other-receivers), which only streams audio.
+
 ## The target
 
 A `DeviceTarget` says where the device is. Only the address is required.
@@ -57,7 +59,7 @@ const tv = new AppleTV({address: '192.168.1.20'}, {
 
 | Option | Meaning |
 | --- | --- |
-| `credentials` | Apple TV only. From a PIN pairing. Without them AirPlay pairs transiently and Companion Link stays off, so the device stays `degraded` |
+| `credentials` | From a PIN pairing. Without them AirPlay pairs transiently. On an Apple TV Companion Link then stays off, so the device stays `degraded`. A HomePod needs none |
 | `activeUserAccount` | Apple TV only. An iCloud alternate DSID that Companion Link announces as the active user at startup |
 | `log(entry)` | Receives the log entries of this device at `logLevels` |
 | `logLevels` | Default `['error', 'warn']`. Any of `debug`, `error`, `info`, `net`, `raw`, `warn` |
@@ -85,7 +87,7 @@ const tv = new AppleTV({address: '192.168.1.20'}, {
 | `connect()` | Keeps the device connected until `disconnect()`. Resolves the first time it is connected or degraded |
 | `disconnect()` | Stops every retry and closes every session. Emits `disconnected` at once and resolves once the sessions closed. Idempotent |
 | `supports(capability)` | Whether a capability works right now |
-| `AppleTV.pair(target, options?)` | Starts a PIN pairing. Static |
+| `AppleTV.pair(target, options?)` | Starts a PIN pairing. Static, and on `HomePod` too |
 
 ## Events
 

@@ -4,10 +4,10 @@ import { requireSession, UnavailableError } from '../errors';
 import type { PlayUrlOptions, StreamAudioOptions } from '../types';
 
 /** The volume in dB of a new audio stream without a `volume` option; it would start silent otherwise. */
-const DEFAULT_VOLUME_DB = -20;
+export const DEFAULT_VOLUME_DB = -20;
 
 /** Converts a volume from 0 to 1 to dB on the curve RAOP uses too, where 0 is silent (-144 dB) and 1 is 0 dB. */
-function toDecibels(volume: number): number {
+export function toDecibels(volume: number): number {
     if (volume <= 0) {
         return -144;
     }

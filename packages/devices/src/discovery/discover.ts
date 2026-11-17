@@ -1,8 +1,8 @@
-import { AIRPLAY_SERVICE } from '@apple-protocols/airplay';
+import { AIRPLAY_SERVICE, getAuthPlan } from '@apple-protocols/airplay';
 import { RAOP_SERVICE } from '@apple-protocols/airplay/raop';
 import { COMPANION_LINK_SERVICE } from '@apple-protocols/companion-link';
 import { type DiscoverOptions, Discovery, type DiscoveryResult } from '@apple-protocols/core/discovery';
-import { AppleTV, type AppleTVOptions, HomePod } from '../device';
+import { AppleTV, type AppleTVOptions, HomePod, Receiver } from '../device';
 import { DeviceFamily, getDeviceFamily, lookupDeviceModel } from '../deviceModel';
 import { macOf } from '../lifecycle/resolve';
 import type { DiscoveredDevice, ServiceRecord } from '../types';
@@ -48,6 +48,7 @@ function describe(address: string, services: Services): DiscoveredDevice {
         modelName,
         family: familyOf(modelName),
         mac: macOf(services.airplay?.txt ?? primary.txt),
+        auth: services.airplay ? getAuthPlan(services.airplay.txt) : undefined,
         target: {address, port: services.airplay?.service.port, txt: services.airplay?.txt, id: primary.id},
         services: {
             airplay: recordOf(services.airplay),
@@ -84,11 +85,33 @@ export async function discover(options: DiscoverOptions = {}): Promise<Discovere
     return [...hosts].map(([address, services]) => describe(address, services));
 }
 
-/** Creates an `AppleTV` for the Apple TV family and a `HomePod` for every other receiver. */
-export function createDevice(found: DiscoveredDevice, options: AppleTVOptions = {}): AppleTV | HomePod {
+/**
+ * Creates an `AppleTV` for the Apple TV family, a `HomePod` for the HomePod family and a
+ * `Receiver` for everything else. The receiver gets the services discovery found, so one with only
+ * RAOP streams over RAOP. Of the options it takes the credentials, the identity, the log and a
+ * timing server.
+ */
+export function createDevice(found: DiscoveredDevice, options: AppleTVOptions = {}): AppleTV | HomePod | Receiver {
     if (found.family === DeviceFamily.AppleTV) {
         return new AppleTV(found.target, options);
     }
 
-    return new HomePod(found.target, options);
+    if (found.family === DeviceFamily.HomePod) {
+        return new HomePod(found.target, options);
+    }
+
+    const {airplay, raop} = found.services;
+
+    return new Receiver({
+        address: found.address,
+        id: found.id,
+        airplay: airplay ? {port: airplay.port, txt: airplay.txt} : undefined,
+        raop: raop ? {port: raop.port, txt: raop.txt} : undefined
+    }, {
+        credentials: options.credentials,
+        identity: options.identity,
+        log: options.log,
+        logLevels: options.logLevels,
+        timing: options.timing || undefined
+    });
 }

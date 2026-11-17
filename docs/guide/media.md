@@ -40,6 +40,29 @@ await playback.ended;
 
 The stream volume belongs to that stream. `device.volume` stays the volume of the device.
 
+## Other receivers
+
+A `Receiver` streams audio to a speaker, a TV or a Mac that is neither an Apple TV nor a HomePod. `createDevice()` returns one for such a host. It has no `connect()` and no status: each stream opens its own connection and closes it when the stream ends.
+
+```ts
+import { UrlSource } from '@apple-protocols/audio-source';
+import { createDevice, discover, Receiver } from '@apple-protocols/devices';
+
+const found = (await discover()).find(device => device.name.startsWith('Kitchen'));
+const device = createDevice(found);
+
+if (device instanceof Receiver) {
+    const source = await UrlSource.fromUrl('https://example.com/song.mp3');
+    const playback = await device.streamAudio(source, {volume: 0.4});
+
+    await playback.ended;
+}
+```
+
+- `transport` says how it streams: AirPlay when the host has that service, RAOP when it has only RAOP. The `transport` option overrides the choice.
+- Over RAOP a stream without `volume` keeps the volume of the receiver. The `password` option answers a receiver that asks for one.
+- An AirPlay receiver that wants a PIN refuses the stream with a `CredentialsError`. `found.auth.pairing` says `pin` for such a receiver. Pair once with `Receiver.pair()` and pass the credentials, as with an Apple TV.
+
 ## MediaPlayback
 
 Both methods resolve a `MediaPlayback`:

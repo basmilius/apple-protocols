@@ -1,9 +1,10 @@
-import type { AirPlaySession, TimingServer } from '@apple-protocols/airplay';
+import type { AirPlaySession, AuthPlan, TimingServer } from '@apple-protocols/airplay';
 import type { MediaRemote } from '@apple-protocols/airplay/mrp';
 import type { CompanionLinkSession } from '@apple-protocols/companion-link';
+import type { Credentials } from './credentials/credentials';
 import type { DeviceFamily, DeviceModel } from './deviceModel';
 
-export type { AudioSource } from '@apple-protocols/airplay';
+export type { AudioSource, AuthPlan } from '@apple-protocols/airplay';
 
 /** Where a device is. Only the address is required. */
 export type DeviceTarget = {
@@ -19,7 +20,29 @@ export type DeviceTarget = {
     readonly id?: string;
 };
 
-export type LogLevel = 'debug' | 'error' | 'info' | 'net' | 'raw' | 'warn';
+/** One service of a receiver, as discovery found it. */
+export type ServiceEndpoint = {
+    readonly port?: number;
+    readonly txt?: Readonly<Record<string, string>>;
+};
+
+export type ReceiverTransport = 'airplay' | 'raop';
+
+/** Where a `Receiver` is, with the services it has. Only the address is required. */
+export type ReceiverTarget = {
+    readonly address: string;
+
+    /** The mDNS host id. It tags the logs and defaults to the address. */
+    readonly id?: string;
+
+    /** The AirPlay service; port 7000 when its port is omitted. */
+    readonly airplay?: ServiceEndpoint;
+
+    /** The RAOP service. A target with only this one streams over RAOP. */
+    readonly raop?: ServiceEndpoint;
+};
+
+export type LogLevel ='debug' | 'error' | 'info' | 'net' | 'raw' | 'warn';
 
 export type LogEntry = {
     readonly level: LogLevel;
@@ -45,6 +68,12 @@ export type ClientIdentity = Partial<{
 }>;
 
 export type DeviceOptions = {
+    /**
+     * The credentials from a PIN pairing. Without them AirPlay pairs transiently, which a receiver
+     * that wants a PIN refuses with a `CredentialsError`; on an Apple TV Companion Link stays off.
+     */
+    readonly credentials?: Credentials;
+
     /**
      * Receives the log entries of this device at {@link logLevels}. The global reporter in core
      * still gets them too.
@@ -351,7 +380,13 @@ export type DiscoveredDevice = {
     /** The TXT `deviceid`, normalized to `AA:BB:CC:DD:EE:FF`; null when the record has no MAC. */
     readonly mac: string | null;
 
-    /** The AirPlay target to construct a device with. */
+    /**
+     * How the AirPlay service wants a client to authenticate, from its status flags; undefined
+     * without an AirPlay service. With `pairing: 'pin'`, pair first and pass the credentials.
+     */
+    readonly auth?: AuthPlan;
+
+    /** The AirPlay target to construct an `AppleTV` or `HomePod` with. */
     readonly target: DeviceTarget;
 
     readonly services: {

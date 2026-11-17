@@ -79,7 +79,7 @@ The errors `@apple-protocols/devices` throws:
 | --- | --- |
 | `UnavailableError` | A capability was called while it cannot work |
 | `PairingError` | A PIN was wrong, or pair-verify failed |
-| `CredentialsError` | `Credentials.parse()` got a value it cannot read; also the Companion Link error of an Apple TV without credentials |
+| `CredentialsError` | `Credentials.parse()` got a value it cannot read; also the Companion Link error of an Apple TV without credentials, and the error of a receiver that refuses a transient pairing and wants a PIN pairing |
 | `CommandRefusedError` | The device refused a playback command; `reason` and `status` say why, as strings |
 | `PlaybackError` | The device refused a URL |
 | `ConnectionClosedError` | A connect was interrupted, or a request went out on a session that ended |

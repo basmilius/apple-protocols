@@ -31,6 +31,7 @@ The base of `AppleTV` and `HomePod`. Its constructor is protected. See [Apple TV
 | `connect(): Promise<void>` | Keeps the device connected until `disconnect()`. Resolves the first time it is connected or degraded; rejects when the first attempt and the quick retries failed. Works right after a `disconnect()` you did not await |
 | `disconnect(): Promise<void>` | Stops every retry, clears the announced values and emits `disconnected` at once, then resolves once every session closed. Idempotent |
 | `supports(capability: TCapability): boolean` | Whether the capability works now |
+| `static pair(target: DeviceTarget, options: PairOptions = {}): Promise<Pairing>` | Starts a PIN pairing; the PIN shows on screen once this resolves. `AppleTV` and `HomePod` inherit it |
 | event `status` | Fires on every change of the status |
 | protected `reset(): void` | Clears the announced values at the start of `disconnect()`; `AppleTV` overrides it to reset power |
 | protected `mediaRemoteState`, `companionLinkState` | The protocol models of the device |
@@ -48,7 +49,6 @@ The base of `AppleTV` and `HomePod`. Its constructor is protected. See [Apple TV
 | `system: SystemControl` | System settings and Siri |
 | `text: TextControl` | Text input |
 | `touch: TouchControl` | Touch surface |
-| `static pair(target: DeviceTarget, options: PairOptions = {}): Promise<Pairing>` | Starts a PIN pairing; the PIN shows on screen once this resolves |
 
 ### HomePod
 
@@ -58,12 +58,27 @@ The base of `AppleTV` and `HomePod`. Its constructor is protected. See [Apple TV
 | --- | --- |
 | `constructor(target: DeviceTarget, options: DeviceOptions = {})` | A HomePod, HomePod mini or second generation HomePod |
 
+### Receiver
+
+`class Receiver`
+
+A receiver that is neither an Apple TV nor a HomePod, such as a speaker, a TV or a Mac. It takes audio streams and nothing else. Each stream opens its own connection and closes it when the stream ends, so there is no `connect()`, no status and no recovery.
+
+| Member | Description |
+| --- | --- |
+| `constructor(target: ReceiverTarget, options: ReceiverOptions = {})` | |
+| `address: string`, `id: string` | The address, and the target id or the address |
+| `model: DeviceModel`, `modelName: string` | From the TXT record; `modelName` is empty when unknown |
+| `transport: ReceiverTransport` | The transport a stream uses: the `transport` option, otherwise AirPlay when the target has that service and RAOP when it has only RAOP |
+| `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>` | Resolves once the stream is set up. A new stream stops the previous one. Throws `CredentialsError` when an AirPlay receiver needs a PIN pairing, `UnavailableError` when no timing server could start |
+| `static pair(target: ReceiverTarget, options: PairOptions = {}): Promise<Pairing>` | Starts a PIN pairing over AirPlay |
+
 ## Discovery
 
 | Export | Description |
 | --- | --- |
 | `discover(options: DiscoverOptions = {}): Promise<DiscoveredDevice[]>` | One multicast scan for AirPlay, Companion Link and RAOP; services of one host merge by address |
-| `createDevice(found: DiscoveredDevice, options: AppleTVOptions = {}): AppleTV \| HomePod` | An `AppleTV` for the Apple TV family, a `HomePod` for every other receiver |
+| `createDevice(found: DiscoveredDevice, options: AppleTVOptions = {}): AppleTV \| HomePod \| Receiver` | An `AppleTV` for the Apple TV family, a `HomePod` for the HomePod family, a `Receiver` for everything else. The receiver takes the credentials, the identity, the log and a timing server from the options |
 | `WAKE_PORTS: readonly number[]` | Ports knocked on to wake a device: `[7000, 3689, 49152, 32498]` |
 
 ## Credentials and pairing
@@ -88,11 +103,11 @@ The constructor is private.
 
 | Member | Description |
 | --- | --- |
-| `static start(target: DeviceTarget, options?: PairOptions): Promise<Pairing>` | What `AppleTV.pair()` calls |
+| `static start(target: DeviceTarget, options?: PairOptions): Promise<Pairing>` | What the `pair()` of a device class calls |
 | `pin(code: string): Promise<Credentials>` | Runs pair-setup with the PIN. Closes the connection on success; a wrong PIN keeps it open |
 | `close(): void` | Closes the connection without credentials |
 
-Start one with `AppleTV.pair()`. The name the Apple TV lists for the pairing is `identity.name`, `Apple Protocols` when omitted.
+Start one with `AppleTV.pair()`, `HomePod.pair()` or `Receiver.pair()`. The name the receiver shows and lists for the pairing is `identity.name`, `Apple Protocols` when omitted.
 
 ## Errors
 
@@ -291,8 +306,13 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | Type | Definition |
 | --- | --- |
 | `DeviceTarget` | `{address: string; port?: number; txt?: Readonly<Record<string, string>>; id?: string}` |
-| `DeviceOptions` | `{log?(entry: LogEntry): void; logLevels?: readonly LogLevel[]; timing?: TimingServer \| false; resolve?(last: DeviceTarget, signal: AbortSignal): Promise<DeviceTarget \| null>; identity?: ClientIdentity}`. The `signal` of `resolve` aborts after 15 seconds or when `disconnect()` cancels the attempt |
-| `AppleTVOptions` | `DeviceOptions & {credentials?: Credentials; activeUserAccount?: string}` |
+| `DeviceOptions` | `{credentials?: Credentials; log?(entry: LogEntry): void; logLevels?: readonly LogLevel[]; timing?: TimingServer \| false; resolve?(last: DeviceTarget, signal: AbortSignal): Promise<DeviceTarget \| null>; identity?: ClientIdentity}`. The `signal` of `resolve` aborts after 15 seconds or when `disconnect()` cancels the attempt |
+| `AppleTVOptions` | `DeviceOptions & {activeUserAccount?: string}` |
+| `ReceiverOptions` | `Pick<DeviceOptions, 'credentials' \| 'identity' \| 'log' \| 'logLevels'> & {timing?: TimingServer; password?: string; transport?: ReceiverTransport}`. Without `timing` a stream uses the shared server for as long as it runs. `password` answers a RAOP receiver |
+| `ReceiverTarget` | `{address: string; id?: string; airplay?: ServiceEndpoint; raop?: ServiceEndpoint}` |
+| `ReceiverTransport` | `'airplay' \| 'raop'` |
+| `ServiceEndpoint` | `{port?: number; txt?: Readonly<Record<string, string>>}` |
+| `AuthPlan` | `{pairing: 'transient' \| 'pin'; password: boolean; homeAccessControl: boolean}`, read from the AirPlay status flags |
 | `PairOptions` | `{identity?: ClientIdentity; signal?: AbortSignal}` |
 | `ClientIdentity` | `Partial<{name; model; osName; osVersion; osBuildVersion; sourceVersion}>`, all strings. `name` defaults to `Apple Protocols`: the name the Apple TV lists after a PIN pairing, and the name in the AirPlay SETUP, URL playback, MRP device info and Companion Link system info |
 | `LogLevel` | `'debug' \| 'error' \| 'info' \| 'net' \| 'raw' \| 'warn'` |
@@ -331,7 +351,7 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | `PlayUrlOptions` | `{position?: number; signal?: AbortSignal}` |
 | `StreamAudioOptions` | `{volume?: number; signal?: AbortSignal}`; volume is 0 to 1 |
 | `ServiceRecord` | `{name: string; port: number; txt: Readonly<Record<string, string>>}` |
-| `DiscoveredDevice` | `{id; name; address; model: DeviceModel; modelName; family: DeviceFamily; mac: string \| null; target: DeviceTarget; services: {airplay?; companionLink?; raop?: ServiceRecord}}` |
+| `DiscoveredDevice` | `{id; name; address; model: DeviceModel; modelName; family: DeviceFamily; mac: string \| null; auth?: AuthPlan; target: DeviceTarget; services: {airplay?; companionLink?; raop?: ServiceRecord}}` |
 | `DiscoverOptions` | `{useCache?: boolean}`; default true. The type of `@apple-protocols/core/discovery`, re-exported |
 | `OutputDevice` | `{uid: string; name: string; model: string; groupId: string \| null; isLocal: boolean; isGroupLeader: boolean; hasVolumeControl: boolean}`; a speaker or TV in the multiroom group. `isLocal` marks the device the session runs on |
 | `NowPlayingEventMap` | `{change: [item: NowPlaying \| null]; state: [state: PlaybackState, previous: PlaybackState, item: NowPlaying]; artwork: [item: NowPlaying]}` |

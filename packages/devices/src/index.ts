@@ -3,7 +3,9 @@ export {
     AppleDevice,
     AppleTV,
     type AppleTVOptions,
-    HomePod
+    HomePod,
+    Receiver,
+    type ReceiverOptions
 } from './device';
 
 export {
@@ -84,6 +86,7 @@ export type {
     AppleTVCapability,
     Artwork,
     AudioSource,
+    AuthPlan,
     Capability,
     ClientIdentity,
     DeviceOptions,
@@ -107,9 +110,12 @@ export type {
     PressMode,
     PressOptions,
     ProtocolStatus,
+    ReceiverTarget,
+    ReceiverTransport,
     RemoteKey,
     RepeatMode,
     RetryPhase,
+    ServiceEndpoint,
     ServiceRecord,
     ShuffleMode,
     Status,

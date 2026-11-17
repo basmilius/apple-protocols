@@ -8,8 +8,8 @@ export type PairOptions = {
 };
 
 /**
- * A PIN pairing with an Apple TV over AirPlay. The credentials also serve Companion Link.
- * Start one with `AppleTV.pair()`; the PIN shows on screen once it resolves.
+ * A PIN pairing with a receiver over AirPlay. On an Apple TV the credentials also serve Companion
+ * Link. Start one with the `pair()` of a device class; the PIN shows on screen once it resolves.
  */
 export class Pairing {
     readonly #pairing: PinPairing;
@@ -19,7 +19,7 @@ export class Pairing {
     }
 
     /**
-     * Opens the pairing connection. Callers use `AppleTV.pair()`.
+     * Opens the pairing connection. Callers use the `pair()` of a device class.
      *
      * @internal
      */

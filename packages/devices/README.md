@@ -1,6 +1,6 @@
 # @apple-protocols/devices
 
-Control an Apple TV or a HomePod from Node.js. A device keeps itself connected over AirPlay and Companion Link, retries after a drop, and reports one `status` event. Remote keys, now playing, volume, playback, the playback queue, multiroom, apps, power, text input, a virtual gamepad, URL playback and audio streaming are capabilities on the device. This package exports every error class.
+Control an Apple TV or a HomePod from Node.js. A device keeps itself connected over AirPlay and Companion Link, retries after a drop, and reports one `status` event. Remote keys, now playing, volume, playback, the playback queue, multiroom, apps, power, text input, a virtual gamepad, URL playback and audio streaming are capabilities on the device. `streamAudioGroup()` plays one source on several devices in sync. This package exports every error class.
 
 Part of [Apple Protocols](https://apple-protocols.dev).
 

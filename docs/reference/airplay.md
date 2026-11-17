@@ -129,6 +129,44 @@ Requests resolve with any status. The caller checks it.
 | `stats: AudioStreamStats` | |
 | `stop(): void` | Stops the source and closes the connection, without TEARDOWN |
 
+### streamAudioGroup
+
+`streamAudioGroup(source: AudioSource, members: readonly GroupAudioMemberOptions[], options: GroupAudioOptions = {}): Promise<GroupAudioPlayback>`
+
+Streams one source to several receivers in sync. Every member gets a connection of its own with its own format (PCM or ALAC), encryption and retransmissions. The group reads the source once per packet and sends it to every member with the same RTP timestamps. One anchor and one latency (11025 frames) hold for the whole group, so the sync packets of all members describe the same local moment, each on the clock of its own receiver: PTP through that receiver's timeline, NTP through the shared timing server. A group may mix PTP and NTP sessions.
+
+It resolves once at least one member plays. A member that failed to join is reported through `memberEnded` right after. It throws `SetupError` when a session has no timing (`timingProtocol` is `none`), the list is empty or a session appears twice, and `ConnectionClosedError` when the signal aborted before a member joined. The source is stopped in every case.
+
+```ts
+import { streamAudioGroup } from '@apple-protocols/airplay';
+
+const group = await streamAudioGroup(source, [
+    {session: kitchen, volumeDb: -20},
+    {session: living}
+]);
+
+group.on('memberEnded', (session, error) => console.warn(session.target.address, 'left', error));
+
+await group.add({session: office});
+await group.setVolume(living, -15);
+await group.ended;
+```
+
+### GroupAudioPlayback
+
+`class GroupAudioPlayback extends EventEmitter<GroupAudioEventMap>`. `streamAudioGroup()` creates it; the constructor takes internal parts.
+
+| Member | Description |
+| --- | --- |
+| `members: readonly GroupAudioMember[]` | The members in the order they joined |
+| `ended: Promise<void>` | Resolves once the source ran out and every member got its padding and TEARDOWN, or the last member was removed. Rejects on `stop()`, on the signal, when the source failed, or with the error of the last member that failed |
+| `signal: AbortSignal` | Aborts when the group ended |
+| `add(member: GroupAudioMemberOptions): Promise<void>` | Joins a receiver at the running RTP position with the group's anchor: FLUSH with that position, the marker bit on its first packet. Throws `SetupError` when the session has no timing or is a member already, `ConnectionClosedError` when the group ended |
+| `remove(session: AirPlaySession): Promise<void>` | Sends TEARDOWN to one member and closes its connection; the others keep playing |
+| `setVolume(session: AirPlaySession, volumeDb: number): Promise<void>` | The stream volume of one member, -144 to 0. Throws `PlaybackError` when the session is not a member |
+| `stop(): void` | Stops the source and closes every member's connection, without TEARDOWN |
+| event `memberEnded: [session: AirPlaySession, error?: Error]` | A member left: without an error after `remove()`, with one when its connection closed or its stream failed. The group ends after its last member |
+
 ## Timing
 
 ### TimingServer
@@ -191,6 +229,11 @@ The IEEE 1588 (PTP) node of a process. It owns the two PTP sockets on UDP 319 an
 | `RemoteControlOptions` | `{subscribe?(data: DataChannel): void}` |
 | `PlayUrlOptions` | `{position?: number; signal?: AbortSignal}` |
 | `StreamAudioOptions` | `{volumeDb?: number; signal?: AbortSignal}` |
+| `GroupAudioMemberOptions` | `{session: AirPlaySession; volumeDb?: number}`; -20 dB when `volumeDb` is omitted |
+| `GroupAudioOptions` | `{signal?: AbortSignal}`; the signal stops the group |
+| `GroupAudioMemberState` | `'joining' \| 'playing'` |
+| `GroupAudioMember` | `{session: AirPlaySession; state: GroupAudioMemberState; stats: AudioStreamStats \| null}`; `stats` is null while the member joins |
+| `GroupAudioEventMap` | `memberEnded` |
 | `PtpRole` | `'master' \| 'slave'`; `slave` once the node follows the receiver's clock |
 | `PtpPeerStatus` | `{address: string; role: PtpRole; grandmaster: string; delayNs: number \| null; samples: number; sessions: number}`. `grandmaster` is the clock identity in hex, `delayNs` the path delay of the best sample, `samples` the samples in the offset filter (known from 12), `sessions` the sessions that use the peer |
 | `PlaybackInfo` | `{duration?; position?; rate?; readyToPlay?; error?: {code; domain}; state?: PlayQueueState}` |

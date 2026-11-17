@@ -63,6 +63,40 @@ if (device instanceof Receiver) {
 - Over RAOP a stream without `volume` keeps the volume of the receiver. The `password` option answers a receiver that asks for one. A RAOP receiver that also speaks AirPlay 2 pairs first: with the `credentials` option, or transiently without.
 - An AirPlay receiver that wants a PIN refuses the stream with a `CredentialsError`. `found.auth.pairing` says `pin` for such a receiver. Pair once with `Receiver.pair()` and pass the credentials, as with an Apple TV.
 
+## Several devices at once
+
+`streamAudioGroup()` plays one source on several devices in sync. Your process sends to every device itself, each over a connection of its own.
+
+```ts
+import { UrlSource } from '@apple-protocols/audio-source';
+import { streamAudioGroup } from '@apple-protocols/devices';
+
+const source = await UrlSource.fromUrl('https://example.com/song.mp3');
+const playback = await streamAudioGroup(source, [tv, pod, kitchen], {volume: 0.4});
+
+playback.on('memberEnded', (device, error) => console.warn('left the group', device.id, error));
+
+await playback.add(office);
+await playback.setVolume(pod, 0.3);
+await playback.remove(tv);
+await playback.ended;
+```
+
+- An Apple TV or HomePod must be connected; it streams over its AirPlay session. A `Receiver` needs no connection. A RAOP-only receiver cannot join yet and throws `UnavailableError`.
+- Every member gets the same RTP timestamps, one anchor and one latency, so all of them play the same sample at the same moment. A group may mix receivers that follow PTP with receivers on NTP.
+- A member that fails leaves alone; the others keep playing. The group ends when the source runs out, on `stop()`, or once the last member left.
+- `add()` joins a device while the group plays, at the running position. A device in the group that starts a stream of its own leaves the group.
+
+### Group stream or multiroom
+
+[`device.multiroom`](./multiroom) asks an Apple TV or HomePod that plays something itself to send its output to other AirPlay devices. That device is then the sender. A group stream makes your process the sender to every receiver. Use:
+
+- `device.multiroom` when the content plays on the Apple device itself, such as Music on the Apple TV or an app;
+- a group stream when the content comes from your process: a file, speech, `UrlSource`, live input;
+- a group stream when the group holds a receiver of another brand and the source is yours.
+
+Never stream to a member of a stereo pair or home theater next to its leader. The leader feeds the others itself.
+
 ## MediaPlayback
 
 Both methods resolve a `MediaPlayback`:

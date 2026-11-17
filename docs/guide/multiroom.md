@@ -1,6 +1,6 @@
 # Multiroom
 
-`device.multiroom` manages the group of output devices the device plays to, and the volume of each. It works over AirPlay on both devices.
+`device.multiroom` manages the group of output devices the device plays to, and the volume of each. It works over AirPlay on both devices. The device itself sends the audio to the group. To play audio from your process on several devices, use a [group stream](./media#several-devices-at-once).
 
 ```ts
 console.log(pod.multiroom.clusterId, pod.multiroom.isLeader);

@@ -43,7 +43,7 @@ await tv.connect();
 await tv.remote.press('select');
 ```
 
-Pairing, recovery, discovery, audio streaming and the protocol packages are on [apple-protocols.dev](https://apple-protocols.dev).
+Pairing, recovery, discovery, audio streaming (also to a synchronized group of devices) and the protocol packages are on [apple-protocols.dev](https://apple-protocols.dev).
 
 ## Development
 

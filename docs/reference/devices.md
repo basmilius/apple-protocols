@@ -75,6 +75,32 @@ A receiver that is neither an Apple TV nor a HomePod, such as a speaker, a TV or
 | `streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>` | Resolves once the stream is set up. A new stream stops the previous one. Throws `CredentialsError` when an AirPlay receiver needs a PIN pairing, `SetupError` when a given `PtpNode` cannot serve an AirPlay receiver and there is no timing server to fall back on, `UnavailableError` when there is no timing (`timing: false`, or the shared timing could not start), `PlaybackError` when the receiver takes neither PCM nor ALAC at 44100 Hz, 16-bit stereo |
 | `static pair(target: ReceiverTarget, options: PairOptions = {}): Promise<Pairing>` | Starts a PIN pairing over AirPlay |
 
+## Group streams
+
+### streamAudioGroup
+
+`streamAudioGroup(source: AudioSource, devices: readonly GroupDevice[], options: StreamAudioGroupOptions = {}): Promise<GroupPlayback>`
+
+Streams one source to several devices in sync, each over a connection of its own: an Apple TV or HomePod over its live AirPlay session, another receiver over a connection the group opens with timing of its own. It resolves once at least one device plays; a device that failed to join is reported through `memberEnded` right after. A member that starts a stream of its own (`media.streamAudio()` or `Receiver.streamAudio()`) leaves the group, and joining a group stops the device's own stream.
+
+It throws `UnavailableError` when no device can join: AirPlay of an Apple TV or HomePod is down, the receiver streams over RAOP (`unsupported`), or there is no timing. It throws `SetupError` when the list is empty or holds a device twice.
+
+### GroupPlayback
+
+`interface GroupPlayback extends MediaPlayback, EventEmitter<GroupPlaybackEventMap>`. An interface, so `instanceof` does not work on it.
+
+| Member | Description |
+| --- | --- |
+| `kind: 'audio'` | |
+| `members: readonly GroupDevice[]` | The members that play or join, in the order they joined |
+| `ended: Promise<void>` | Resolves once the source ran out and every member got its TEARDOWN, or the last member was removed. Rejects on `stop()`, on the signal, or with the error of the last member that failed |
+| `add(device: GroupDevice, options?: GroupMemberOptions): Promise<void>` | Joins a device at the running position. Throws `UnavailableError` when the device cannot join, `ConnectionClosedError` when the group ended |
+| `remove(device: GroupDevice): Promise<void>` | Sends TEARDOWN to one member; the others keep playing |
+| `setVolume(device: GroupDevice, level: number): Promise<void>` | The stream volume of one member, 0 to 1 as in `streamAudio()`. Throws `PlaybackError` when the device is not a member |
+| `stop(): void` | Stops the source and closes every member's connection |
+| event `change: [members: readonly GroupDevice[]]` | A member joined or left, or the group ended with an empty list |
+| event `memberEnded: [device: GroupDevice, error?: Error]` | A member left: without an error after `remove()` or a stream of its own, with one when it failed |
+
 ## Discovery
 
 | Export | Description |
@@ -349,6 +375,10 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | `ReceiverOptions` | `Pick<DeviceOptions, 'credentials' \| 'identity' \| 'log' \| 'logLevels' \| 'timing'> & {password?: string; transport?: ReceiverTransport}`. `timing` works as on a device, but the shared timing is held only while a stream runs. A RAOP stream always uses NTP (the given `TimingServer` or the shared one), because AirPlay 1 has no PTP. A RAOP receiver that pairs gets pair-verify with `credentials`, or a transient pairing without. `password` answers a RAOP receiver |
 | `ReceiverTarget` | `{address: string; id?: string; airplay?: ServiceEndpoint; raop?: ServiceEndpoint}` |
 | `ReceiverTransport` | `'airplay' \| 'raop'` |
+| `GroupDevice` | `AppleTV \| HomePod \| Receiver` |
+| `StreamAudioGroupOptions` | `{volume?: number; signal?: AbortSignal}`. `volume` is the start volume of every member, 0 to 1; -20 dB when omitted. The signal stops the group |
+| `GroupMemberOptions` | `{volume?: number}`, the start volume of a member that `add()` joins; the group's start volume when omitted |
+| `GroupPlaybackEventMap` | `change`, `memberEnded` |
 | `ServiceEndpoint` | `{port?: number; txt?: Readonly<Record<string, string>>}` |
 | `AuthPlan` | `{pairing: 'transient' \| 'pin'; password: boolean; homeAccessControl: boolean}`, read from the AirPlay status flags |
 | `PairOptions` | `{identity?: ClientIdentity; signal?: AbortSignal}` |

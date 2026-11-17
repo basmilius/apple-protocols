@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { DAAP, Plist } from '@apple-protocols/core/encoding';
 import type { Context } from '@apple-protocols/core/transport';
 import { AUDIO_FRAMES_PER_PACKET } from '../const';
 import { generateActiveRemoteId, generateDacpId, generateSessionId } from '../identifiers';
-import { RtspClient } from '../rtsp';
+import { type ExchangeOptions, type Method, RtspClient } from '../rtsp';
 import type { MediaMetadata } from './types';
 
 const USER_AGENT = 'AirPlay/550.10';
@@ -36,27 +36,83 @@ type DigestInfo = {
     readonly realm: string;
     readonly password: string;
     readonly nonce: string;
+    readonly opaque?: string;
+
+    /** Set when the challenge offers `qop=auth`; the response then carries `nc` and `cnonce`. */
+    readonly qop?: 'auth';
 };
 
 /**
- * Computes an MD5 HTTP Digest authorization header value.
+ * Reads realm, nonce, opaque and qop from a `WWW-Authenticate: Digest ...`
+ * header, in any order.
  *
- * @param method - RTSP method; empty for the default headers.
+ * @returns The parameters, or null when the header is no Digest challenge
+ *          with a realm and a nonce.
  */
-function getDigestPayload(method: string, uri: string, info: DigestInfo): string {
-    const ha1 = createHash('md5')
-        .update(`${info.username}:${info.realm}:${info.password}`)
-        .digest('hex');
+function parseDigestChallenge(header: string): Pick<DigestInfo, 'realm' | 'nonce' | 'opaque' | 'qop'> | null {
+    const match = header.match(/^\s*Digest\s+(.*)$/is);
 
-    const ha2 = createHash('md5')
-        .update(`${method}:${uri}`)
-        .digest('hex');
+    if (!match) {
+        return null;
+    }
 
-    const response = createHash('md5')
-        .update(`${ha1}:${info.nonce}:${ha2}`)
-        .digest('hex');
+    const params: Record<string, string> = {};
 
-    return `Digest username="${info.username}", realm="${info.realm}", nonce="${info.nonce}", uri="${uri}", response="${response}"`;
+    for (const [, name, quoted, token] of match[1].matchAll(/([\w-]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,]+))/g)) {
+        params[name.toLowerCase()] = quoted?.replace(/\\(.)/g, '$1') ?? token;
+    }
+
+    if (params.realm === undefined || params.nonce === undefined) {
+        return null;
+    }
+
+    const qops = params.qop?.split(',').map((qop) => qop.trim().toLowerCase()) ?? [];
+
+    return {
+        realm: params.realm,
+        nonce: params.nonce,
+        opaque: params.opaque,
+        qop: qops.includes('auth') ? 'auth' : undefined
+    };
+}
+
+/**
+ * Computes an MD5 HTTP Digest authorization header value (RFC 2617).
+ *
+ * @param uri - The request-URI exactly as it goes on the request line.
+ * @param nonceCount - Requests sent with this nonce so far, this one included; only used with qop.
+ */
+function getDigestPayload(method: string, uri: string, info: DigestInfo, nonceCount: number): string {
+    const md5 = (value: string) => createHash('md5').update(value).digest('hex');
+    const ha1 = md5(`${info.username}:${info.realm}:${info.password}`);
+    const ha2 = md5(`${method}:${uri}`);
+
+    const fields = [
+        `username="${info.username}"`,
+        `realm="${info.realm}"`,
+        `nonce="${info.nonce}"`,
+        `uri="${uri}"`
+    ];
+
+    if (info.qop) {
+        const nc = nonceCount.toString(16).padStart(8, '0');
+        const cnonce = randomBytes(8).toString('hex');
+
+        fields.push(
+            `response="${md5(`${ha1}:${info.nonce}:${nc}:${cnonce}:${info.qop}:${ha2}`)}"`,
+            `qop=${info.qop}`,
+            `nc=${nc}`,
+            `cnonce="${cnonce}"`
+        );
+    } else {
+        fields.push(`response="${md5(`${ha1}:${info.nonce}:${ha2}`)}"`);
+    }
+
+    if (info.opaque !== undefined) {
+        fields.push(`opaque="${info.opaque}"`);
+    }
+
+    return `Digest ${fields.join(', ')}`;
 }
 
 /** Builds the SDP body of the RTSP ANNOUNCE request, with CRLF line endings. */
@@ -118,6 +174,7 @@ export class RaopRtspClient extends RtspClient {
 
     /** Digest credentials, set after a 401 challenge. */
     #digestInfo?: DigestInfo;
+    #digestNonceCount: number = 0;
 
     constructor(context: Context, address: string, port: number) {
         super(context, address, port);
@@ -128,20 +185,31 @@ export class RaopRtspClient extends RtspClient {
         this.#sessionId = Math.floor(Math.random() * 0xFFFFFFFF);
     }
 
-    /** Headers on every request: the DACP identifiers, User-Agent and, after a challenge, digest authorization. */
+    /** Headers on every request: the DACP identifiers and User-Agent. */
     protected override getDefaultHeaders(): Record<string, string | number> {
-        const headers: Record<string, string | number> = {
+        return {
             'DACP-ID': this.#dacpId,
             'Active-Remote': this.#activeRemoteId,
             'Client-Instance': this.#dacpId,
             'User-Agent': USER_AGENT
         };
+    }
 
-        if (this.#digestInfo) {
-            headers['Authorization'] = getDigestPayload('', this.uri, this.#digestInfo);
+    /** Adds digest authorization after a challenge, computed over the method and path of this request. */
+    protected override async exchange(method: Method, path: string, options: ExchangeOptions = {}): Promise<Response> {
+        if (!this.#digestInfo) {
+            return await super.exchange(method, path, options);
         }
 
-        return headers;
+        const authorization = getDigestPayload(method, path, this.#digestInfo, ++this.#digestNonceCount);
+
+        return await super.exchange(method, path, {
+            ...options,
+            headers: {
+                'Authorization': authorization,
+                ...options.headers
+            }
+        });
     }
 
     /**
@@ -218,24 +286,20 @@ export class RaopRtspClient extends RtspClient {
         });
 
         if (response.status === 401 && password) {
-            const wwwAuthenticate = response.headers.get('www-authenticate');
+            const challenge = parseDigestChallenge(response.headers.get('www-authenticate') ?? '');
 
-            if (wwwAuthenticate) {
-                const parts = wwwAuthenticate.split('"');
+            if (challenge) {
+                this.#digestInfo = {
+                    username: 'apple-protocols',
+                    password,
+                    ...challenge
+                };
+                this.#digestNonceCount = 0;
 
-                if (parts.length >= 5) {
-                    this.#digestInfo = {
-                        username: 'apple-protocols',
-                        realm: parts[1],
-                        password,
-                        nonce: parts[3]
-                    };
-
-                    response = await this.exchange('ANNOUNCE', this.uri, {
-                        contentType: 'application/sdp',
-                        body
-                    });
-                }
+                response = await this.exchange('ANNOUNCE', this.uri, {
+                    contentType: 'application/sdp',
+                    body
+                });
             }
         }
 

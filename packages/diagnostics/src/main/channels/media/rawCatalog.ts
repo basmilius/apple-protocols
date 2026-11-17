@@ -206,7 +206,7 @@ const DATA_STREAM_ENTRIES: readonly RawEntry[] = [
     dataStream('sendCommandWithRepeatMode', 'sendCommandWithRepeatMode', 'Playback', 'A repeat mode change.', [choice('command', 'Command', Proto.Command, Proto.Command.ChangeRepeatMode), choice('repeatMode', 'Repeat mode', Proto.RepeatMode_Enum, Proto.RepeatMode_Enum.Off)], args =>
         Messages.sendCommandWithRepeatMode(asNumber(args, 'command'), asNumber(args, 'repeatMode'))
     ),
-    dataStream('sendCommandWithSleepTimer', 'sendCommandWithSleepTimer', 'Playback', 'Arms the sleep timer.', [number('seconds', 'Seconds', 900), number('stopMode', 'Stop mode', 0)], args => Messages.sendCommandWithSleepTimer(asNumber(args, 'seconds', 900), asNumber(args, 'stopMode'))),
+    dataStream('sendCommandWithSleepTimer', 'sendCommandWithSleepTimer', 'Playback', 'Sets or cancels the sleep timer with SetSleepTimer.', [number('seconds', 'Seconds', 900), number('stopMode', 'Stop mode', 1, '0 cancels, 1 after the seconds, 2 at the end of the chapter, 3 at the end of the item.')], args => Messages.sendCommandWithSleepTimer(asNumber(args, 'seconds', 900), asNumber(args, 'stopMode', 1))),
     dataStream('audioFade', 'audioFade', 'Playback', 'Requests an audio fade of the given type.', [number('fadeType', 'Fade type', 0)], args => Messages.audioFade(asNumber(args, 'fadeType'))),
     dataStream('playbackSessionMigrateBegin', 'playbackSessionMigrateBegin', 'Playback', 'Opens a playback session migration. Nothing in the SDK calls it.', [], () => Messages.playbackSessionMigrateBegin()),
     dataStream('playbackSessionMigrateEnd', 'playbackSessionMigrateEnd', 'Playback', 'Closes a playback session migration. Nothing in the SDK calls it.', [], () => Messages.playbackSessionMigrateEnd()),
@@ -245,6 +245,7 @@ const COMPANION_LINK_ENTRIES: readonly RawEntry[] = [
     companionLink('cl.sleepDevice', 'power.sleep', 'Power', 'Puts the Apple TV to sleep.', [], target => target.power.sleep()),
     companionLink('cl.isAwake', 'power.isAwake', 'Power', 'Reports whether the Apple TV is awake.', [], target => target.power.isAwake()),
     companionLink('cl.playMedia', 'media.play', 'Media', 'Plays a media item described by a raw OPack object.', [json('item', 'Item', '{}', 'The OPack dictionary the Apple TV expects for this item.')], (target, args) => target.media.play(asRecord(args, 'item'))),
+    companionLink('cl.skipBy', 'media.skipBy', 'Media', 'Skips forward, or backward for a negative number of seconds.', [number('seconds', 'Seconds', 10, 'Negative skips backward.')], (target, args) => target.media.skipBy(asNumber(args, 'seconds', 10))),
     companionLink('cl.fetchTopShelfItems', 'apps.topShelf', 'Media', 'Reads the top shelf items the Apple TV is showing.', [], target => target.apps.topShelf()),
     companionLink('cl.getSiriRemoteInfo', 'system.siriRemoteInfo', 'System', 'Reads what the Apple TV knows about the paired Siri Remote.', [], target => target.system.siriRemoteInfo()),
     companionLink('cl.getCaptionSetting', 'system.getCaptionSetting', 'System', 'Reads the closed captioning setting.', [], target => target.system.getCaptionSetting()),

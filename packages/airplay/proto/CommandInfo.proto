@@ -58,21 +58,16 @@ enum Command {
     SetPriorityForPlaybackSession = 61;
     DiscardPlaybackSession = 62;
     Reshuffle = 63;
-    SetRepeatMode = 64;
-    SetShuffleMode = 65;
-    SetSleepTimer = 66;
-    SetVolume = 67;
-    AdjustVolume = 68;
-    InitiatePlayback = 69;
-    InitializePlaybackQueue = 70;
-    GetPlaybackQueue = 71;
-    GetPlaybackState = 72;
-    GetPlaybackSession = 73;
-    CoordinatePlayback = 74;
-    LeaveSharedPlaybackSession = 75;
-    PrepareVocalsControl = 76;
-    EnhanceDialogue = 77;
+    LeaveSharedPlaybackSession = 64;
+    PostEventNotice = 65;
+    SetSleepTimer = 124;
     ChangeQueueEndAction = 135;
+    VocalsControl = 142;
+    PrepareVocalsControl = 143;
+    ClearUpNextQueue = 144;
+    PerformDialogAction = 145;
+    DelegateAccount = 146;
+    ToggleTransitions = 149;
 }
 
 message QueueEndAction {
@@ -133,10 +128,13 @@ message CommandInfo {
     optional float vocalsControlMaxLevel = 33;
     optional float vocalsControlMinLevel = 34;
     optional bool vocalsControlContinuous = 35;
-    optional fixed64 sleepTimerTime = 36;
-    optional double sleepTimerFireDate = 38;
-    optional bytes dialogOptions = 39;
-    optional bool supportsReferencePosition = 41;
-    repeated string playbackSessionRequirements = 42;
-    optional uint32 transitionStyle = 43;
+    optional double sleepTimerTime = 36;
+    optional uint32 sleepTimerStopMode = 38;
+    optional double sleepTimerFireDate = 39;
+    optional bytes dialogOptions = 41;
+    optional string lastSectionContentItemID = 42;
+    optional bool supportsReferencePosition = 43;
+    optional bytes playbackSessionRequirements = 44;
+    repeated float extendedSupportedRates = 47;
+    optional uint32 transitionStyle = 48;
 }

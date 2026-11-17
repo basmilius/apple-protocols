@@ -175,7 +175,7 @@ export function PlaybackPanel({deviceId}: PanelProps) {
     const [repeatMode, setRepeatMode] = useState('off');
     const [rate, setRate] = useState('1');
     const [sleepSeconds, setSleepSeconds] = useState('1800');
-    const [stopMode, setStopMode] = useState('0');
+    const [stopMode, setStopMode] = useState('1');
     const [queueLength, setQueueLength] = useState('10');
 
     const supported = snapshot?.supportedCommands ?? [];
@@ -249,7 +249,7 @@ export function PlaybackPanel({deviceId}: PanelProps) {
                     <ControlRow label="Sleep timer" icon={Timer} hint="Seconds until playback stops, and the stop mode the device expects.">
                         <NumberInput label="Sleep timer seconds" value={sleepSeconds} onValueChange={setSleepSeconds}/>
                         <NumberInput label="Sleep stop mode" value={stopMode} onValueChange={setStopMode} className="w-14"/>
-                        <PlaybackCommand {...context} root="mediaRemote" label="Set" command="SetSleepTimer" path="commands.setSleepTimer" args={[numberOf(sleepSeconds, 1800), numberOf(stopMode, 0)]}/>
+                        <PlaybackCommand {...context} root="mediaRemote" label="Set" command="SetSleepTimer" path="commands.setSleepTimer" args={[numberOf(sleepSeconds, 1800), numberOf(stopMode, 1)]}/>
                     </ControlRow>
                 </Section>
 

@@ -60,9 +60,9 @@ message CommandOptions {
     optional string eventNoticeType = 59;
     optional string eventNoticeIdentifier = 60;
     optional string sharedPlaybackSessionIdentifier = 61;
-    optional uint64 commandTimeout = 62;
-    optional uint64 assistantTTSEndTimestamp = 63;
-    optional uint64 assistantCommandSendTimestamp = 64;
+    optional double commandTimeout = 62;
+    optional double assistantTTSEndTimestamp = 63;
+    optional double assistantCommandSendTimestamp = 64;
     optional string originatingDeviceUID = 65;
     optional bytes destinationDeviceUIDs = 66;
     optional string desiredSessionID = 67;
@@ -83,11 +83,11 @@ message CommandOptions {
     optional uint32 vocalsControlMaxLevel = 82;
     optional bool vocalsControlContinuous = 83;
     optional string associatedParticipantIdentifier = 84;
-    optional fixed64 sleepTimerTime = 85;
+    optional double sleepTimerTime = 85;
     optional uint32 sleepTimerStopMode = 86;
     optional Dictionary dialogOptions = 87;
     optional string clientPreferredLanguages = 88;
-    optional fixed64 referencePosition = 89;
+    optional double referencePosition = 89;
     optional bytes delegateAccountData = 90;
     optional string delegateAccountDataType = 91;
     optional bool enhanceDialogueActive = 92;

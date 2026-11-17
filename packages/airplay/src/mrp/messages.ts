@@ -332,14 +332,15 @@ export function sendCommand(command: Proto.Command, options?: Proto.CommandOptio
 }
 
 /**
- * A Pause command that carries a sleep timer.
+ * A SetSleepTimer command. The duration only goes along with stop mode 1; the other modes carry
+ * the stop mode alone.
  *
- * @param seconds - Timer duration; 0 cancels a running timer.
- * @param stopMode - 0 stops playback, 1 pauses, 2 waits for the end of the track, 3 for the end of the queue.
+ * @param seconds - Duration until playback pauses, for stop mode 1.
+ * @param stopMode - 0 cancels a running timer, 1 pauses after `seconds`, 2 at the end of the chapter, 3 at the end of the item.
  */
-export function sendCommandWithSleepTimer(seconds: number, stopMode: number = 0): [Proto.ProtocolMessage, DescExtension] {
-    return sendCommand(Proto.Command.Pause, create(Proto.CommandOptionsSchema, {
-        sleepTimerTime: BigInt(seconds),
+export function sendCommandWithSleepTimer(seconds: number, stopMode: number = 1): [Proto.ProtocolMessage, DescExtension] {
+    return sendCommand(Proto.Command.SetSleepTimer, create(Proto.CommandOptionsSchema, {
+        sleepTimerTime: stopMode === 1 ? seconds : undefined,
         sleepTimerStopMode: stopMode
     }));
 }

@@ -140,12 +140,12 @@ export class Commands {
     }
 
     /**
-     * Sets a sleep timer. It goes out as an option on a Pause command.
+     * Sets or cancels the sleep timer of the now playing app.
      *
-     * @param seconds - Timer duration; 0 cancels a running timer.
-     * @param stopMode - 0 stops playback, 1 pauses, 2 waits for the end of the track, 3 for the end of the queue.
+     * @param seconds - Duration until playback pauses, for stop mode 1.
+     * @param stopMode - 0 cancels a running timer, 1 pauses after `seconds`, 2 at the end of the chapter, 3 at the end of the item.
      */
-    async setSleepTimer(seconds: number, stopMode: number = 0): Promise<void> {
+    async setSleepTimer(seconds: number, stopMode: number = 1): Promise<void> {
         await this.#exchange(Messages.sendCommandWithSleepTimer(seconds, stopMode));
     }
 

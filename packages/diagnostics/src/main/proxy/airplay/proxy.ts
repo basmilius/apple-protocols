@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { connect, createServer, type Server, type Socket } from 'node:net';
 import { generateActiveRemoteId, generateDacpId, generateSessionId } from '@apple-protocols/airplay';
 import { buildResponse } from '@apple-protocols/airplay/rtsp';
@@ -12,6 +11,7 @@ import type { ProxyTap } from '../core/tap';
 import type { ProxyStore } from '../store';
 import { DataChannelServer, EventChannelServer } from './channelServer';
 import { ControlConnection, type ControlMessage } from './controlConnection';
+import { proxyIdentity, proxyInfo, proxyTxt, toArrayBuffer, type ProxyIdentity } from './identity';
 
 const SERVICE_TYPE = '_airplay._tcp.local';
 
@@ -52,11 +52,12 @@ export class AirPlayProxy implements ProtocolProxy {
     /** @throws {Error} When the port cannot be bound, such as `EADDRINUSE`. */
     async start(): Promise<void> {
         const identity = this.#options.store.accessoryIdentity(`airplay:${this.#options.device.id}`);
+        const proxy = proxyIdentity(identity, this.#options.instanceName);
         const host = `${sanitize(this.#options.instanceName)}.local`;
 
         this.#server = createServer(socket => {
             this.#context.logger.info('[proxy]', `Controller connected from ${socket.remoteAddress}`);
-            new AirPlaySession(this.#context, this.#options, identity).start(socket);
+            new AirPlaySession(this.#context, this.#options, identity, proxy).start(socket);
         });
 
         await listen(this.#server, this.#options.listenPort);
@@ -66,7 +67,7 @@ export class AirPlayProxy implements ProtocolProxy {
             type: SERVICE_TYPE,
             host,
             port: this.#options.listenPort,
-            txt: proxyTxt(identity, this.#options.device.txt ?? {})
+            txt: proxyTxt(proxy, this.#options.device.txt ?? {})
         });
         this.#responder.start();
 
@@ -83,24 +84,31 @@ export class AirPlayProxy implements ProtocolProxy {
 class AirPlaySession {
     readonly #context: Context;
     readonly #options: AirPlayProxyOptions;
+    readonly #proxy: ProxyIdentity;
     readonly #pairServer: PairSetupServer;
     readonly #verifyServer: PairVerifyServer;
     readonly #deviceHeaders: Record<string, string>;
 
     #controller?: ControlConnection;
     #device?: ControlConnection;
-    #deviceReady = false;
+    #deviceReady: Promise<void>;
+    #resolveDeviceReady: () => void;
+    #rejectDeviceReady: (reason: Error) => void;
+    #deviceQueue: Promise<unknown> = Promise.resolve();
     #deviceCSeq = 0;
+    #controllerSharedSecret?: Buffer;
     #deviceSharedSecret?: Buffer;
     #devicePending?: (message: ControlMessage) => void;
-    #pendingBytes = 0;
-    #pending: Buffer[] = [];
     #channels: (EventChannelServer | DataChannelServer)[] = [];
 
-    /** @param identity - What the proxy presents to the controller. */
-    constructor(context: Context, options: AirPlayProxyOptions, identity: AccessoryIdentity) {
+    /**
+     * @param identity - What the proxy pairs with the controller as.
+     * @param proxy - What the proxy shows the controller in `/info`, the same as in its TXT record.
+     */
+    constructor(context: Context, options: AirPlayProxyOptions, identity: AccessoryIdentity, proxy: ProxyIdentity) {
         this.#context = context;
         this.#options = options;
+        this.#proxy = proxy;
         this.#pairServer = new PairSetupServer(context, identity, options.pin);
         this.#verifyServer = new PairVerifyServer(context, identity, pairingId => options.store.controller(pairingId));
 
@@ -111,6 +119,14 @@ class AirPlaySession {
             'X-Apple-ProtocolVersion': '1',
             'X-Apple-Session-ID': generateSessionId()
         };
+
+        this.#deviceReady = new Promise<void>((resolve, reject) => {
+            this.#resolveDeviceReady = resolve;
+            this.#rejectDeviceReady = reject;
+        });
+
+        // A session that never reaches the device must not report an unhandled rejection.
+        this.#deviceReady.catch(() => undefined);
     }
 
     /** Takes the socket of the controller and connects to the device. */
@@ -151,7 +167,13 @@ class AirPlaySession {
         const response = await this.#relayToDevice(raw);
 
         if (response) {
-            const outRaw = request.method === 'SETUP' ? await this.#interceptSetup(message, response) : response.raw;
+            let outRaw = response.raw;
+
+            if (request.method === 'SETUP') {
+                outRaw = await this.#interceptSetup(message, response);
+            } else if (basePath === '/info') {
+                outRaw = this.#interceptInfo(response);
+            }
 
             this.#options.tap.record('device->controller', 0, {status: response.status, statusText: response.statusText, body: describeBody(response.body)}, outRaw, Date.now());
             this.#controller?.send(outRaw);
@@ -166,7 +188,7 @@ class AirPlaySession {
      * @param request - Carries the data stream seed.
      */
     async #interceptSetup(request: ControlMessage, response: Extract<ControlMessage, {kind: 'response'}>): Promise<Buffer> {
-        const controllerSharedSecret = this.#verifyServer.sharedSecret;
+        const controllerSharedSecret = this.#controllerSharedSecret;
 
         if (request.kind !== 'request' || !controllerSharedSecret || !this.#deviceSharedSecret || response.body.byteLength === 0) {
             return response.raw;
@@ -226,6 +248,39 @@ class AirPlaySession {
         }
     }
 
+    /**
+     * Puts the identity of the proxy in the `/info` response, so the controller sees the proxy as its own
+     * receiver instead of recognizing the device and streaming to it directly.
+     */
+    #interceptInfo(response: Extract<ControlMessage, {kind: 'response'}>): Buffer {
+        if (response.status !== 200 || response.body.byteLength === 0) {
+            return response.raw;
+        }
+
+        try {
+            const plist = Plist.parse(toArrayBuffer(response.body));
+
+            if (!plist || typeof plist !== 'object' || Array.isArray(plist) || plist instanceof ArrayBuffer || plist instanceof Date) {
+                throw new Error('The body is not a dictionary.');
+            }
+
+            const headers = Object.fromEntries(response.headers.entries());
+            delete headers['content-length'];
+
+            return buildResponse({
+                status: response.status,
+                statusText: response.statusText,
+                headers,
+                body: Buffer.from(Plist.serialize(proxyInfo(this.#proxy, plist))),
+                protocol: requestProtocol(response.raw)
+            });
+        } catch (error) {
+            this.#context.logger.warn('[proxy]', 'Could not rewrite the /info response, passing it through as is.', (error as Error).message);
+
+            return response.raw;
+        }
+    }
+
     /** Answers a pairing request of the controller with the server side of HAP pairing. */
     async #handlePairing(message: ControlMessage): Promise<void> {
         if (message.kind !== 'request') {
@@ -238,7 +293,12 @@ class AirPlaySession {
         const cseq = request.headers['CSeq'];
 
         if (basePath === '/pair-pin-start') {
-            this.#context.logger.info('[proxy]', `Controller is pairing. Enter PIN ${this.#options.pin} on the controller.`);
+            // A transient pairing (`X-Apple-HKP: 4`) also starts here; it uses the fixed code and shows no PIN.
+            const notice = request.headers['X-Apple-HKP'] === '4'
+                ? 'Controller is starting a transient pairing.'
+                : `Controller is pairing. Enter PIN ${this.#options.pin} on the controller.`;
+
+            this.#context.logger.info('[proxy]', notice);
             this.#controller?.send(buildResponse({status: 200, statusText: 'OK', protocol, headers: cseq ? {CSeq: cseq} : {}}));
 
             return;
@@ -264,15 +324,30 @@ class AirPlaySession {
             body: tlv
         }));
 
-        if (basePath === '/pair-verify' && this.#verifyServer.pairingId && this.#verifyServer.sharedSecret) {
-            const {readKey, writeKey} = HKDF.deriveEncryptionKeys(this.#verifyServer.sharedSecret, 'Control-Salt', 'Control-Write-Encryption-Key', 'Control-Read-Encryption-Key');
+        // The reply above leaves in plaintext; encryption starts with the next message.
+        if (basePath === '/pair-setup' && this.#pairServer.transient && this.#pairServer.sharedSecret) {
+            this.#encryptController(this.#pairServer.sharedSecret);
+            this.#context.logger.info('[proxy]', 'Controller transient pair-setup complete, control channel encrypted.');
+        }
 
-            this.#controller?.enableEncryption(readKey, writeKey);
+        if (basePath === '/pair-verify' && this.#verifyServer.pairingId && this.#verifyServer.sharedSecret) {
+            this.#encryptController(this.#verifyServer.sharedSecret);
             this.#context.logger.info('[proxy]', 'Controller pair-verify complete, control channel encrypted.');
         }
     }
 
-    /** Pair-verifies with the device as an AirPlay client, then sends the requests that waited for it. */
+    /**
+     * Encrypts the control channel of the controller and keeps the secret for the event and data
+     * channels. The keys are named from the controller's side, so the proxy reads with the write key.
+     */
+    #encryptController(sharedSecret: Buffer): void {
+        const {readKey, writeKey} = HKDF.deriveEncryptionKeys(sharedSecret, 'Control-Salt', 'Control-Write-Encryption-Key', 'Control-Read-Encryption-Key');
+
+        this.#controllerSharedSecret = sharedSecret;
+        this.#controller?.enableEncryption(readKey, writeKey);
+    }
+
+    /** Pair-verifies with the device as an AirPlay client, then releases the requests that waited for it. */
     async #connectDevice(): Promise<void> {
         const socket = connect({host: this.#options.device.address, port: this.#options.device.service.port});
         const device = new ControlConnection(this.#context, socket, 'client');
@@ -308,35 +383,27 @@ class AirPlaySession {
         device.enableEncryption(readKey, writeKey);
 
         this.#context.logger.info('[proxy]', 'Device pair-verify complete, relaying the control channel.');
-        this.#deviceReady = true;
-
-        for (const raw of this.#pending) {
-            device.send(raw);
-        }
-
-        this.#pending = [];
-        this.#pendingBytes = 0;
+        this.#resolveDeviceReady();
     }
 
-    /** Returns the response of the device, or null when the request waits for the device session. */
+    /**
+     * Returns the response of the device, or null when the device never became ready or the session ended.
+     * Exchanges run one after another in the order the requests arrived, so each gets its own response.
+     */
     async #relayToDevice(raw: Buffer): Promise<Extract<ControlMessage, {kind: 'response'}> | null> {
-        if (!this.#deviceReady || !this.#device) {
-            this.#pendingBytes += raw.length;
+        const exchange = this.#deviceQueue
+            .then(() => this.#deviceReady)
+            .then(() => this.#deviceExchange(raw));
 
-            if (this.#pendingBytes > 1024 * 1024) {
-                this.#teardown();
+        this.#deviceQueue = exchange.catch(() => undefined);
 
-                return null;
-            }
+        try {
+            const response = await exchange;
 
-            this.#pending.push(raw);
-
+            return response.kind === 'response' ? response : null;
+        } catch {
             return null;
         }
-
-        const response = await this.#deviceExchange(raw);
-
-        return response.kind === 'response' ? response : null;
     }
 
     /** Resolves with the next message from the device. */
@@ -369,9 +436,7 @@ class AirPlaySession {
     }
 
     #teardown(): void {
-        this.#pending = [];
-        this.#pendingBytes = 0;
-        this.#deviceReady = false;
+        this.#rejectDeviceReady(new Error('The proxy session ended.'));
 
         for (const channel of this.#channels) {
             channel.stop();
@@ -383,11 +448,6 @@ class AirPlaySession {
         this.#controller = undefined;
         this.#device = undefined;
     }
-}
-
-/** Copies the bytes into their own ArrayBuffer, which `Plist.parse` needs. */
-function toArrayBuffer(buffer: Buffer): ArrayBuffer {
-    return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;
 }
 
 /** Printable bodies log as text, the rest as hex. */
@@ -411,21 +471,6 @@ function requestProtocol(raw: Buffer): 'RTSP/1.0' | 'HTTP/1.1' {
     const line = raw.toString('latin1', 0, lineEnd < 0 ? raw.byteLength : lineEnd);
 
     return line.endsWith('HTTP/1.1') ? 'HTTP/1.1' : 'RTSP/1.0';
-}
-
-/**
- * Copies the TXT record of the device and replaces `pk`, `pi` and `deviceid` with stable values of the
- * proxy, so a controller sees a different device and runs a fresh pair-setup.
- */
-function proxyTxt(identity: AccessoryIdentity, base: Record<string, string>): Record<string, string> {
-    const hash = createHash('sha256').update(identity.publicKey).digest('hex');
-
-    return {
-        ...base,
-        pk: identity.publicKey.toString('hex'),
-        pi: `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20, 32)}`,
-        deviceid: identity.identifier
-    };
 }
 
 /** Turns a name into a DNS host label. */

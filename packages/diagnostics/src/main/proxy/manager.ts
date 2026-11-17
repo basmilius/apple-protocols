@@ -130,7 +130,7 @@ export class ProxyManager {
         const capturePath = request.capture === true ? await createCapturePath(protocol) : null;
         const context = new Context(device.id);
         const tap = new ProxyTap(context, TAP_LABELS[protocol], capturePath ?? undefined);
-        const instanceName = `${device.name} (Proxy)`;
+        const instanceName = `${device.name.replace(/\.local\.?$/i, '')} (Proxy)`;
         const pin = String(randomInt(1000, 10000));
 
         const options = {

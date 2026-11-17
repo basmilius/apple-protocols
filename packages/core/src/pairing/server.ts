@@ -5,20 +5,30 @@ import { TLV8 } from '../encoding';
 import { AuthenticationError, PairingError } from '../errors';
 import type { Context } from '../transport';
 import { decodeTlv, deriveKey, type PairingCipher, pairingCipher } from './cipher';
+import { TRANSIENT_PAIRING_PIN } from './const';
 import type { AccessoryIdentity, ControllerResolver, PairedController, PairingOptions } from './types';
 
 /**
  * Answers HAP pair-setup as the accessory, M1, M3 and M5 with M2, M4 and M6. After M5,
  * {@link controller} holds the verified controller identity to persist.
+ *
+ * An M1 with the transient flag starts a transient pairing instead: SRP with the fixed
+ * {@link TRANSIENT_PAIRING_PIN}, done after M4. The controller then encrypts the session with keys
+ * from {@link sharedSecret}, without pair-verify.
  */
 export class PairSetupServer {
     get controller(): PairedController | undefined {
         return this.#controller;
     }
 
-    /** The SRP session key, available after M3. */
+    /** The SRP session key, available after M3. After a transient pairing it is the root of the session keys. */
     get sharedSecret(): Buffer | undefined {
         return this.#sharedSecret;
+    }
+
+    /** Whether the last M1 asked for a transient pairing. */
+    get transient(): boolean {
+        return this.#transient;
     }
 
     readonly #context: Context;
@@ -28,6 +38,7 @@ export class PairSetupServer {
     #controller: PairedController | undefined;
     #sharedSecret: Buffer | undefined;
     #srp: SrpServer;
+    #transient = false;
 
     constructor(context: Context, identity: AccessoryIdentity, pin: string, options: PairingOptions = {}) {
         this.#context = context;
@@ -48,7 +59,7 @@ export class PairSetupServer {
 
         switch (state) {
             case TLV8.State.M1:
-                return this.#m1();
+                return this.#m1(data);
 
             case TLV8.State.M3:
                 return this.#m3(data);
@@ -61,11 +72,19 @@ export class PairSetupServer {
         }
     }
 
-    async #m1(): Promise<Buffer> {
+    async #m1(data: Map<number, Buffer>): Promise<Buffer> {
+        const flags = data.get(TLV8.Value.Flags);
         const salt = randomBytes(16);
         const secretKey = await SRP.genKey(32);
 
-        this.#srp = new SrpServer(SRP.params.hap, salt, Buffer.from('Pair-Setup'), Buffer.from(this.#pin), secretKey);
+        // The controller writes the flags as a little-endian integer of minimal length.
+        this.#transient = flags !== undefined && flags.byteLength > 0 && (flags.readUIntLE(0, Math.min(flags.byteLength, 6)) & TLV8.Flags.TransientPairing) !== 0;
+        this.#controller = undefined;
+        this.#sharedSecret = undefined;
+
+        const pin = this.#transient ? TRANSIENT_PAIRING_PIN : this.#pin;
+
+        this.#srp = new SrpServer(SRP.params.hap, salt, Buffer.from('Pair-Setup'), Buffer.from(pin), secretKey);
 
         return TLV8.encode([
             [TLV8.Value.State, TLV8.State.M2],
@@ -93,6 +112,10 @@ export class PairSetupServer {
     }
 
     async #m5(data: Map<number, Buffer>): Promise<Buffer> {
+        if (this.#transient) {
+            throw new PairingError('Unexpected pair-setup M5, a transient pairing ends after M4.');
+        }
+
         const sharedSecret = this.#sharedSecret;
         const sessionKey = deriveKey(sharedSecret, 'Pair-Setup-Encrypt-Salt', 'Pair-Setup-Encrypt-Info');
         const cipher = pairingCipher('Pair-Setup', sharedSecret, sessionKey, this.#useAes);

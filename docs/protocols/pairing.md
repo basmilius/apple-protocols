@@ -80,4 +80,4 @@ const credentials = await client.pin(async () => '1234');
 console.log(credentials.accessoryIdentifier === identity.identifier, server.controller?.identifier);
 ```
 
-`handle(request)` takes one request payload and resolves the reply. `PairVerifyServer` takes a `ControllerResolver` that maps a pairing id to the controller's long-term public key.
+`handle(request)` takes one request payload and resolves the reply. When M1 carries the transient flag, `PairSetupServer` runs a transient pairing with the fixed code `3939` instead of its own PIN. That pairing ends after M4, `transient` is then `true` and `sharedSecret` holds the SRP secret the controller derives its session keys from. `PairVerifyServer` takes a `ControllerResolver` that maps a pairing id to the controller's long-term public key.

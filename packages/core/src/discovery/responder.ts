@@ -102,6 +102,15 @@ export class MdnsResponder {
                 // Membership fails when another responder owns the port; sending still works.
             }
 
+            // Send on the interface of the published address, not on one the system picks.
+            if (this.#address !== '0.0.0.0') {
+                try {
+                    socket.setMulticastInterface(this.#address);
+                } catch (error) {
+                    this.#logger.warn('[mdns]', 'Could not select the multicast interface', (error as Error).message);
+                }
+            }
+
             this.#logger.info('[mdns]', `Advertising ${this.#service.instance} ${this.#service.type} on ${this.#address}:${this.#service.port}`);
             this.#announce();
         });
@@ -142,7 +151,7 @@ export class MdnsResponder {
 
     /** Encodes the PTR, SRV, TXT and A records as one mDNS response. */
     #buildResponse(): Buffer {
-        const instanceFqdn = `${this.#service.instance}.${this.#service.type}`;
+        const instanceName = encodeInstanceName(this.#service.instance, this.#service.type);
 
         const header = Buffer.allocUnsafe(12);
         header.writeUInt16BE(0, 0); // id
@@ -152,10 +161,10 @@ export class MdnsResponder {
         header.writeUInt16BE(0, 8); // nscount
         header.writeUInt16BE(0, 10); // arcount
 
-        const ptr = record(this.#service.type, Type.PTR, CLASS_IN, encodeName(instanceFqdn));
-        const srv = record(instanceFqdn, Type.SRV, CLASS_FLUSH, encodeSrv(this.#service.port, this.#service.host));
-        const txt = record(instanceFqdn, Type.TXT, CLASS_FLUSH, encodeTxt(this.#service.txt));
-        const address = record(this.#service.host, Type.A, CLASS_FLUSH, encodeAddress(this.#address));
+        const ptr = record(encodeName(this.#service.type), Type.PTR, CLASS_IN, instanceName);
+        const srv = record(instanceName, Type.SRV, CLASS_FLUSH, encodeSrv(this.#service.port, this.#service.host));
+        const txt = record(instanceName, Type.TXT, CLASS_FLUSH, encodeTxt(this.#service.txt));
+        const address = record(encodeName(this.#service.host), Type.A, CLASS_FLUSH, encodeAddress(this.#address));
 
         return Buffer.concat([header, ptr, srv, txt, address]);
     }
@@ -179,16 +188,41 @@ function encodeName(name: string): Buffer {
     return Buffer.concat(parts);
 }
 
-/** Wraps rdata in a resource record: name, type, class, TTL, rdata length and rdata. */
-function record(name: string, type: number, recordClass: number, rdata: Buffer): Buffer {
-    const head = encodeName(name);
+/**
+ * Encodes a service instance name: the instance as one label, followed by the labels of the
+ * service type. The instance may contain dots and spaces, so it is never split.
+ */
+function encodeInstanceName(instance: string, type: string): Buffer {
+    const label = truncateUtf8(Buffer.from(instance, 'utf8'), 63);
+
+    return Buffer.concat([Buffer.from([label.byteLength]), label, encodeName(type)]);
+}
+
+/** Cuts UTF-8 bytes to at most `limit` bytes without splitting a multibyte character. */
+function truncateUtf8(bytes: Buffer, limit: number): Buffer {
+    if (bytes.byteLength <= limit) {
+        return bytes;
+    }
+
+    let end = limit;
+
+    // Step back over continuation bytes (10xxxxxx) to the start of the cut character.
+    while (end > 0 && (bytes[end] & 0xC0) === 0x80) {
+        end--;
+    }
+
+    return bytes.subarray(0, end);
+}
+
+/** Wraps rdata in a resource record: encoded name, type, class, TTL, rdata length and rdata. */
+function record(name: Buffer, type: number, recordClass: number, rdata: Buffer): Buffer {
     const meta = Buffer.allocUnsafe(10);
     meta.writeUInt16BE(type, 0);
     meta.writeUInt16BE(recordClass, 2);
     meta.writeUInt32BE(TTL, 4);
     meta.writeUInt16BE(rdata.byteLength, 8);
 
-    return Buffer.concat([head, meta, rdata]);
+    return Buffer.concat([name, meta, rdata]);
 }
 
 /** Encodes SRV rdata: priority, weight, port and the target host name. */

@@ -1,6 +1,6 @@
 import { Gamepad2, ListTree, Music, Play, Tv, Volume2 } from 'lucide-react';
 import { ICONS } from '@/ui/icons';
-import type { PanelDefinition } from './registry';
+import type { PanelContext, PanelDefinition } from './registry';
 import { RemotePanel } from './remote/RemotePanel';
 import { NowPlayingPanel } from './now-playing/NowPlayingPanel';
 import { PlaybackPanel } from './playback/PlaybackPanel';
@@ -9,47 +9,52 @@ import { MultiroomPanel } from './multiroom/MultiroomPanel';
 import { StatePanel } from './state/StatePanel';
 import { AppleTVPanel } from './appletv/AppleTVPanel';
 
+/** A receiver only takes audio streams, so the panels that need the remote control session leave it out. */
+function hasRemoteControl(context: PanelContext): boolean {
+    return context.device !== null && context.device.deviceType !== 'receiver';
+}
+
 export const SDK_PANELS: readonly PanelDefinition[] = [
     {
         id: 'remote',
         title: 'Remote',
         icon: Gamepad2,
-        appliesTo: context => context.device !== null,
+        appliesTo: hasRemoteControl,
         component: RemotePanel
     },
     {
         id: 'nowplaying',
         title: 'Now playing',
         icon: Music,
-        appliesTo: context => context.device !== null,
+        appliesTo: hasRemoteControl,
         component: NowPlayingPanel
     },
     {
         id: 'playback',
         title: 'Playback',
         icon: Play,
-        appliesTo: context => context.device !== null,
+        appliesTo: hasRemoteControl,
         component: PlaybackPanel
     },
     {
         id: 'volume',
         title: 'Volume',
         icon: Volume2,
-        appliesTo: context => context.device !== null,
+        appliesTo: hasRemoteControl,
         component: VolumePanel
     },
     {
         id: 'multiroom',
         title: 'Multiroom',
         icon: ICONS.multiroom,
-        appliesTo: context => context.device !== null,
+        appliesTo: hasRemoteControl,
         component: MultiroomPanel
     },
     {
         id: 'state',
         title: 'State',
         icon: ListTree,
-        appliesTo: context => context.device !== null,
+        appliesTo: hasRemoteControl,
         component: StatePanel
     },
     {

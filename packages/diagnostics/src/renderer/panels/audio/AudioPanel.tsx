@@ -29,6 +29,8 @@ export function AudioPanel({deviceId}: PanelProps) {
         return <MissingDevice/>;
     }
 
+    /* A receiver has no session; each stream opens its own connection. */
+    const canStream = connected || device.deviceType === 'receiver';
     const current: AudioStatus | null = status;
     const playing = current?.playing === true;
     const running = current?.mode ?? 'idle';
@@ -36,7 +38,7 @@ export function AudioPanel({deviceId}: PanelProps) {
 
     return (
         <PanelBody>
-            <StatusBar banner={!connected ? <NotConnected/> : failure && <Banner placement="inline" tone="error" icon={ICONS.warning} message={failure}/>}>
+            <StatusBar banner={!canStream ? <NotConnected/> : failure && <Banner placement="inline" tone="error" icon={ICONS.warning} message={failure}/>}>
                 <StatusPill status={playing ? 'busy' : 'off'} icon={playing ? ICONS.audio : undefined}>{running}</StatusPill>
                 {current?.ptpExperiment && <StatusPill status="warning">PTP experiment</StatusPill>}
                 {current?.source && <MiddleTruncate text={current.source} className="min-w-0 max-w-96"/>}
@@ -67,7 +69,7 @@ export function AudioPanel({deviceId}: PanelProps) {
 
                     <Section title="Volume and timing" icon={ICONS.volume}>
                         <ControlRow label="Volume" icon={ICONS.volume} value={`${volumeDb} dB`} hint="A fresh audio session starts silent, so the stream sets this before the first packet. -144 mutes, 0 is the loudest.">
-                            <Slider label="Stream volume in dB" value={volumeDb} min={-60} max={0} step={1} heading={false} disabled={playing} onValueChange={setVolumeDb}/>
+                            <Slider label="Stream volume in dB" value={volumeDb} min={-60} max={0} step={1} heading={false} className="w-full" disabled={playing} onValueChange={setVolumeDb}/>
                         </ControlRow>
                         <ControlRow
                             label="Timing"
@@ -80,7 +82,7 @@ export function AudioPanel({deviceId}: PanelProps) {
                     </Section>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button variant="primary" size="sm" disabled={!connected || playing || action.busy} onClick={() => void action.run(() => invoke('audio:stream', {deviceId, source, volumeDb, ptpExperiment: ptp}))}>
+                        <Button variant="primary" size="sm" disabled={!canStream || playing || action.busy} onClick={() => void action.run(() => invoke('audio:stream', {deviceId, source, volumeDb, ptpExperiment: ptp}))}>
                             <Icon icon={ICONS.audio} size={14}/>
                             Start stream
                         </Button>

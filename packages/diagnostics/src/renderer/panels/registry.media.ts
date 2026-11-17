@@ -19,7 +19,7 @@ export const MEDIA_PANELS: readonly PanelDefinition[] = [
         id: 'connection',
         title: 'Connection',
         icon: Cable,
-        appliesTo: context => context.device !== null,
+        appliesTo: context => context.device !== null && context.device.deviceType !== 'receiver',
         component: ConnectionPanel
     },
     {

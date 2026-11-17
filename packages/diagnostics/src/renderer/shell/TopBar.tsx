@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Home, KeyRound, Plug, PlugZap, RefreshCw } from 'lucide-react';
 import { ProjectSwitcher, ProjectSwitcherGroups, type ProjectSwitcherItem, WindowControlsSpacer, WorkspaceTopRow } from '@adecore/ui';
+import type { DeviceType } from '@shared/contract';
 import { useDevice } from '@/panels/hooks';
 import { useDevices } from '@/state/devices';
 import { useLayout } from '@/state/layout';
@@ -12,6 +13,11 @@ import { DeviceIcon } from './DeviceIcon';
 type DeviceItem = ProjectSwitcherItem & {
     readonly rank: 'session' | 'paired' | 'other';
 };
+
+/** A receiver streams on a connection per stream, and a host without a model has nothing to connect to. */
+function hasSession(deviceType: DeviceType): boolean {
+    return deviceType !== 'receiver' && deviceType !== 'unknown';
+}
 
 function DeviceSwitcher() {
     const devices = useDevices(state => state.devices);
@@ -37,10 +43,12 @@ function DeviceSwitcher() {
                     muted: device.session === 'disconnected',
                     actions: (
                         <>
-                            <MenuItem onClick={() => void (connected ? disconnect(device.id) : connect(device.id))}>
-                                <Icon icon={connected ? Plug : PlugZap} size={14}/>
-                                {connected ? 'Disconnect' : 'Connect'}
-                            </MenuItem>
+                            {hasSession(device.deviceType) && (
+                                <MenuItem onClick={() => void (connected ? disconnect(device.id) : connect(device.id))}>
+                                    <Icon icon={connected ? Plug : PlugZap} size={14}/>
+                                    {connected ? 'Disconnect' : 'Connect'}
+                                </MenuItem>
+                            )}
                             <MenuItem
                                 onClick={() => {
                                     selectDevice(device.id);
@@ -104,7 +112,10 @@ export function TopBar({panel}: { readonly panel: PanelDefinition | null }) {
                 </>
             )}
             <span className="grow"/>
-            {device && (
+            {device && !hasSession(device.deviceType) && (
+                <StatusPill status="off">{device.deviceType === 'receiver' ? 'streams only, no connect needed' : 'no session'}</StatusPill>
+            )}
+            {device && hasSession(device.deviceType) && (
                 <>
                     <StatusPill status={connected ? 'ok' : snapshot?.connection.status === 'failed' ? 'error' : snapshot?.connection.status === 'connecting' || snapshot?.connection.status === 'recovering' ? 'busy' : 'off'}>
                         {snapshot?.connection.status ?? 'disconnected'}

@@ -6,6 +6,7 @@ const TYPE_ICON: Record<DeviceType, LucideIcon> = {
     appletv: Monitor,
     homepod: Speaker,
     'homepod-mini': Speaker,
+    receiver: MonitorSpeaker,
     unknown: MonitorSpeaker
 };
 

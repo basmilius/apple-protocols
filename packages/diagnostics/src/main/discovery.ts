@@ -53,7 +53,7 @@ function deviceTypeOf(modelName: string): DeviceType {
         return 'homepod';
     }
 
-    return 'unknown';
+    return 'receiver';
 }
 
 /** The target a device is constructed with: the AirPlay service, else the bare address. */

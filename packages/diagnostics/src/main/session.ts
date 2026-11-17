@@ -83,6 +83,14 @@ export class DeviceSession {
 
     /** Connects AirPlay and, when credentials exist, Companion Link. Apple TV needs credentials; HomePod pairs transiently. */
     async connect(storage: JsonStorage): Promise<StateSnapshot> {
+        const deviceType = this.#discovered.deviceType;
+
+        // The remote control SETUP of the HomePod profile fails on these with 400, and the device
+        // would retry for good. Refusing before any state changes keeps the device `disconnected`.
+        if (deviceType === 'receiver' || deviceType === 'unknown') {
+            throw new Error('This receiver has no session to connect. Open AirPlay audio and start a stream; it connects by itself.');
+        }
+
         if (this.#connecting) {
             return this.#connecting;
         }

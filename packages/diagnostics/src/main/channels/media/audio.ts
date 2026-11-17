@@ -1,8 +1,9 @@
 import { dialog } from 'electron';
 import { type AudioPlayback, connect, PtpMaster, toTarget } from '@apple-protocols/airplay';
 import type { AccessoryCredentials } from '@apple-protocols/core/pairing';
-import type { MediaControl, MediaPlayback } from '@apple-protocols/devices';
+import { Credentials, type MediaControl, type MediaPlayback, Receiver } from '@apple-protocols/devices';
 import type { AudioSourceKind, AudioStatus, AudioTelemetry, PtpTelemetry } from '@shared/contract';
+import type { DiscoveredDevice } from '../../discovery';
 import { handle } from '../../ipc';
 import type { DeviceSession } from '../../session';
 import type { ChannelContext } from '../context';
@@ -88,6 +89,30 @@ export function registerAudioChannels(context: ChannelContext): void {
         }
 
         return session;
+    };
+
+    const discoveredOf = (deviceId: string): DiscoveredDevice => {
+        const discovered = context.sessions.discoveredDevice(deviceId);
+
+        if (!discovered) {
+            throw new Error(`Device '${deviceId}' is not in the last scan.`);
+        }
+
+        return discovered;
+    };
+
+    /** A receiver streams on a connection of its own, against the timing server the sessions share. */
+    const receiverOf = async (discovered: DiscoveredDevice, credentials: AccessoryCredentials | undefined): Promise<Receiver> => {
+        const service = discovered.services.airplay;
+
+        if (!service) {
+            throw new Error('This device advertises no AirPlay service.');
+        }
+
+        return new Receiver({address: service.address, id: service.id, airplay: {port: service.service.port, txt: service.txt}}, {
+            credentials: credentials ? Credentials.from(credentials) : undefined,
+            timing: await context.sessions.timingServer()
+        });
     };
 
     const mediaOf = (deviceId: string): MediaControl => {
@@ -217,8 +242,14 @@ export function registerAudioChannels(context: ChannelContext): void {
             throw new RangeError('Volume must be between -144 and 0 dB.');
         }
 
-        const session = sessionOf(request.deviceId);
+        const discovered = discoveredOf(request.deviceId);
+        const credentials = context.storage.storage.getCredentials(discovered.services.airplay?.id ?? discovered.id, 'airplay');
         const state = stateOf(request.deviceId);
+
+        // A receiver has no session to connect first; every other device streams over its own.
+        if (discovered.deviceType !== 'receiver') {
+            sessionOf(request.deviceId);
+        }
 
         if (state.playing) {
             throw new Error('This device is already playing. Stop it first.');
@@ -229,8 +260,10 @@ export function registerAudioChannels(context: ChannelContext): void {
         state.mode = 'stream';
 
         let built: BuiltSource;
+        let receiver: Receiver | null;
 
         try {
+            receiver = discovered.deviceType === 'receiver' ? await receiverOf(discovered, credentials) : null;
             built = await buildSource(request.source);
         } catch (error) {
             finish(request.deviceId, error, generation);
@@ -259,11 +292,9 @@ export function registerAudioChannels(context: ChannelContext): void {
 
         push(request.deviceId);
 
-        const credentials = context.storage.storage.getCredentials(session.discovered.services.airplay?.id ?? session.discovered.id, 'airplay');
-
         const running = ptp
-            ? streamOverPtp(session, state, built, volumeDb, credentials)
-            : mediaOf(request.deviceId).streamAudio(built.source, {volume: fractionOf(volumeDb)}).then(playback => {
+            ? streamOverPtp(discovered, state, built, volumeDb, credentials)
+            : (receiver ?? mediaOf(request.deviceId)).streamAudio(built.source, {volume: fractionOf(volumeDb)}).then(playback => {
                 if (state.generation === generation) {
                     state.audioPlayback = playback;
                 }
@@ -307,8 +338,8 @@ export function registerAudioChannels(context: ChannelContext): void {
  * Streams on an AirPlay session of its own with a PTP grandmaster, independent of the device's
  * session. The SDK leaves PTP off because it produces silent playback on PTP-capable receivers.
  */
-async function streamOverPtp(session: DeviceSession, state: AudioState, built: BuiltSource, volumeDb: number, credentials: AccessoryCredentials | undefined): Promise<void> {
-    const service = session.discovered.services.airplay;
+async function streamOverPtp(discovered: DiscoveredDevice, state: AudioState, built: BuiltSource, volumeDb: number, credentials: AccessoryCredentials | undefined): Promise<void> {
+    const service = discovered.services.airplay;
 
     if (!service) {
         throw new Error('This device advertises no AirPlay service.');

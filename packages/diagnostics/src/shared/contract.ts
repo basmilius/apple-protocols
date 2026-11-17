@@ -10,7 +10,8 @@ import type { StatisticsSnapshot } from './statistics';
 
 export type ProtocolName = 'airplay' | 'companionLink';
 
-export type DeviceType = 'appletv' | 'homepod' | 'homepod-mini' | 'unknown';
+/** `receiver` is an AirPlay receiver that is neither an Apple TV nor a HomePod; it only takes audio streams. */
+export type DeviceType = 'appletv' | 'homepod' | 'homepod-mini' | 'receiver' | 'unknown';
 
 export type DebugGroup = 'debug' | 'error' | 'info' | 'net' | 'raw' | 'warn';
 

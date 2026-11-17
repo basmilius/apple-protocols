@@ -55,7 +55,7 @@ if (tv.nowPlaying.supports('seek')) {
 }
 ```
 
-The commands are `play`, `pause`, `togglePlayPause`, `stop`, `next`, `previous`, `skipForward`, `skipBackward`, `seek`, `repeat`, `shuffle` and `rate`. Without an app the answer is false.
+The commands are `play`, `pause`, `togglePlayPause`, `stop`, `next`, `previous`, `skipForward`, `skipBackward`, `seek`, `repeat`, `shuffle`, `rate` and `sleepTimer`. Without an app the answer is false.
 
 ## The playback queue
 
@@ -76,7 +76,8 @@ After the first `refresh()`, the queue refreshes the same range by itself whenev
 The commands take the `id` of an item:
 
 ```ts
-const next = tv.queue.items.find(item => !item.isCurrent);
+const items = tv.queue.items;
+const next = items.find(item => !item.isCurrent);
 
 if (next && tv.queue.supports('remove')) {
     await tv.queue.remove(next.id);
@@ -90,7 +91,7 @@ await tv.queue.setEndAction('autoplay');
 
 `move()` with `{before: id}` needs the item in front of that one in `items`, because the device only takes an item to place another one after.
 
-A command throws `UnavailableError` when the app does not list it, so check `supports()` first. The commands are `play`, `remove`, `move`, `clearUpNext` and `endAction`. `endAction` and `supportedEndActions` tell what the app does once the queue runs out: `clear`, `none`, `reset` or `autoplay`.
+A command throws `UnavailableError` when the app does not list it, so check `supports()` first. It takes `play`, `remove`, `move`, `clearUpNext` and `endAction` (for `setEndAction()`). `endAction` and `supportedEndActions` tell what the app does once the queue runs out: `clear`, `none`, `reset` or `autoplay`.
 
 ## Playback or remote keys
 

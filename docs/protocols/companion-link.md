@@ -29,7 +29,7 @@ console.log(await session.power.fetch());
 await session.close();
 ```
 
-`connect(target, options)` runs pair-verify, turns on encryption, then the startup: system info, session start, the TV remote session, touch and text input start, the heartbeat, interest in the state events, and a fetch of the attention state and the media control status. It throws `CredentialsError` without credentials, `PairingError` when pair-verify fails and `ConnectionClosedError` when the signal aborts or the device closes during the handshake. `SetupClosedError` (a `ConnectionClosedError`) means the device or the socket ended the connection after it opened and before the session was ready.
+`connect(target, options)` runs pair-verify, turns on encryption, then the startup: system info, session start, the TV remote session, touch start, text input start, the heartbeat, interest in the state events, and a fetch of the attention state and the media control status. It throws `CredentialsError` without credentials, `PairingError` when pair-verify fails and `ConnectionClosedError` when the signal aborts or the device closes during the handshake. `SetupClosedError` (a `ConnectionClosedError`) means the device or the socket ended the connection after it opened and before the session was ready.
 
 | Option | Meaning |
 | --- | --- |
@@ -70,6 +70,14 @@ await session.touch.swipe('left');
 await session.text.set('search terms');
 await session.system.setAppearance(false);
 ```
+
+## Text input
+
+Buttons and touch use the `_hidC` and `_hidT` messages on every device. Text input follows the TV remote protocol version that the device returns at startup. A device on version 1.2 or later gets the text input of the TV remote layer: the session registers its text events, sends `TextInputStart` once per connection, and writes go out as `TextInputChanged` events. The reply to the start already carries the field that has focus. An older device gets `_tiStart` and `_tiC`. A session never sends both, because a `_tiStart` stops the events of the other route.
+
+## Device id
+
+`_systemInfo` announces a device id and a Bluetooth address. An Apple TV delivers its events (now playing, supported actions, text input) to one connection per device id, so two controllers with the same id take each other's events. The session derives both values from the pairing id of its credentials. That keeps them the same on every connection of one controller and different between controllers.
 
 ## State
 

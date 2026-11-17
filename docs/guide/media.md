@@ -3,7 +3,7 @@
 `device.media` plays audio and video that do not come from an app on the device. It has two methods that work differently:
 
 - `playUrl()` hands the device a URL. The device fetches and plays it. Your process only starts and watches playback.
-- `streamAudio()` streams PCM audio from your process to the device over RTP. Your process decodes the audio and sends every packet.
+- `streamAudio()` streams audio from your process to the device over RTP. Your process decodes the audio and sends every packet, as PCM or as ALAC, whichever the device takes.
 
 Each runs on its own AirPlay connection, so remote control and now playing stay untouched. A new URL playback stops the previous one, and a new audio stream stops the previous stream.
 
@@ -123,7 +123,7 @@ try {
 
 ## Audio sources
 
-`@apple-protocols/audio-source` decodes to the format AirPlay streams: 44100 Hz, stereo, signed 16-bit big-endian PCM. Every class name ends in `Source`.
+`@apple-protocols/audio-source` decodes to 44100 Hz, stereo, signed 16-bit big-endian PCM, the format every stream starts from. Every class name ends in `Source`.
 
 | Source | Creates from |
 | --- | --- |

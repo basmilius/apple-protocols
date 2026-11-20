@@ -67,7 +67,7 @@ A Sonos Era 100 plays the buffered engine. Apple TVs and HomePods are not confir
 
 ## Other receivers
 
-A `Receiver` streams audio to a speaker, a TV or a Mac that is neither an Apple TV nor a HomePod. `createDevice()` returns one for such a host. It has no `connect()` and no status: each stream opens its own connection and closes it when the stream ends.
+A `Receiver` streams audio to a destination such as a speaker, a TV or an AirPort Express. Each stream opens its own connection and closes it when the stream ends.
 
 ```ts
 import { UrlSource } from '@apple-protocols/audio-source';
@@ -107,7 +107,7 @@ await playback.remove(tv);
 await playback.ended;
 ```
 
-- An Apple TV or HomePod must be connected; it streams over its AirPlay session. A `Receiver` needs no connection. A RAOP-only receiver cannot join yet and throws `UnavailableError`.
+- An `AppleDevice` must be connected and streams over its AirPlay session. A `Receiver` connects when it joins. A RAOP-only receiver cannot join and throws `UnavailableError`.
 - Every member gets the same RTP timestamps, one anchor and one latency, so all of them play the same sample at the same moment. A group may mix receivers that follow PTP with receivers on NTP.
 - A member that fails leaves alone; the others keep playing. The group ends when the source runs out, on `stop()`, or once the last member left.
 - `add()` joins a device while the group plays, at the running position. A device in the group that starts a stream of its own leaves the group.

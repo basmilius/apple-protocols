@@ -4,6 +4,8 @@ export {
     AppleTV,
     type AppleTVOptions,
     HomePod,
+    HomeView,
+    Mac,
     Receiver,
     type ReceiverOptions
 } from './device';
@@ -64,8 +66,6 @@ export {
 } from './media/group';
 
 export {
-    DeviceFamily,
-    DeviceModel,
     getDeviceFamily,
     getDeviceModelName,
     isAirPort,
@@ -73,6 +73,8 @@ export {
     isHomePod,
     lookupDeviceModel
 } from './deviceModel';
+
+export { DeviceFamily, DeviceModel } from './deviceModels/types';
 
 export type { AccountsControl } from './accounts/accounts';
 export type { AppsControl } from './apps/apps';

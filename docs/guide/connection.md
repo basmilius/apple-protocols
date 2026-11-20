@@ -85,17 +85,17 @@ AirPlay decides the state. Companion Link only splits `connected` from `degraded
 
 Each protocol has its own link and its own schedule. A drop counts as attempt 0, so the first retry after a drop waits one second.
 
-| Phase | AirPlay on Apple TV | AirPlay on HomePod | Companion Link |
+| Phase | AirPlay on Apple TV, HomeView and Mac | AirPlay on HomePod | Companion Link |
 | --- | --- | --- | --- |
 | `quick` | after 1 s, 2 s, 4 s | after 1 s, 2 s, 4 s | after 1 s, 2 s, 4 s |
 | `slow` | 15 attempts, every 2 minutes | none | 15 attempts, every 2 minutes |
 | `rare` | every 15 minutes, forever | every 15 minutes, forever | every 15 minutes, forever |
 
-Neither device ever gives up. The delays are not options.
+The links keep retrying until you call `disconnect()`.
 
 When one protocol connects while the other waits for a retry, the other retries at once, even in its 2 or 15 minute phase. That also covers AirPlay coming back at a new address. A failed retry counts as the attempt it replaced, so the schedule keeps its place.
 
-A healthy session is never reconnected on a timer. The AirPlay keepalive ends a session whose device stopped answering for 30 seconds, and the device then recovers like after any other drop.
+The AirPlay keepalive on media and Media Remote connections ends the session if the receiver stops answering for 30 seconds. A Mac's AirPlay control session uses TCP keepalive. The device recovers when its session closes.
 
 After a Companion Link authentication failure the retries go on as scheduled. The reason is in `status.companionLink.error`. Your app can ask the user to pair again, while the device keeps trying in case the refusal passes.
 

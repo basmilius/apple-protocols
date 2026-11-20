@@ -1,10 +1,10 @@
 # Apple TV and HomePod
 
 ```ts
-import { AppleTV, HomePod } from '@apple-protocols/devices';
+import { AppleTV, HomePod, HomeView, Mac } from '@apple-protocols/devices';
 ```
 
-Both classes extend `AppleDevice`, which holds the connection, the status and the capabilities they share. You never construct an `AppleDevice` yourself.
+These classes extend `AppleDevice`, which holds the connection, the status and the capabilities they share.
 
 | | `AppleTV` | `HomePod` |
 | --- | --- | --- |
@@ -15,9 +15,11 @@ Both classes extend `AppleDevice`, which holds the connection, the status and th
 | `playUrl` | Yes | No; stream the audio instead |
 | Retry schedule | quick, slow, then rare | quick, then rare |
 
-`HomePod` covers the HomePod, the HomePod mini and the second generation HomePod. `model` tells them apart.
+`HomePod` covers all HomePod and HomePod mini generations. `model` tells them apart.
 
-Any other AirPlay or RAOP receiver is a [`Receiver`](/guide/media#other-receivers), which only streams audio.
+`Mac` and `HomeView` keep an AirPlay session open and use the same retry schedule as `AppleTV`. Use `Mac.pair()` or `HomeView.pair()` when the receiver requires a PIN. On Mac, the active AirPlay session provides audio streaming and URL playback when advertised. HomeView uses the Media Remote tunnel for playback controls and now playing. Companion Link controls are on `AppleTV`.
+
+Use a [`Receiver`](/guide/media#other-receivers) for audio destinations that connect per stream, including RAOP-only receivers.
 
 ## The target
 
@@ -44,7 +46,7 @@ A `DiscoveredDevice` has a ready `target`.
 
 ## Options
 
-Both constructors take `DeviceOptions`. `AppleTV` takes `AppleTVOptions`, which adds `credentials` and `activeUserAccount`.
+All four constructors take `DeviceOptions`. `AppleTV` takes `AppleTVOptions`, which adds `activeUserAccount`.
 
 ```ts
 import { AppleTV, Credentials } from '@apple-protocols/devices';
@@ -87,7 +89,7 @@ const tv = new AppleTV({address: '192.168.1.20'}, {
 | `connect()` | Keeps the device connected until `disconnect()`. Resolves the first time it is connected or degraded |
 | `disconnect()` | Stops every retry and closes every session. Emits `disconnected` at once and resolves once the sessions closed. Idempotent |
 | `supports(capability)` | Whether a capability works right now |
-| `AppleTV.pair(target, options?)` | Starts a PIN pairing. Static, and on `HomePod` too |
+| `AppleDevice.pair(target, options?)` | Starts a PIN pairing. All four classes inherit this static method |
 
 ## Events
 

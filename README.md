@@ -45,6 +45,8 @@ await tv.remote.press('select');
 
 Pairing, recovery, discovery, audio streaming (also to a synchronized group of devices) and the protocol packages are on [apple-protocols.dev](https://apple-protocols.dev).
 
+The devices package also pairs with and connects to AirPlay receivers on Mac and Apple HomeView. Its model lookup covers Apple TV, HomePod, AirPort Express, HomeView and Mac hardware.
+
 ## Development
 
 ```bash

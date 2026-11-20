@@ -6,10 +6,10 @@ const SLOW_ATTEMPTS = 15;
 const RARE_DELAY = 900_000;
 
 /**
- * How a protocol retries. An Apple TV keeps a slow phase before it settles on the rare one; a HomePod
- * goes straight there. Neither ever gives up; these delays are a floor consumers rely on.
+ * Both schedules start with retries after 1, 2 and 4 seconds and end with retries every
+ * 15 minutes. `quickSlowRare` adds 15 retries at two-minute intervals between those phases.
  */
-export type Schedule = 'appleTv' | 'homePod';
+export type RetrySchedule = 'quickSlowRare' | 'quickRare';
 
 export type Retry = {
     readonly delay: number;
@@ -17,12 +17,12 @@ export type Retry = {
 };
 
 /** Returns the delay and phase of retry `index`, counting from 0 after a drop or after the first failed connect. */
-export function nextRetry(schedule: Schedule, index: number): Retry {
+export function nextRetry(schedule: RetrySchedule, index: number): Retry {
     if (index < QUICK_DELAYS.length) {
         return {delay: QUICK_DELAYS[index], phase: 'quick'};
     }
 
-    if (schedule === 'appleTv' && index < QUICK_DELAYS.length + SLOW_ATTEMPTS) {
+    if (schedule === 'quickSlowRare' && index < QUICK_DELAYS.length + SLOW_ATTEMPTS) {
         return {delay: SLOW_DELAY, phase: 'slow'};
     }
 

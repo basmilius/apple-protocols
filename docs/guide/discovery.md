@@ -34,7 +34,7 @@ const fresh = await discover({useCache: false});
 | `id` | The service instance name with spaces as dashes, plus `.local`, such as `Living-Room.local` |
 | `name` | The name to show; today the same value as `id` |
 | `address` | The address that answered |
-| `model`, `modelName`, `family` | The `DeviceModel`, the raw model identifier (`AppleTV14,1`) and the `DeviceFamily` |
+| `model`, `modelName`, `family` | The `DeviceModel`, the raw model identifier (`AppleTV14,1`) and the `DeviceFamily`. Discovery reads `model` or `am` from service records and also accepts `rpMd` from Companion Link |
 | `mac` | The `deviceid` from the TXT record as `AA:BB:CC:DD:EE:FF`, or null |
 | `auth` | How the AirPlay service wants a client to authenticate, from its status flags: `pairing` is `transient` or `pin`. Absent without an AirPlay service |
 | `target` | A `DeviceTarget` to construct an `AppleTV` or a `HomePod` with |
@@ -42,9 +42,9 @@ const fresh = await discover({useCache: false});
 
 ## Creating a device
 
-`createDevice()` returns an `AppleTV` for the Apple TV family, a `HomePod` for the HomePod family and a `Receiver` for everything else. It takes the same options as the `AppleTV` constructor.
+`createDevice()` returns an `AppleTV` or `HomePod` for those families. It returns a `Mac` or `HomeView` when a device of either family advertises AirPlay. It takes the same options as the `AppleTV` constructor.
 
-A `Receiver` is a speaker, a TV or a Mac that takes audio streams and nothing else. It streams over AirPlay when the host has that service and over RAOP when it has only RAOP. See [URLs and audio streams](/guide/media#other-receivers).
+Other results get a `Receiver`, which streams over AirPlay when the host has that service and over RAOP when it has only RAOP. See [URLs and audio streams](/guide/media#other-receivers).
 
 ```ts
 import { AppleTV, createDevice, Credentials, discover } from '@apple-protocols/devices';
@@ -71,14 +71,14 @@ const pod = new HomePod({address: '192.168.1.30'});
 
 ## Device models
 
-`lookupDeviceModel()` maps a model identifier (`AppleTV6,2`) or an internal code name (`J305AP`) to a `DeviceModel`. `getDeviceModelName()` gives a display name, `getDeviceFamily()` the family, and `isAppleTV()`, `isHomePod()` and `isAirPort()` test the family.
+`lookupDeviceModel()` maps a model identifier (`AppleTV6,2`) or a board code (`J305AP`) to a `DeviceModel`, ignoring case and surrounding whitespace. `getDeviceModelName()` gives a display name and `getDeviceFamily()` gives the hardware family. Mac product lines such as MacBook Pro, iMac and Mac mini share `DeviceFamily.Mac`. Both mounting variants of Apple HomeView share `DeviceFamily.HomeView`.
 
 ```ts
-import { DeviceModel, getDeviceModelName, isHomePod, lookupDeviceModel } from '@apple-protocols/devices';
+import { DeviceFamily, getDeviceFamily, getDeviceModelName, lookupDeviceModel } from '@apple-protocols/devices';
 
-const model = lookupDeviceModel('AudioAccessory5,1');
+const model = lookupDeviceModel('Mac16,5');
 
-console.log(model === DeviceModel.HomePodMini, getDeviceModelName(model), isHomePod(model));
+console.log(getDeviceModelName(model), getDeviceFamily(model) === DeviceFamily.Mac);
 ```
 
-A model the table does not know is `DeviceModel.Unknown`. `discover()` still sorts it into a family by its identifier, so a new Apple TV model gets an `AppleTV` from `createDevice()`. A model outside the Apple TV and HomePod families gets a `Receiver`.
+Unknown identifiers and board codes shared by distinct identifiers resolve to `DeviceModel.Unknown`. When multiple revisions share a model identifier, the display name covers those revisions. Discovery can still infer the Apple TV, HomePod or Mac family from an unrecognized product identifier. Use `found.auth` to read the advertised pairing requirement.

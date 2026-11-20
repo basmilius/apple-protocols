@@ -29,7 +29,7 @@ try {
 
 The credentials come from AirPlay pair-setup and serve Companion Link too. One pairing covers both protocols.
 
-`HomePod.pair()` and `Receiver.pair()` work the same way, for a receiver that refuses a transient pairing. Such a receiver fails a connect without credentials with a `CredentialsError`. The `auth.pairing` of a discovery result says `pin` when the receiver advertises that it wants one.
+`Mac.pair()`, `HomeView.pair()`, `HomePod.pair()` and `Receiver.pair()` use the same AirPlay PIN flow. A receiver that requires a PIN rejects a connection without credentials with a `CredentialsError`. The `auth.pairing` of a discovery result says `pin` when the receiver advertises that it wants one.
 
 ## Storing credentials
 

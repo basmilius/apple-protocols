@@ -6,11 +6,12 @@ import { ConnectionClosedError, CredentialsError, DiscoveryError, type LogSink }
 import { type CloseReason, Context } from '@apple-protocols/core/transport';
 import { ArtworkController, type ArtworkControl } from '../artwork/artwork';
 import { accessoryCredentialsOf } from '../credentials/credentials';
-import { lookupDeviceModel, type DeviceModel } from '../deviceModel';
+import { lookupDeviceModel, readModelIdentifier } from '../deviceModel';
+import type { DeviceModel } from '../deviceModels/types';
 import { Link } from '../lifecycle/link';
 import { logSinkOf } from '../lifecycle/log';
 import { Resolver } from '../lifecycle/resolve';
-import type { Schedule } from '../lifecycle/schedule';
+import type { RetrySchedule } from '../lifecycle/schedule';
 import { deriveState, sameStatus, type StatusLink } from '../lifecycle/status';
 import { acquireTiming, releaseTiming } from '../lifecycle/timing';
 import { MediaController, type MediaControl } from '../media/media';
@@ -23,14 +24,14 @@ import { RemoteController, type RemoteControl } from '../remote/remote';
 import type { AppleTVCapability, Capability, DeviceOptions, DeviceSessions, DeviceTarget, ProtocolStatus, Status, StatusReason } from '../types';
 import { VolumeController, type VolumeControl } from '../volume/volume';
 
-/** Options both device classes accept; only an Apple TV exposes the Companion Link one. */
+/** Options the device classes accept; only an Apple TV exposes the Companion Link one. */
 export type BaseOptions = DeviceOptions & {
     readonly activeUserAccount?: string;
 };
 
 type AirPlayLink = {
     readonly session: AirPlaySession;
-    readonly remote: MediaRemote;
+    readonly remote?: MediaRemote;
 };
 
 type EventMap = {
@@ -63,7 +64,7 @@ function watch(emitter: {readonly closeReason: CloseReason | undefined; on(event
 }
 
 /**
- * An Apple TV or HomePod. {@link connect} keeps it connected until {@link disconnect}: it retries
+ * A device with an AirPlay session. {@link connect} keeps it connected until {@link disconnect}: it retries
  * after a drop or a failed attempt, looks the device up again when its address changes, and
  * reports all of it with one `status` event.
  */
@@ -82,7 +83,7 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
 
     /** The model identifier, e.g. `AudioAccessory5,1`; empty until known. */
     get modelName(): string {
-        return this.#resolver.target.txt?.model ?? this.#info?.model ?? '';
+        return readModelIdentifier(this.#resolver.target.txt) ?? this.#info?.model ?? '';
     }
 
     get name(): string {
@@ -124,6 +125,7 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
     readonly #logSink?: LogSink;
     readonly #multiroom: MultiroomController;
     readonly #nowPlaying: NowPlayingController;
+    readonly #opensMediaRemote: boolean;
     readonly #options: BaseOptions;
     readonly #queue: QueueController;
     readonly #resolver: Resolver;
@@ -148,11 +150,12 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
     #running: boolean = false;
     #status: Status;
 
-    protected constructor(target: DeviceTarget, options: BaseOptions, schedule: Schedule, companionLink: boolean) {
+    protected constructor(target: DeviceTarget, options: BaseOptions, schedule: RetrySchedule, companionLink: boolean, {mediaRemote: opensMediaRemote = true}: {readonly mediaRemote?: boolean} = {}) {
         super();
 
         this.#id = target.id ?? target.address;
         this.#options = options;
+        this.#opensMediaRemote = opensMediaRemote;
         this.#logSink = logSinkOf(this.#id, options);
         this.#context = new Context(this.#id, options.identity, this.#logSink);
         this.#resolver = new Resolver(target, this.#context.logger, options.resolve);
@@ -299,8 +302,11 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
             case 'playUrl':
                 return !!airplay?.session.supportsUrlPlayback;
 
+            case 'streamAudio':
+                return !!airplay;
+
             case 'text':
-                return !!companionLink || !!airplay;
+                return !!companionLink || !!airplay?.remote;
 
             case 'apps':
             case 'accounts':
@@ -310,7 +316,7 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
                 return !!companionLink;
 
             default:
-                return !!airplay;
+                return !!airplay?.remote;
         }
     }
 
@@ -418,6 +424,10 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
             timing: timing.timing,
             signal
         });
+
+        if (!this.#opensMediaRemote) {
+            return {session};
+        }
 
         this.#nowPlaying.hold();
         this.mediaRemoteState.clear();

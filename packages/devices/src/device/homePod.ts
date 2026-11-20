@@ -7,6 +7,6 @@ import { AppleDevice } from './device';
  */
 export class HomePod extends AppleDevice<HomePodCapability> {
     constructor(target: DeviceTarget, options: DeviceOptions = {}) {
-        super(target, options, 'homePod', false);
+        super(target, options, 'quickRare', false);
     }
 }

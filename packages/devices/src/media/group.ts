@@ -1,15 +1,14 @@
 import { EventEmitter } from 'node:events';
 import { type AirPlaySession, type AudioSource, type GroupAudioPlayback, streamAudioGroup as streamAirPlayGroup } from '@apple-protocols/airplay';
 import { ConnectionClosedError, PlaybackError, SetupError } from '@apple-protocols/core';
-import type { AppleTV } from '../device/appleTv';
-import type { HomePod } from '../device/homePod';
+import type { AppleDevice } from '../device/device';
 import { openReceiverGroupSession, Receiver } from '../device/receiver';
 import { requireSession, UnavailableError } from '../errors';
 import { claimAudio, releaseAudio } from './claim';
 import { DEFAULT_VOLUME_DB, type MediaPlayback, toDecibels } from './media';
 
 /** A device that can be a member of a group stream. */
-export type GroupDevice = AppleTV | HomePod | Receiver;
+export type GroupDevice = AppleDevice | Receiver;
 
 export type StreamAudioGroupOptions = {
     /** The start volume of every member from 0 to 1, as in `streamAudio()`; -20 dB when omitted. */
@@ -86,8 +85,8 @@ type Member = {
 };
 
 /**
- * Streams audio to several devices in sync: an Apple TV or HomePod over its live AirPlay session,
- * another receiver over a connection the group opens. Resolves once at least one device plays; a
+ * Streams audio to several devices in sync: an `AppleDevice` over its live AirPlay session,
+ * a `Receiver` over a connection the group opens. Resolves once at least one device plays; a
  * device that failed to join is reported through `memberEnded` right after. A device in the group
  * that starts a stream of its own leaves the group, and joining a group stops a stream of its own.
  *

@@ -2,10 +2,10 @@ import { EventEmitter } from 'node:events';
 import { ConnectionClosedError } from '@apple-protocols/core';
 import type { CloseReason } from '@apple-protocols/core/transport';
 import type { LinkState, ProtocolStatus, RetryPhase, StatusReason } from '../types';
-import { nextRetry, type Schedule } from './schedule';
+import { nextRetry, type RetrySchedule } from './schedule';
 
 export type LinkOptions<T> = {
-    readonly schedule: Schedule;
+    readonly schedule: RetrySchedule;
 
     /** Resolves the device and connects; `first` is true for the attempt that {@link Link.start} runs. */
     open(signal: AbortSignal, first: boolean): Promise<T>;
@@ -22,7 +22,7 @@ type EventMap = {
 
 /**
  * Keeps one protocol connected: connects, watches the session, and after a drop or a failed attempt
- * retries on its {@link Schedule} until {@link stop}. Every session it opens lives once.
+ * retries on its {@link RetrySchedule} until {@link stop}. Every session it opens lives once.
  */
 export class Link<T> extends EventEmitter<EventMap> {
     /** Whether a session was established since the last {@link start}. */

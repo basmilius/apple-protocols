@@ -2,7 +2,7 @@ import type { AirPlaySession, AuthPlan, PtpNode, StreamAudioMode, TimingServer }
 import type { MediaRemote } from '@apple-protocols/airplay/mrp';
 import type { CompanionLinkSession } from '@apple-protocols/companion-link';
 import type { Credentials } from './credentials/credentials';
-import type { DeviceFamily, DeviceModel } from './deviceModel';
+import type { DeviceFamily, DeviceModel } from './deviceModels/types';
 
 export type { AudioSource, AuthPlan, StreamAudioMode } from '@apple-protocols/airplay';
 

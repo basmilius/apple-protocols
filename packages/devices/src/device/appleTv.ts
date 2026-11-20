@@ -32,7 +32,7 @@ export class AppleTV extends AppleDevice<AppleTVCapability> {
     readonly #text: TextController;
 
     constructor(target: DeviceTarget, options: AppleTVOptions = {}) {
-        super(target, options, 'appleTv', true);
+        super(target, options, 'quickSlowRare', true);
 
         const companionLink = () => this.sessions.companionLink;
         const mediaRemote = () => this.sessions.mediaRemote;

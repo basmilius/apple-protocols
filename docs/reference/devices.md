@@ -10,7 +10,7 @@ import { AppleTV, HomePod } from '@apple-protocols/devices';
 
 `abstract class AppleDevice<TCapability extends AppleTVCapability = Capability> extends EventEmitter<{status: [status: Status]}>`
 
-The base of `AppleTV` and `HomePod`. Its constructor is protected. See [Apple TV and HomePod](/guide/devices).
+The base of `AppleTV`, `HomePod`, `HomeView` and `Mac`. Its constructor is protected. See [Devices](/guide/devices).
 
 | Member | Description |
 | --- | --- |
@@ -32,7 +32,7 @@ The base of `AppleTV` and `HomePod`. Its constructor is protected. See [Apple TV
 | `connect(): Promise<void>` | Keeps the device connected until `disconnect()`. Resolves the first time it is connected or degraded; rejects when the first attempt and the quick retries failed. Works right after a `disconnect()` you did not await |
 | `disconnect(): Promise<void>` | Stops every retry, clears the announced values and emits `disconnected` at once, then resolves once every session closed. Idempotent |
 | `supports(capability: TCapability): boolean` | Whether the capability works now |
-| `static pair(target: DeviceTarget, options: PairOptions = {}): Promise<Pairing>` | Starts a PIN pairing; the PIN shows on screen once this resolves. `AppleTV` and `HomePod` inherit it |
+| `static pair(target: DeviceTarget, options: PairOptions = {}): Promise<Pairing>` | Starts a PIN pairing so the receiver can show the PIN. All four device classes inherit it |
 | event `status` | Fires on every change of the status |
 | protected `reset(): void` | Clears the announced values at the start of `disconnect()`; `AppleTV` overrides it to reset power |
 | protected `mediaRemoteState`, `companionLinkState` | The protocol models of the device |
@@ -60,11 +60,15 @@ The base of `AppleTV` and `HomePod`. Its constructor is protected. See [Apple TV
 | --- | --- |
 | `constructor(target: DeviceTarget, options: DeviceOptions = {})` | A HomePod, HomePod mini or second generation HomePod |
 
+### HomeView and Mac
+
+`class HomeView extends AppleDevice` and `class Mac extends AppleDevice` both take `(target: DeviceTarget, options: DeviceOptions = {})`. Both maintain an AirPlay connection and accept PIN credentials. `HomeView` opens the Media Remote tunnel. `Mac` uses the session for media and reports URL playback support from AirPlay feature flags. Both leave `sessions.companionLink` undefined.
+
 ### Receiver
 
 `class Receiver`
 
-A receiver that is neither an Apple TV nor a HomePod, such as a speaker, a TV or a Mac. It takes audio streams and nothing else. Each stream opens its own connection and closes it when the stream ends, so there is no `connect()`, no status and no recovery.
+An audio receiver such as a speaker, a TV or an AirPort Express. Each stream opens its own connection and closes it when the stream ends.
 
 | Member | Description |
 | --- | --- |
@@ -81,9 +85,9 @@ A receiver that is neither an Apple TV nor a HomePod, such as a speaker, a TV or
 
 `streamAudioGroup(source: AudioSource, devices: readonly GroupDevice[], options: StreamAudioGroupOptions = {}): Promise<GroupPlayback>`
 
-Streams one source to several devices in sync, each over a connection of its own: an Apple TV or HomePod over its live AirPlay session, another receiver over a connection the group opens with timing of its own. It resolves once at least one device plays; a device that failed to join is reported through `memberEnded` right after. A member that starts a stream of its own (`media.streamAudio()` or `Receiver.streamAudio()`) leaves the group, and joining a group stops the device's own stream.
+Streams one source to several devices in sync. An `AppleDevice` uses its live AirPlay session, and a `Receiver` uses a connection the group opens with timing of its own. It resolves once at least one device plays. A device that failed to join is reported through `memberEnded` right after. A member that starts a stream of its own (`media.streamAudio()` or `Receiver.streamAudio()`) leaves the group, and joining a group stops the device's own stream.
 
-It throws `UnavailableError` when no device can join: AirPlay of an Apple TV or HomePod is down, the receiver streams over RAOP (`unsupported`), or there is no timing. It throws `SetupError` when the list is empty or holds a device twice.
+It throws `UnavailableError` when no device can join because AirPlay is down, the receiver streams over RAOP, or there is no timing. It throws `SetupError` when the list is empty or holds a device twice.
 
 ### GroupPlayback
 
@@ -106,7 +110,7 @@ It throws `UnavailableError` when no device can join: AirPlay of an Apple TV or 
 | Export | Description |
 | --- | --- |
 | `discover(options: DiscoverOptions = {}): Promise<DiscoveredDevice[]>` | One multicast scan for AirPlay, Companion Link and RAOP; services of one host merge by address |
-| `createDevice(found: DiscoveredDevice, options: AppleTVOptions = {}): AppleTV \| HomePod \| Receiver` | An `AppleTV` for the Apple TV family, a `HomePod` for the HomePod family, a `Receiver` for everything else. The receiver takes the credentials, the identity, the log and the timing from the options |
+| `createDevice(found: DiscoveredDevice, options: AppleTVOptions = {}): AppleTV \| HomePod \| HomeView \| Mac \| Receiver` | Returns the device for the Apple TV or HomePod family, or for a HomeView or Mac that advertises AirPlay. Other results get a `Receiver` |
 | `WAKE_PORTS: readonly number[]` | Ports knocked on to wake a device: `[7000, 3689, 49152, 32498]` |
 
 ## Credentials and pairing
@@ -169,10 +173,10 @@ The device refused a playback command, for example because nothing plays or the 
 
 | Export | Description |
 | --- | --- |
-| `enum DeviceModel` | `Unknown`, `AppleTVGen2`, `AppleTVGen3`, `AppleTVHD`, `AppleTV4K`, `AppleTV4KGen2`, `AppleTV4KGen3`, `HomePod`, `HomePodMini`, `HomePodGen2`, `AirPortExpress`, `AirPortExpressGen2` |
-| `enum DeviceFamily` | `Unknown`, `AppleTV`, `HomePod`, `AirPort` |
-| `lookupDeviceModel(identifier: string): DeviceModel` | From a model identifier (`AppleTV6,2`) or an internal name (`J305AP`) |
-| `getDeviceModelName(model: DeviceModel): string` | A display name, such as `Apple TV 4K (2nd generation)` |
+| `enum DeviceModel` | `Unknown`, `AppleTVGen1`, `AppleTVGen2`, `AppleTVGen3`, `AppleTVHD`, `AppleTV4K`, `AppleTV4KGen2`, `AppleTV4KGen3`, `AppleTV4KGen4`, `HomePod`, `HomePodMini`, `HomePodGen2`, `HomePodMiniGen2`, `AirPortExpress`, `AirPortExpressGen2`, `AirPortExpress80211g`, `HomeView`, `HomeViewWallMounted`, and Intel and Apple silicon Mac models such as `Mac16_5` |
+| `enum DeviceFamily` | `Unknown`, `AppleTV`, `HomePod`, `AirPort`, `HomeView`, `Mac` |
+| `lookupDeviceModel(identifier: string): DeviceModel` | Looks up a model identifier (`AppleTV6,2`) or board code (`J305AP`). Ignores case and surrounding whitespace. Returns `Unknown` for unknown identifiers or board codes shared by different identifiers |
+| `getDeviceModelName(model: DeviceModel): string` | A display name, such as `Apple TV 4K (2nd generation)`. The name may cover multiple revisions when they share an identifier |
 | `getDeviceFamily(model: DeviceModel): DeviceFamily` | The family of a model |
 | `isAppleTV(model: DeviceModel): boolean` | |
 | `isHomePod(model: DeviceModel): boolean` | |
@@ -398,7 +402,7 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | `ReceiverOptions` | `Pick<DeviceOptions, 'credentials' \| 'identity' \| 'log' \| 'logLevels' \| 'timing'> & {password?: string; transport?: ReceiverTransport}`. `timing` works as on a device, but the shared timing is held only while a stream runs. A RAOP stream always uses NTP (the given `TimingServer` or the shared one), because AirPlay 1 has no PTP. A RAOP receiver that pairs gets pair-verify with `credentials`, or a transient pairing without. `password` answers a RAOP receiver |
 | `ReceiverTarget` | `{address: string; id?: string; airplay?: ServiceEndpoint; raop?: ServiceEndpoint}` |
 | `ReceiverTransport` | `'airplay' \| 'raop'` |
-| `GroupDevice` | `AppleTV \| HomePod \| Receiver` |
+| `GroupDevice` | `AppleDevice \| Receiver` |
 | `StreamAudioGroupOptions` | `{volume?: number; redundancy?: number; signal?: AbortSignal}`. `volume` is the start volume of every member, 0 to 1; -20 dB when omitted. `redundancy` holds for every member, as in `StreamAudioOptions`. The signal stops the group |
 | `GroupMemberOptions` | `{volume?: number}`, the start volume of a member that `add()` joins; the group's start volume when omitted |
 | `GroupPlaybackEventMap` | `change`, `memberEnded` |

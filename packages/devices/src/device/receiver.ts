@@ -3,7 +3,8 @@ import { connect as connectRaop } from '@apple-protocols/airplay/raop';
 import { ConnectionClosedError, type LogSink } from '@apple-protocols/core';
 import { Context } from '@apple-protocols/core/transport';
 import { accessoryCredentialsOf } from '../credentials/credentials';
-import { lookupDeviceModel, type DeviceModel } from '../deviceModel';
+import { lookupDeviceModel, readModelIdentifier } from '../deviceModel';
+import type { DeviceModel } from '../deviceModels/types';
 import { UnavailableError } from '../errors';
 import { logSinkOf } from '../lifecycle/log';
 import { acquireTiming, acquireTimingServer, releaseTiming, type Timing } from '../lifecycle/timing';
@@ -65,9 +66,8 @@ export async function openReceiverGroupSession(receiver: Receiver, signal: Abort
 }
 
 /**
- * A receiver that is neither an Apple TV nor a HomePod, such as a speaker, a TV or a Mac. It
- * takes audio streams and nothing else: each stream opens its own connection, over AirPlay or
- * over RAOP, and closes it when the stream ends.
+ * An audio destination such as a speaker, a TV or an AirPort Express. Each stream opens its
+ * own AirPlay or RAOP connection and closes it when the stream ends.
  */
 export class Receiver {
     get address(): string {
@@ -84,9 +84,7 @@ export class Receiver {
 
     /** The model identifier from the TXT record; empty when unknown. */
     get modelName(): string {
-        const txt = this.#target.airplay?.txt ?? this.#target.raop?.txt;
-
-        return txt?.model ?? txt?.am ?? '';
+        return readModelIdentifier(this.#target.airplay?.txt) ?? readModelIdentifier(this.#target.raop?.txt) ?? '';
     }
 
     /** The transport a stream uses. */

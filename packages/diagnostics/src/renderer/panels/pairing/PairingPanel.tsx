@@ -6,7 +6,7 @@ import { useDevice } from '@/panels/hooks';
 import type { PanelProps } from '@/panels/registry';
 import { MissingDevice } from '@/panels/sdk-shared';
 import { useStatus } from '@/panels/shared-media/hooks';
-import { asCard, Button, ConfirmDialog, FormError, Icon, ICONS, KeyValue, KeyValueList, MiddleTruncate, PanelBody, Section, Spinner, StatusPill, TextInput, useAsyncAction } from '@/ui';
+import { Button, Card, CardGrid, ConfirmDialog, FormError, Icon, ICONS, KeyValue, KeyValueList, MiddleTruncate, PanelBody, Spinner, StatusPill, TextInput, useAsyncAction } from '@/ui';
 
 const PROTOCOLS: readonly { readonly id: ProtocolName; readonly label: string; readonly icon: LucideIcon }[] = [
     {id: 'airplay', label: 'AirPlay', icon: ICONS.airplay},
@@ -36,30 +36,29 @@ function ProtocolCard({device, protocol, busy, running, onPair, onForget}: CardP
     const paired = device.paired.includes(protocol.id);
 
     return (
-        <Section
-            title={protocol.label}
-            icon={protocol.icon}
-            actions={<StatusPill status={paired ? 'ok' : 'off'} icon={paired ? ICONS.credentials : undefined}>{paired ? 'paired' : 'not paired'}</StatusPill>}
-        >
-            <KeyValueList>
-                <KeyValue label="Service" icon={ICONS.mdns}>
-                    {service ? <MiddleTruncate text={service.fqdn}/> : 'not advertised'}
-                </KeyValue>
-                <KeyValue label="Stored under" icon={ICONS.identifier}>
-                    <MiddleTruncate text={service?.id ?? device.id}/>
-                </KeyValue>
-            </KeyValueList>
-            <div className="flex flex-wrap items-center gap-2">
-                <Button variant={paired ? 'secondary' : 'primary'} size="sm" disabled={busy || running || service === null} onClick={onPair}>
-                    <Icon icon={ICONS.pairing} size={14}/>
-                    {paired ? 'Pair again' : 'Pair'}
-                </Button>
-                <Button variant="secondary" size="sm" disabled={busy || !paired} onClick={onForget}>
-                    <Icon icon={ICONS.forget} size={14}/>
-                    Forget
-                </Button>
-            </div>
-        </Section>
+        <Card.Root>
+            <Card.Header title={protocol.label} icon={protocol.icon}><StatusPill status={paired ? 'ok' : 'off'} icon={paired ? ICONS.credentials : undefined}>{paired ? 'paired' : 'not paired'}</StatusPill></Card.Header>
+            <Card.Body className="gap-4">
+                <KeyValueList>
+                    <KeyValue label="Service" icon={ICONS.mdns}>
+                        {service ? <MiddleTruncate text={service.fqdn}/> : 'not advertised'}
+                    </KeyValue>
+                    <KeyValue label="Stored under" icon={ICONS.identifier}>
+                        <MiddleTruncate text={service?.id ?? device.id}/>
+                    </KeyValue>
+                </KeyValueList>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button variant={paired ? 'secondary' : 'primary'} size="sm" disabled={busy || running || service === null} onClick={onPair}>
+                        <Icon icon={ICONS.pairing} size={14}/>
+                        {paired ? 'Pair again' : 'Pair'}
+                    </Button>
+                    <Button variant="secondary" size="sm" disabled={busy || !paired} onClick={onForget}>
+                        <Icon icon={ICONS.forget} size={14}/>
+                        Forget
+                    </Button>
+                </div>
+            </Card.Body>
+        </Card.Root>
     );
 }
 
@@ -77,8 +76,6 @@ function StepIcon({step, current}: { readonly step: PairStage; readonly current:
 
     return <Icon icon={CircleDashed} size={14} className="text-text-faint"/>;
 }
-
-asCard(ProtocolCard);
 
 /** Pairing must work before the device has a connected session. */
 export function PairingPanel({deviceId}: PanelProps) {
@@ -108,77 +105,79 @@ export function PairingPanel({deviceId}: PanelProps) {
 
     return (
         <PanelBody>
-            {PROTOCOLS.map(protocol => (
-                <ProtocolCard
-                    key={protocol.id}
-                    device={device}
-                    protocol={protocol}
-                    busy={action.busy}
-                    running={running}
-                    onPair={() =>
-                        void action.run(async () => {
-                            setPin('');
-                            await invoke('pair:start', {deviceId, protocol: protocol.id});
-                        })
-                    }
-                    onForget={() => setForgetting(protocol.id)}
-                />
-            ))}
+            <CardGrid columns={1}>
+                <CardGrid flow="masonry">
+                    {PROTOCOLS.map(protocol => (
+                        <ProtocolCard
+                            key={protocol.id}
+                            device={device}
+                            protocol={protocol}
+                            busy={action.busy}
+                            running={running}
+                            onPair={() =>
+                                void action.run(async () => {
+                                    setPin('');
+                                    await invoke('pair:start', {deviceId, protocol: protocol.id});
+                                })
+                            }
+                            onForget={() => setForgetting(protocol.id)}
+                        />
+                    ))}
 
-            {stage !== 'idle' && (
-                <Section
-                    wide
-                    title={`Pairing ${protocolLabel}`}
-                    icon={ICONS.pin}
-                    actions={
-                        running && (
-                            <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run(() => invoke('pair:cancel', {deviceId}))}>
-                                Cancel
-                            </Button>
-                        )
-                    }
-                >
-                    {failed ? (
-                        <StatusPill status="error">Pairing did not finish</StatusPill>
-                    ) : (
-                        <ol className="flex flex-col gap-1.5">
-                            {STEPS.map(step => (
-                                <li key={step.stage} className="flex items-center gap-2 text-xs">
-                                    <StepIcon step={step.stage} current={stage}/>
-                                    <span className={step.stage === stage ? 'text-text' : 'text-text-muted'}>{step.label}</span>
-                                </li>
-                            ))}
-                        </ol>
+                    {stage !== 'idle' && (
+                        <Card.Root span="full">
+                            <Card.Header title={`Pairing ${protocolLabel}`} icon={ICONS.pin}>
+                                {running && (
+                                    <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run(() => invoke('pair:cancel', {deviceId}))}>
+                                        Cancel
+                                    </Button>
+                                )}
+                            </Card.Header>
+                            <Card.Body className="gap-4">
+                                {failed ? (
+                                    <StatusPill status="error">Pairing did not finish</StatusPill>
+                                ) : (
+                                    <ol className="flex flex-col gap-1.5">
+                                        {STEPS.map(step => (
+                                            <li key={step.stage} className="flex items-center gap-2 text-xs">
+                                                <StepIcon step={step.stage} current={stage}/>
+                                                <span className={step.stage === stage ? 'text-text' : 'text-text-muted'}>{step.label}</span>
+                                            </li>
+                                        ))}
+                                    </ol>
+                                )}
+                                {awaitingPin && (
+                                    <div className="flex items-center gap-2">
+                                        <TextInput
+                                            label="PIN"
+                                            placeholder="0000"
+                                            value={pin}
+                                            maxLength={4}
+                                            inputMode="numeric"
+                                            autoFocus
+                                            disabled={action.busy}
+                                            className="max-w-28 text-center text-lg tracking-[0.4em]"
+                                            mono
+                                            onChange={event => setPin(event.target.value.replace(/\D/g, ''))}
+                                            onKeyDown={event => {
+                                                if (event.key === 'Enter') {
+                                                    submit();
+                                                }
+                                            }}
+                                        />
+                                        <Button variant="primary" size="sm" disabled={action.busy || pin.length !== 4} onClick={submit}>
+                                            Submit PIN
+                                        </Button>
+                                    </div>
+                                )}
+                                {current?.error && <FormError>{current.error}</FormError>}
+                            </Card.Body>
+                        </Card.Root>
                     )}
-                    {awaitingPin && (
-                        <div className="flex items-center gap-2">
-                            <TextInput
-                                label="PIN"
-                                placeholder="0000"
-                                value={pin}
-                                maxLength={4}
-                                inputMode="numeric"
-                                autoFocus
-                                disabled={action.busy}
-                                className="max-w-28 text-center text-lg tracking-[0.4em]"
-                                mono
-                                onChange={event => setPin(event.target.value.replace(/\D/g, ''))}
-                                onKeyDown={event => {
-                                    if (event.key === 'Enter') {
-                                        submit();
-                                    }
-                                }}
-                            />
-                            <Button variant="primary" size="sm" disabled={action.busy || pin.length !== 4} onClick={submit}>
-                                Submit PIN
-                            </Button>
-                        </div>
-                    )}
-                    {current?.error && <FormError>{current.error}</FormError>}
-                </Section>
-            )}
+                </CardGrid>
 
-            {action.failure && <FormError>{action.failure}</FormError>}
+                {action.failure && <FormError>{action.failure}</FormError>}
+            </CardGrid>
 
             <ConfirmDialog
                 open={forgetting !== null}

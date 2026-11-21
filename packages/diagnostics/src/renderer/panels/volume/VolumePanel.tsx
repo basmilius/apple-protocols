@@ -3,7 +3,7 @@ import { RefreshCw, TrendingDown, Volume2, VolumeX } from 'lucide-react';
 import { type DeviceCall, useDevice, useDeviceCall } from '@/panels/hooks';
 import type { PanelProps } from '@/panels/registry';
 import { NotConnected, NumberInput, numberOf, ResultBlock, Row, setsLevel, VOLUME_ADJUSTMENT_ITEMS, VOLUME_ADJUSTMENTS, VolumeControls, VolumeModePill, valueOf } from '@/panels/sdk-shared';
-import { ButtonGroup, CommandButton, ControlRow, CountPill, DisabledReason, IconButton, ICONS, MiddleTruncate, PanelBody, PanelGroup, Section, Select, type SelectItem, Slider, StatusPill, TextInput } from '@/ui';
+import { ButtonGroup, Card, CardGrid, CommandButton, ControlRow, CountPill, DisabledReason, IconButton, ICONS, MiddleTruncate, PanelBody, Select, type SelectItem, Slider, StatusPill, TextInput } from '@/ui';
 
 function toDevice(percent: number): number {
     return percent / 100;
@@ -72,113 +72,124 @@ export function VolumePanel({deviceId}: PanelProps) {
 
     return (
         <PanelBody>
-            {!connected && <NotConnected/>}
+            <CardGrid columns={1}>
+                {!connected && <NotConnected/>}
 
-            <PanelGroup>
-                <Section
-                    title="Volume"
-                    icon={ICONS.volume}
-                    actions={
-                        <>
+                <CardGrid flow="masonry">
+                    <Card.Root>
+                        <Card.Header title="Volume" icon={ICONS.volume}>
                             {connected && <VolumeModePill control={control}/>}
                             {volume?.muted && <StatusPill status="warning" icon={VolumeX}>muted</StatusPill>}
-                        </>
-                    }
-                >
-                    <VolumeControls volume={volume} connected={connected} call={call}/>
-                    {connected && control !== 'none' && (
-                        <Row>
-                            <ButtonGroup>
-                                <IconButton icon={VolumeX} label="Mute" onClick={() => void call('device', 'volume.mute')}/>
-                                <IconButton icon={Volume2} label="Unmute" onClick={() => void call('device', 'volume.unmute')}/>
-                            </ButtonGroup>
-                            <CommandButton label="Read" icon={RefreshCw} tooltip="mediaRemote.volume.get" run={() => call('mediaRemote', 'volume.get')}/>
-                        </Row>
-                    )}
-                    <p className="text-xs text-text-faint">{`The receiver reports volume as ${volume?.available ? 'available' : 'unavailable'}; the control mode above decides what the SDK sends.`}</p>
-                </Section>
+                        </Card.Header>
+                        <Card.Body className="gap-4">
+                            <VolumeControls volume={volume} connected={connected} call={call}/>
+                            {connected && control !== 'none' && (
+                                <Row>
+                                    <ButtonGroup>
+                                        <IconButton icon={VolumeX} label="Mute" onClick={() => void call('device', 'volume.mute')}/>
+                                        <IconButton icon={Volume2} label="Unmute" onClick={() => void call('device', 'volume.unmute')}/>
+                                    </ButtonGroup>
+                                    <CommandButton label="Read" icon={RefreshCw} tooltip="mediaRemote.volume.get" run={() => call('mediaRemote', 'volume.get')}/>
+                                </Row>
+                            )}
+                            <p className="text-xs text-text-faint">{`The receiver reports volume as ${volume?.available ? 'available' : 'unavailable'}; the control mode above decides what the SDK sends.`}</p>
+                        </Card.Body>
+                    </Card.Root>
 
-                <Section title="Fade and adjust" icon={TrendingDown}>
-                    <ControlRow label="Fade" icon={TrendingDown} hint="Target level in percent, over a duration in milliseconds.">
-                        <NumberInput label="Fade target in percent" value={fadeTarget} onValueChange={setFadeTarget}/>
-                        <NumberInput label="Fade duration in milliseconds" value={fadeDuration} onValueChange={setFadeDuration}/>
-                        <DisabledReason reason={fadeBlocked}>
-                            <CommandButton
-                                label="Fade"
-                                variant="primary"
-                                icon={TrendingDown}
-                                tooltip="volume.fade"
-                                run={() => call('device', 'volume.fade', [toDevice(numberOf(fadeTarget, 20)), numberOf(fadeDuration, 2000)])}
-                                disabled={fadeBlocked !== null}
-                            />
-                        </DisabledReason>
-                    </ControlRow>
-                    <ControlRow label="Adjust" icon={ICONS.volume}>
-                        <Select label="Adjustment" value={adjustment} onValueChange={setAdjustment} items={VOLUME_ADJUSTMENT_ITEMS} size="sm"/>
-                    </ControlRow>
-                    <ControlRow label="On output" icon={ICONS.outputDevice}>
-                        <Select label="Output device" value={adjustUid} onValueChange={setAdjustUid} items={outputItems} size="sm"/>
-                        <CommandButton
-                            label="Adjust"
-                            tooltip="mediaRemote.volume.adjust"
-                            run={() => call('mediaRemote', 'volume.adjust', adjustUid === DEFAULT_OUTPUT ? [valueOf(VOLUME_ADJUSTMENTS, adjustment)] : [valueOf(VOLUME_ADJUSTMENTS, adjustment), adjustUid])}
-                            disabled={!connected}
-                        />
-                    </ControlRow>
-                </Section>
+                    <Card.Root>
+                        <Card.Header title="Fade and adjust" icon={TrendingDown}/>
+                        <Card.Body className="gap-4">
+                            <ControlRow label="Fade" icon={TrendingDown} hint="Target level in percent, over a duration in milliseconds.">
+                                <NumberInput label="Fade target in percent" value={fadeTarget} onValueChange={setFadeTarget}/>
+                                <NumberInput label="Fade duration in milliseconds" value={fadeDuration} onValueChange={setFadeDuration}/>
+                                <DisabledReason reason={fadeBlocked}>
+                                    <CommandButton
+                                        label="Fade"
+                                        variant="primary"
+                                        icon={TrendingDown}
+                                        tooltip="volume.fade"
+                                        run={() => call('device', 'volume.fade', [toDevice(numberOf(fadeTarget, 20)), numberOf(fadeDuration, 2000)])}
+                                        disabled={fadeBlocked !== null}
+                                    />
+                                </DisabledReason>
+                            </ControlRow>
+                            <ControlRow label="Adjust" icon={ICONS.volume}>
+                                <Select label="Adjustment" value={adjustment} onValueChange={setAdjustment} items={VOLUME_ADJUSTMENT_ITEMS} size="sm"/>
+                            </ControlRow>
+                            <ControlRow label="On output" icon={ICONS.outputDevice}>
+                                <Select label="Output device" value={adjustUid} onValueChange={setAdjustUid} items={outputItems} size="sm"/>
+                                <CommandButton
+                                    label="Adjust"
+                                    tooltip="mediaRemote.volume.adjust"
+                                    run={() => call('mediaRemote', 'volume.adjust', adjustUid === DEFAULT_OUTPUT ? [valueOf(VOLUME_ADJUSTMENTS, adjustment)] : [valueOf(VOLUME_ADJUSTMENTS, adjustment), adjustUid])}
+                                    disabled={!connected}
+                                />
+                            </ControlRow>
+                        </Card.Body>
+                    </Card.Root>
 
-                <Section title="Output devices" icon={ICONS.outputDevice} actions={<CountPill>{outputDevices.length}</CountPill>}>
-                    {outputDevices.length === 0 ? (
-                        <p className="text-xs text-text-muted">The device reports no separate output devices.</p>
-                    ) : (
-                        <div className="flex flex-col divide-y divide-border-soft">
-                            {outputDevices.map(output => (
-                                <OutputVolume key={output.uid} uid={output.uid} name={output.name} volume={output.volume} call={call} connected={connected}/>
-                            ))}
-                        </div>
-                    )}
-                </Section>
-            </PanelGroup>
+                    <Card.Root>
+                        <Card.Header title="Output devices" icon={ICONS.outputDevice}><CountPill>{outputDevices.length}</CountPill></Card.Header>
+                        <Card.Body className="gap-4">
+                            {outputDevices.length === 0 ? (
+                                <p className="text-xs text-text-muted">The device reports no separate output devices.</p>
+                            ) : (
+                                <div className="flex flex-col divide-y divide-border-soft">
+                                    {outputDevices.map(output => (
+                                        <OutputVolume key={output.uid} uid={output.uid} name={output.name} volume={output.volume} call={call} connected={connected}/>
+                                    ))}
+                                </div>
+                            )}
+                        </Card.Body>
+                    </Card.Root>
+                </CardGrid>
 
-            <PanelGroup title="Capabilities and sound modes" icon={ICONS.info}>
-                <Section title="Volume capabilities" icon={ICONS.info}>
-                    <Row>
-                        <ResultBlock label="Capabilities" tooltip="mediaRemote.state.volumeCapabilities" run={() => call('mediaRemote', 'state.volumeCapabilities')} disabled={!connected}/>
-                        <ResultBlock label="Available" tooltip="mediaRemote.state.volumeAvailable" run={() => call('mediaRemote', 'state.volumeAvailable')} disabled={!connected}/>
-                        <ResultBlock label="Output device UID" tooltip="mediaRemote.state.outputDeviceUID" run={() => call('mediaRemote', 'state.outputDeviceUID')} disabled={!connected}/>
-                    </Row>
-                    <Row>
-                        <ResultBlock
-                            label="Ask the device"
-                            tooltip="mediaRemote.volume.capabilitiesOf, for the output picked under Adjust"
-                            run={() => call('mediaRemote', 'volume.capabilitiesOf', adjustUid === DEFAULT_OUTPUT ? [] : [adjustUid])}
-                            disabled={!connected}
-                        />
-                    </Row>
-                </Section>
+                <CardGrid flow="masonry" title="Capabilities and sound modes" icon={ICONS.info}>
+                    <Card.Root>
+                        <Card.Header title="Volume capabilities" icon={ICONS.info}/>
+                        <Card.Body className="gap-4">
+                            <Row>
+                                <ResultBlock label="Capabilities" tooltip="mediaRemote.state.volumeCapabilities" run={() => call('mediaRemote', 'state.volumeCapabilities')} disabled={!connected}/>
+                                <ResultBlock label="Available" tooltip="mediaRemote.state.volumeAvailable" run={() => call('mediaRemote', 'state.volumeAvailable')} disabled={!connected}/>
+                                <ResultBlock label="Output device UID" tooltip="mediaRemote.state.outputDeviceUID" run={() => call('mediaRemote', 'state.outputDeviceUID')} disabled={!connected}/>
+                            </Row>
+                            <Row>
+                                <ResultBlock
+                                    label="Ask the device"
+                                    tooltip="mediaRemote.volume.capabilitiesOf, for the output picked under Adjust"
+                                    run={() => call('mediaRemote', 'volume.capabilitiesOf', adjustUid === DEFAULT_OUTPUT ? [] : [adjustUid])}
+                                    disabled={!connected}
+                                />
+                            </Row>
+                        </Card.Body>
+                    </Card.Root>
 
-                <Section title="Sound modes" icon={ICONS.experimental} collapsible defaultOpen={false}>
-                    <p className="text-xs text-text-muted">These go straight to the AirPlay session and its MRP remote. Most receivers answer only a subset, and a HomePod answers different ones than an Apple TV.</p>
-                    <ControlRow label="Audio mode" icon={ICONS.audio}>
-                        <TextInput label="Audio mode" mono className="h-7 min-w-0 flex-1 basis-40" value={audioMode} onChange={event => setAudioMode(event.target.value)}/>
-                        <CommandButton label="Set" tooltip="airplay.control.setAudioMode" run={() => call('airplay', 'control.setAudioMode', [audioMode])} disabled={!connected}/>
-                    </ControlRow>
-                    <ControlRow label="Listening mode" icon={ICONS.outputDevice}>
-                        <TextInput label="Listening mode" mono className="h-7 min-w-0 flex-1 basis-40" value={listeningMode} onChange={event => setListeningMode(event.target.value)}/>
-                        <CommandButton label="Set" tooltip="mediaRemote.outputDevices.setListeningMode" run={() => call('mediaRemote', 'outputDevices.setListeningMode', [listeningMode])} disabled={!connected}/>
-                    </ControlRow>
-                    <ControlRow label="Audio fade type" icon={TrendingDown}>
-                        <NumberInput label="Audio fade type" value={fadeType} onValueChange={setFadeType} className="w-14"/>
-                        <CommandButton label="Fade" tooltip="mediaRemote.volume.audioFade" run={() => call('mediaRemote', 'volume.audioFade', [numberOf(fadeType, 0)])} disabled={!connected}/>
-                    </ControlRow>
-                    <ControlRow label="Conversation detection" icon={ICONS.lyrics}>
-                        <ButtonGroup>
-                            <CommandButton label="On" tooltip="mediaRemote.outputDevices.setConversationDetectionEnabled(true)" run={() => call('mediaRemote', 'outputDevices.setConversationDetectionEnabled', [true])} disabled={!connected}/>
-                            <CommandButton label="Off" tooltip="mediaRemote.outputDevices.setConversationDetectionEnabled(false)" run={() => call('mediaRemote', 'outputDevices.setConversationDetectionEnabled', [false])} disabled={!connected}/>
-                        </ButtonGroup>
-                    </ControlRow>
-                </Section>
-            </PanelGroup>
+                    <Card.Root collapsible defaultOpen={false}>
+                        <Card.Header title="Sound modes" icon={ICONS.experimental}/>
+                        <Card.Body className="gap-4">
+                            <p className="text-xs text-text-muted">These go straight to the AirPlay session and its MRP remote. Most receivers answer only a subset, and a HomePod answers different ones than an Apple TV.</p>
+                            <ControlRow label="Audio mode" icon={ICONS.audio}>
+                                <TextInput label="Audio mode" mono className="h-7 min-w-0 flex-1 basis-40" value={audioMode} onChange={event => setAudioMode(event.target.value)}/>
+                                <CommandButton label="Set" tooltip="airplay.control.setAudioMode" run={() => call('airplay', 'control.setAudioMode', [audioMode])} disabled={!connected}/>
+                            </ControlRow>
+                            <ControlRow label="Listening mode" icon={ICONS.outputDevice}>
+                                <TextInput label="Listening mode" mono className="h-7 min-w-0 flex-1 basis-40" value={listeningMode} onChange={event => setListeningMode(event.target.value)}/>
+                                <CommandButton label="Set" tooltip="mediaRemote.outputDevices.setListeningMode" run={() => call('mediaRemote', 'outputDevices.setListeningMode', [listeningMode])} disabled={!connected}/>
+                            </ControlRow>
+                            <ControlRow label="Audio fade type" icon={TrendingDown}>
+                                <NumberInput label="Audio fade type" value={fadeType} onValueChange={setFadeType} className="w-14"/>
+                                <CommandButton label="Fade" tooltip="mediaRemote.volume.audioFade" run={() => call('mediaRemote', 'volume.audioFade', [numberOf(fadeType, 0)])} disabled={!connected}/>
+                            </ControlRow>
+                            <ControlRow label="Conversation detection" icon={ICONS.lyrics}>
+                                <ButtonGroup>
+                                    <CommandButton label="On" tooltip="mediaRemote.outputDevices.setConversationDetectionEnabled(true)" run={() => call('mediaRemote', 'outputDevices.setConversationDetectionEnabled', [true])} disabled={!connected}/>
+                                    <CommandButton label="Off" tooltip="mediaRemote.outputDevices.setConversationDetectionEnabled(false)" run={() => call('mediaRemote', 'outputDevices.setConversationDetectionEnabled', [false])} disabled={!connected}/>
+                                </ButtonGroup>
+                            </ControlRow>
+                        </Card.Body>
+                    </Card.Root>
+                </CardGrid>
+            </CardGrid>
         </PanelBody>
     );
 }

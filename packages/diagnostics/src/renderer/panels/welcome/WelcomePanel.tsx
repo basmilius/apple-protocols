@@ -6,7 +6,7 @@ import { invoke } from '@/client';
 import { useDevices } from '@/state/devices';
 import { useLayout } from '@/state/layout';
 import { DeviceIcon } from '@/shell/DeviceIcon';
-import { EmptyState, Icon, IconButton, ICONS, KeyValue, KeyValueList, MiddleTruncate, Pill, Section, StatusPill, Tile } from '@/ui';
+import { Card, EmptyState, Icon, IconButton, ICONS, KeyValue, KeyValueList, MiddleTruncate, Pill, StatusPill, Tile } from '@/ui';
 
 /* The same order as the device switcher: a live session first, then paired devices, then the rest; names keep the store's order. */
 function rankOf(device: DiscoveredDeviceInfo): number {
@@ -46,35 +46,37 @@ export function WelcomePanel() {
 
     return (
         <ScrollArea className="h-full" viewportClassName="mx-auto flex w-full max-w-[1000px] flex-col gap-5 p-6">
-            <Section
-                title="Devices"
-                icon={MonitorSpeaker}
-                actions={<IconButton icon={RefreshCw} label="Rescan" size="sm" disabled={scanning} className={scanning ? 'animate-spin' : undefined} onClick={() => void scan(true)}/>}
-            >
-                {devices.length === 0 ? (
-                    <EmptyState icon={MonitorSpeaker} busy={scanning}>
-                        {scanning ? 'Looking for Apple TVs and HomePods.' : 'No devices found yet. Rescan to look again.'}
-                    </EmptyState>
-                ) : (
-                    <div className="grid grid-cols-1 gap-2 @[560px]:grid-cols-2">
-                        {ordered.map(device => (
-                            <Tile key={device.id} icon={<DeviceIcon device={device} size={16}/>} title={device.name} description={<DeviceSummary device={device}/>} onClick={() => selectDevice(device.id)}/>
-                        ))}
-                    </div>
-                )}
-            </Section>
+            <Card.Root>
+                <Card.Header title="Devices" icon={MonitorSpeaker}><IconButton icon={RefreshCw} label="Rescan" size="sm" disabled={scanning} className={scanning ? 'animate-spin' : undefined} onClick={() => void scan(true)}/></Card.Header>
+                <Card.Body className="gap-4">
+                    {devices.length === 0 ? (
+                        <EmptyState icon={MonitorSpeaker} busy={scanning}>
+                            {scanning ? 'Looking for Apple TVs and HomePods.' : 'No devices found yet. Rescan to look again.'}
+                        </EmptyState>
+                    ) : (
+                        <div className="grid grid-cols-1 gap-2 @[560px]:grid-cols-2">
+                            {ordered.map(device => (
+                                <Tile key={device.id} icon={<DeviceIcon device={device} size={16}/>} title={device.name} description={<DeviceSummary device={device}/>} onClick={() => selectDevice(device.id)}/>
+                            ))}
+                        </div>
+                    )}
+                </Card.Body>
+            </Card.Root>
 
             {missing.length > 0 && (
-                <Section title="Paired, not found" icon={ICONS.credentials}>
-                    <p className="text-xs text-text-muted">These devices have credentials stored but did not answer the last scan. Rescan, or wake them from the mDNS tool.</p>
-                    <KeyValueList>
-                        {missing.map(entry => (
-                            <KeyValue key={entry.identifier} label={entry.name} mono>
-                                <MiddleTruncate text={entry.identifier}/>
-                            </KeyValue>
-                        ))}
-                    </KeyValueList>
-                </Section>
+                <Card.Root>
+                    <Card.Header title="Paired, not found" icon={ICONS.credentials}/>
+                    <Card.Body className="gap-4">
+                        <p className="text-xs text-text-muted">These devices have credentials stored but did not answer the last scan. Rescan, or wake them from the mDNS tool.</p>
+                        <KeyValueList>
+                            {missing.map(entry => (
+                                <KeyValue key={entry.identifier} label={entry.name} mono>
+                                    <MiddleTruncate text={entry.identifier}/>
+                                </KeyValue>
+                            ))}
+                        </KeyValueList>
+                    </Card.Body>
+                </Card.Root>
             )}
         </ScrollArea>
     );

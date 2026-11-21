@@ -4,7 +4,7 @@ import { isCallFailure } from '@shared/contract';
 import { invoke, messageOf } from '@/client';
 import { useDevices } from '@/state/devices';
 import type { PanelProps } from '@/panels/registry';
-import { BoolValue, Button, CopyButton, CountPill, EmptyState, Field, FormError, Icon, ICONS, KeyValue, KeyValueList, PanelBody, Pill, Section, Select, type SelectItem, TextArea, TextInput } from '@/ui';
+import { BoolValue, Button, Card, CardGrid, CopyButton, CountPill, EmptyState, Field, FormError, Icon, ICONS, KeyValue, KeyValueList, PanelBody, Pill, Select, type SelectItem, TextArea, TextInput } from '@/ui';
 
 type Decoded = {
     readonly mask: string;
@@ -113,88 +113,105 @@ export function FeaturesPanel(_props: PanelProps) {
 
     return (
         <PanelBody>
-            <Section title="Features" icon={ToggleLeft}>
-                <Field label="Source">
-                    <Select label="Source" value={source} items={deviceItems} onValueChange={pick}/>
-                </Field>
-                <Field label="Features">
-                    <TextInput label="Features" mono placeholder="0x4A7FDFD5,0xBC157FDE" value={features} onChange={event => setFeatures(event.target.value)}/>
-                </Field>
-                <Field label="TXT record (JSON, optional)">
-                    <TextArea label="TXT record (JSON)" rows={4} placeholder='{"model": "AppleTV14,1"}' value={txt} onChange={event => setTxt(event.target.value)}/>
-                </Field>
-                <div>
-                    <Button variant="primary" size="sm" onClick={() => void decode()}>
-                        Decode
-                    </Button>
-                </div>
-                {decodeError !== null && <FormError>{decodeError}</FormError>}
-            </Section>
+            <CardGrid flow="masonry">
+                <Card.Root>
+                    <Card.Header title="Features" icon={ToggleLeft}/>
+                    <Card.Body className="gap-4">
+                        <Field label="Source">
+                            <Select label="Source" value={source} items={deviceItems} onValueChange={pick}/>
+                        </Field>
+                        <Field label="Features">
+                            <TextInput label="Features" mono placeholder="0x4A7FDFD5,0xBC157FDE" value={features} onChange={event => setFeatures(event.target.value)}/>
+                        </Field>
+                        <Field label="TXT record (JSON, optional)">
+                            <TextArea label="TXT record (JSON)" rows={4} placeholder='{"model": "AppleTV14,1"}' value={txt} onChange={event => setTxt(event.target.value)}/>
+                        </Field>
+                        <div>
+                            <Button variant="primary" size="sm" onClick={() => void decode()}>
+                                Decode
+                            </Button>
+                        </div>
+                        {decodeError !== null && <FormError>{decodeError}</FormError>}
+                    </Card.Body>
+                </Card.Root>
 
-            {decoded !== null && (
-                <>
-                    <Section title="Record" icon={ICONS.info}>
-                        <KeyValueList>
-                            <KeyValue label="Mask">{decoded.mask}</KeyValue>
-                            <KeyValue label="Bits">{decoded.bits}</KeyValue>
-                            <KeyValue label="Pairing" icon={ICONS.pairing}>{decoded.pairing}</KeyValue>
-                            <KeyValue label="AirPlay version" icon={ICONS.airplay}>{decoded.protocolVersion}</KeyValue>
-                            <KeyValue label="Password" icon={ICONS.encryption}>
-                                <BoolValue value={decoded.passwordRequired} yes="required" no="not required"/>
-                            </KeyValue>
-                            <KeyValue label="Remote control" icon={ICONS.remote}>
-                                <BoolValue value={decoded.remoteControlSupported} yes="supported" no="unsupported"/>
-                            </KeyValue>
-                        </KeyValueList>
-                    </Section>
+                {decoded !== null && (
+                    <>
+                        <Card.Root>
+                            <Card.Header title="Record" icon={ICONS.info}/>
+                            <Card.Body className="gap-4">
+                                <KeyValueList>
+                                    <KeyValue label="Mask">{decoded.mask}</KeyValue>
+                                    <KeyValue label="Bits">{decoded.bits}</KeyValue>
+                                    <KeyValue label="Pairing" icon={ICONS.pairing}>{decoded.pairing}</KeyValue>
+                                    <KeyValue label="AirPlay version" icon={ICONS.airplay}>{decoded.protocolVersion}</KeyValue>
+                                    <KeyValue label="Password" icon={ICONS.encryption}>
+                                        <BoolValue value={decoded.passwordRequired} yes="required" no="not required"/>
+                                    </KeyValue>
+                                    <KeyValue label="Remote control" icon={ICONS.remote}>
+                                        <BoolValue value={decoded.remoteControlSupported} yes="supported" no="unsupported"/>
+                                    </KeyValue>
+                                </KeyValueList>
+                            </Card.Body>
+                        </Card.Root>
 
-                    <Section title="Flags set" icon={CircleCheck} actions={<><CountPill>{decoded.flagCount}</CountPill><CopyButton text={decoded.flags.join('\n')} label="Copy flags"/></>}>
-                        <TextInput label="Filter flags" placeholder="Filter" value={filter} onChange={event => setFilter(event.target.value)}/>
-                        {flags.length === 0 ? (
-                            <EmptyState icon={Search}>No flag matches this filter.</EmptyState>
-                        ) : (
-                            <div className="flex flex-wrap gap-1">
-                                {flags.map(flag => (
-                                    <Pill key={flag} tone="accent" mono>
-                                        {flag}
-                                    </Pill>
-                                ))}
-                            </div>
-                        )}
-                    </Section>
-                </>
-            )}
-
-            <Section title="Every known flag" icon={ToggleLeft} collapsible defaultOpen={false} actions={<CountPill>{known.length}</CountPill>}>
-                <KeyValueList>
-                    {known.map(flag => (
-                        <KeyValue key={flag.name} label={`bit ${flag.bit}`}>
-                            <span className="flex items-center gap-1.5">
-                                {decoded?.flags.includes(flag.name) && <Icon icon={CircleCheck} size={12} className="text-status-idle"/>}
-                                {flag.name}
-                            </span>
-                        </KeyValue>
-                    ))}
-                </KeyValueList>
-            </Section>
-
-            <Section title="Device model" icon={ICONS.model}>
-                <div className="flex items-center gap-2">
-                    <TextInput label="Model identifier" mono placeholder="AppleTV14,1" value={identifier} onChange={event => setIdentifier(event.target.value)} className="grow"/>
-                    <Button variant="secondary" size="sm" onClick={() => void lookup()}>
-                        <Icon icon={Search} size={14}/>
-                        Look up
-                    </Button>
-                </div>
-                {modelError !== null && <FormError>{modelError}</FormError>}
-                {model !== null && (
-                    <KeyValueList>
-                        <KeyValue label="Identifier">{model.identifier}</KeyValue>
-                        <KeyValue label="Name" mono={false}>{model.name}</KeyValue>
-                        <KeyValue label="Family">{model.isAppleTV ? 'Apple TV' : model.isHomePod ? 'HomePod' : model.isAirPort ? 'AirPort' : 'Unknown'}</KeyValue>
-                    </KeyValueList>
+                        <Card.Root>
+                            <Card.Header title="Flags set" icon={CircleCheck}><CountPill>{decoded.flagCount}</CountPill><CopyButton text={decoded.flags.join('\n')} label="Copy flags"/></Card.Header>
+                            <Card.Body className="gap-4">
+                                <TextInput label="Filter flags" placeholder="Filter" value={filter} onChange={event => setFilter(event.target.value)}/>
+                                {flags.length === 0 ? (
+                                    <EmptyState icon={Search}>No flag matches this filter.</EmptyState>
+                                ) : (
+                                    <div className="flex flex-wrap gap-1">
+                                        {flags.map(flag => (
+                                            <Pill key={flag} tone="accent" mono>
+                                                {flag}
+                                            </Pill>
+                                        ))}
+                                    </div>
+                                )}
+                            </Card.Body>
+                        </Card.Root>
+                    </>
                 )}
-            </Section>
+
+                <Card.Root collapsible defaultOpen={false}>
+                    <Card.Header title="Every known flag" icon={ToggleLeft}><CountPill>{known.length}</CountPill></Card.Header>
+                    <Card.Body className="gap-4">
+                        <KeyValueList>
+                            {known.map(flag => (
+                                <KeyValue key={flag.name} label={`bit ${flag.bit}`}>
+                                    <span className="flex items-center gap-1.5">
+                                        {decoded?.flags.includes(flag.name) && <Icon icon={CircleCheck} size={12} className="text-status-idle"/>}
+                                        {flag.name}
+                                    </span>
+                                </KeyValue>
+                            ))}
+                        </KeyValueList>
+                    </Card.Body>
+                </Card.Root>
+
+                <Card.Root>
+                    <Card.Header title="Device model" icon={ICONS.model}/>
+                    <Card.Body className="gap-4">
+                        <div className="flex items-center gap-2">
+                            <TextInput label="Model identifier" mono placeholder="AppleTV14,1" value={identifier} onChange={event => setIdentifier(event.target.value)} className="grow"/>
+                            <Button variant="secondary" size="sm" onClick={() => void lookup()}>
+                                <Icon icon={Search} size={14}/>
+                                Look up
+                            </Button>
+                        </div>
+                        {modelError !== null && <FormError>{modelError}</FormError>}
+                        {model !== null && (
+                            <KeyValueList>
+                                <KeyValue label="Identifier">{model.identifier}</KeyValue>
+                                <KeyValue label="Name" mono={false}>{model.name}</KeyValue>
+                                <KeyValue label="Family">{model.isAppleTV ? 'Apple TV' : model.isHomePod ? 'HomePod' : model.isAirPort ? 'AirPort' : 'Unknown'}</KeyValue>
+                            </KeyValueList>
+                        )}
+                    </Card.Body>
+                </Card.Root>
+            </CardGrid>
         </PanelBody>
     );
 }

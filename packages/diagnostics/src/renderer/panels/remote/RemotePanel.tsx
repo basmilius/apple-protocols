@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronsDown, ChevronsUp, ChevronUp, Circle, LayoutGrid, type LucideIcon, Pause, Play, Square } from 'lucide-react';
-import { asCard, Button, ButtonGroup, CommandButton, ControlRow, CountPill, IconButton, ICONS, KeyValue, KeyValueList, PanelGroup, Section, Select, StatusPill, TextArea } from '@/ui';
+import { Button, ButtonGroup, Card, CardGrid, CommandButton, ControlRow, CountPill, IconButton, ICONS, KeyValue, KeyValueList, Select, StatusPill, TextArea } from '@/ui';
 import { type DeviceCall, useDevice, useDeviceCall } from '@/panels/hooks';
 import type { PanelProps } from '@/panels/registry';
 import { BUTTON_PRESS_ITEMS, COMPANION_HID_ITEMS, EventFeed, HID_PRESETS, NotConnected, NumberInput, numberOf, PanelBody, ResultBlock, Row, hex } from '@/panels/sdk-shared';
@@ -39,32 +39,33 @@ function TextInputSection({deviceId, call, connected, companionConnected}: { rea
     const keyboard = snapshot?.keyboard ?? null;
 
     return (
-        <Section title="Text input" icon={ICONS.keyboard} actions={<StatusPill status={keyboard?.active ? 'accent' : 'off'}>{keyboard?.active ? 'keyboard active' : 'idle'}</StatusPill>}>
-            <KeyValueList>
-                <KeyValue label="Title" mono={false}>
-                    {keyboard?.text || '-'}
-                </KeyValue>
-                <KeyValue label="Prompt" mono={false}>
-                    {keyboard?.placeholder || '-'}
-                </KeyValue>
-            </KeyValueList>
-            <TextArea label="Text to send" rows={3} value={text} onChange={event => setText(event.target.value)} placeholder="What to type on the device"/>
-            <Row>
-                <CommandButton label="Type" variant="primary" tooltip="text.set" run={() => call('device', 'text.set', [text])} disabled={!connected}/>
-                <CommandButton label="Append" tooltip="text.append" run={() => call('device', 'text.append', [text])} disabled={!connected}/>
-                <CommandButton label="Clear" variant="danger" tooltip="text.clear" run={() => call('device', 'text.clear')} disabled={!connected}/>
-            </Row>
-            <Row>
-                <ResultBlock label="Field" tooltip="text.state: text, title, prompt, keyboard and return key type" run={() => call('device', 'text.state')} disabled={!connected} defaultDepth={3}/>
-                <ResultBlock label="State" tooltip="mediaRemote.state.keyboardState" run={() => call('mediaRemote', 'state.keyboardState')} disabled={!connected}/>
-                <ResultBlock label="Attributes" tooltip="mediaRemote.state.keyboardAttributes" run={() => call('mediaRemote', 'state.keyboardAttributes')} disabled={!connected} defaultDepth={3}/>
-                <ResultBlock label="Companion state" tooltip="companionLink.state.textInputState" run={() => call('companionLink', 'state.textInputState')} disabled={!companionConnected} defaultDepth={3}/>
-            </Row>
-        </Section>
+        <Card.Root>
+            <Card.Header title="Text input" icon={ICONS.keyboard}><StatusPill status={keyboard?.active ? 'accent' : 'off'}>{keyboard?.active ? 'keyboard active' : 'idle'}</StatusPill></Card.Header>
+            <Card.Body className="gap-4">
+                <KeyValueList>
+                    <KeyValue label="Title" mono={false}>
+                        {keyboard?.text || '-'}
+                    </KeyValue>
+                    <KeyValue label="Prompt" mono={false}>
+                        {keyboard?.placeholder || '-'}
+                    </KeyValue>
+                </KeyValueList>
+                <TextArea label="Text to send" rows={3} value={text} onChange={event => setText(event.target.value)} placeholder="What to type on the device"/>
+                <Row>
+                    <CommandButton label="Type" variant="primary" tooltip="text.set" run={() => call('device', 'text.set', [text])} disabled={!connected}/>
+                    <CommandButton label="Append" tooltip="text.append" run={() => call('device', 'text.append', [text])} disabled={!connected}/>
+                    <CommandButton label="Clear" variant="danger" tooltip="text.clear" run={() => call('device', 'text.clear')} disabled={!connected}/>
+                </Row>
+                <Row>
+                    <ResultBlock label="Field" tooltip="text.state: text, title, prompt, keyboard and return key type" run={() => call('device', 'text.state')} disabled={!connected} defaultDepth={3}/>
+                    <ResultBlock label="State" tooltip="mediaRemote.state.keyboardState" run={() => call('mediaRemote', 'state.keyboardState')} disabled={!connected}/>
+                    <ResultBlock label="Attributes" tooltip="mediaRemote.state.keyboardAttributes" run={() => call('mediaRemote', 'state.keyboardAttributes')} disabled={!connected} defaultDepth={3}/>
+                    <ResultBlock label="Companion state" tooltip="companionLink.state.textInputState" run={() => call('companionLink', 'state.textInputState')} disabled={!companionConnected} defaultDepth={3}/>
+                </Row>
+            </Card.Body>
+        </Card.Root>
     );
 }
-
-asCard(TextInputSection);
 
 export function RemotePanel({deviceId}: PanelProps) {
     const {snapshot, connected} = useDevice(deviceId);
@@ -88,115 +89,132 @@ export function RemotePanel({deviceId}: PanelProps) {
 
     return (
         <PanelBody>
-            {!connected && <NotConnected/>}
+            <CardGrid columns={1}>
+                {!connected && <NotConnected/>}
 
-            <PanelGroup>
                 <RemoteFace snapshot={snapshot} call={call} connected={connected} companionConnected={companionConnected}/>
 
                 {isAppleTv && (
-                    <Section title="Touch" icon={ICONS.touch} actions={!companionConnected && <StatusPill status="off" icon={ICONS.companionLink}>needs Companion Link</StatusPill>}>
-                        <TouchPad deviceId={deviceId} disabled={!companionConnected} finger={numberOf(finger, 1)}/>
-                        <ControlRow label="Finger" icon={ICONS.touch}>
-                            <NumberInput label="Finger" value={finger} onValueChange={setFinger} className="w-14"/>
-                        </ControlRow>
-                        <ControlRow label="Swipe (ms)" icon={ChevronRight}>
-                            <NumberInput label="Swipe duration in milliseconds" value={swipeDuration} onValueChange={setSwipeDuration}/>
-                            <ButtonGroup>
-                                {SWIPES.map(swipe => (
-                                    <IconButton
-                                        key={swipe.direction}
-                                        icon={swipe.icon}
-                                        label={`Swipe ${swipe.direction}`}
-                                        disabled={!companionConnected}
-                                        onClick={() => void call('device', 'touch.swipe', [swipe.direction, numberOf(swipeDuration, 200)])}
-                                    />
+                    <CardGrid flow="masonry">
+                        <Card.Root>
+                            <Card.Header title="Touch" icon={ICONS.touch}>{!companionConnected && <StatusPill status="off" icon={ICONS.companionLink}>needs Companion Link</StatusPill>}</Card.Header>
+                            <Card.Body className="gap-4">
+                                <TouchPad deviceId={deviceId} disabled={!companionConnected} finger={numberOf(finger, 1)}/>
+                                <ControlRow label="Finger" icon={ICONS.touch}>
+                                    <NumberInput label="Finger" value={finger} onValueChange={setFinger} className="w-14"/>
+                                </ControlRow>
+                                <ControlRow label="Swipe (ms)" icon={ChevronRight}>
+                                    <NumberInput label="Swipe duration in milliseconds" value={swipeDuration} onValueChange={setSwipeDuration}/>
+                                    <ButtonGroup>
+                                        {SWIPES.map(swipe => (
+                                            <IconButton
+                                                key={swipe.direction}
+                                                icon={swipe.icon}
+                                                label={`Swipe ${swipe.direction}`}
+                                                disabled={!companionConnected}
+                                                onClick={() => void call('device', 'touch.swipe', [swipe.direction, numberOf(swipeDuration, 200)])}
+                                            />
+                                        ))}
+                                        <IconButton icon={Circle} label="Tap to select" disabled={!companionConnected} onClick={() => void call('device', 'touch.tap')}/>
+                                    </ButtonGroup>
+                                </ControlRow>
+                            </Card.Body>
+                        </Card.Root>
+
+                        <TextInputSection deviceId={deviceId} call={call} connected={connected} companionConnected={companionConnected}/>
+                        <EventFeed wide deviceId={deviceId} title="Text input events" sources={TEXT_INPUT_SOURCES} names={TEXT_INPUT_EVENTS} empty="No text input event has come in yet." limit={10}/>
+                    </CardGrid>
+                )}
+
+                <CardGrid flow="masonry" title="Advanced" icon={ICONS.advanced}>
+                    <Card.Root collapsible defaultOpen={false}>
+                        <Card.Header title="Extra keys" icon={ICONS.remote}/>
+                        <Card.Body className="gap-4">
+                            <Row>
+                                {EXTRA_KEYS.map(key => (
+                                    <CommandButton key={key.path} label={key.label} icon={key.icon} tooltip={key.path} run={() => call('device', 'remote.press', [keyOf(key.path)])} disabled={!connected}/>
                                 ))}
-                                <IconButton icon={Circle} label="Tap to select" disabled={!companionConnected} onClick={() => void call('device', 'touch.tap')}/>
-                            </ButtonGroup>
-                        </ControlRow>
-                    </Section>
-                )}
+                            </Row>
+                        </Card.Body>
+                    </Card.Root>
 
-                {isAppleTv && <TextInputSection deviceId={deviceId} call={call} connected={connected} companionConnected={companionConnected}/>}
-                {isAppleTv && <EventFeed wide deviceId={deviceId} title="Text input events" sources={TEXT_INPUT_SOURCES} names={TEXT_INPUT_EVENTS} empty="No text input event has come in yet." limit={10}/>}
-            </PanelGroup>
+                    <Card.Root collapsible defaultOpen={false}>
+                        <Card.Header title="HID primitives" icon={ICONS.advanced}><CountPill>{`page ${hidPage} / usage ${hex(hidUsage)}`}</CountPill></Card.Header>
+                        <Card.Body className="gap-4">
+                            <ControlRow label="Usage page" icon={ICONS.advanced}>
+                                <NumberInput label="Usage page" value={page} onValueChange={setPage} className="w-14"/>
+                            </ControlRow>
+                            <ControlRow label="Usage" icon={ICONS.advanced} hint="Decimal, or hex with 0x.">
+                                <NumberInput label="Usage" value={usage} onValueChange={setUsage}/>
+                            </ControlRow>
+                            <ControlRow label="Hold (ms)" icon={ICONS.timing}>
+                                <NumberInput label="Hold duration in milliseconds" value={holdDuration} onValueChange={setHoldDuration}/>
+                            </ControlRow>
+                            <Row>
+                                <CommandButton label="Press and release" tooltip="mediaRemote.hid.press" run={() => call('mediaRemote', 'hid.press', [hidPage, hidUsage])} disabled={!connected}/>
+                                <CommandButton label="Long press" tooltip="mediaRemote.hid.longPress" run={() => call('mediaRemote', 'hid.longPress', [hidPage, hidUsage, numberOf(holdDuration, 1000)])} disabled={!connected}/>
+                                <CommandButton label="Double press" tooltip="mediaRemote.hid.doublePress" run={() => call('mediaRemote', 'hid.doublePress', [hidPage, hidUsage])} disabled={!connected}/>
+                            </Row>
+                            <ControlRow label="Presets" icon={ICONS.remote}>
+                                {HID_PRESETS.map(preset => (
+                                    <Button
+                                        key={preset.name}
+                                        size="sm"
+                                        variant={preset.page === hidPage && preset.usage === hidUsage ? 'primary' : 'secondary'}
+                                        onClick={() => {
+                                            setPage(String(preset.page));
+                                            setUsage(hex(preset.usage));
+                                        }}
+                                    >
+                                        {preset.name}
+                                    </Button>
+                                ))}
+                            </ControlRow>
+                        </Card.Body>
+                    </Card.Root>
 
-            <PanelGroup title="Advanced" icon={ICONS.advanced}>
-                <Section title="Extra keys" icon={ICONS.remote} collapsible defaultOpen={false}>
-                    <Row>
-                        {EXTRA_KEYS.map(key => (
-                            <CommandButton key={key.path} label={key.label} icon={key.icon} tooltip={key.path} run={() => call('device', 'remote.press', [keyOf(key.path)])} disabled={!connected}/>
-                        ))}
-                    </Row>
-                </Section>
+                    {companionConnected && (
+                        <Card.Root collapsible defaultOpen={false}>
+                            <Card.Header title="Companion Link keys" icon={ICONS.companionLink}/>
+                            <Card.Body className="gap-4">
+                                <ControlRow label="Press" icon={ICONS.remote}>
+                                    <Select label="Press type" value={companionType} onValueChange={setCompanionType} items={BUTTON_PRESS_ITEMS} size="sm"/>
+                                </ControlRow>
+                                <ControlRow label="Hold (ms)" icon={ICONS.timing}>
+                                    <NumberInput label="Companion hold in milliseconds" value={companionHold} onValueChange={setCompanionHold}/>
+                                </ControlRow>
+                                <ControlRow label="Key" icon={ICONS.companionLink}>
+                                    <Select label="HID command" value={companionCommand} onValueChange={setCompanionCommand} items={COMPANION_HID_ITEMS} size="sm"/>
+                                    <CommandButton
+                                        label="Press"
+                                        variant="primary"
+                                        tooltip="companionLink.hid.press"
+                                        run={() => call('companionLink', 'hid.press', [companionCommand, companionType, numberOf(companionHold, 500)])}
+                                    />
+                                </ControlRow>
+                                <ControlRow label="Shortcuts" icon={ICONS.companionLink}>
+                                    {COMPANION_SHORTCUTS.map(command => (
+                                        <CommandButton key={command} label={command} run={() => call('companionLink', 'hid.press', [command, companionType, numberOf(companionHold, 500)])}/>
+                                    ))}
+                                </ControlRow>
+                            </Card.Body>
+                        </Card.Root>
+                    )}
 
-                <Section title="HID primitives" icon={ICONS.advanced} collapsible defaultOpen={false} actions={<CountPill>{`page ${hidPage} / usage ${hex(hidUsage)}`}</CountPill>}>
-                    <ControlRow label="Usage page" icon={ICONS.advanced}>
-                        <NumberInput label="Usage page" value={page} onValueChange={setPage} className="w-14"/>
-                    </ControlRow>
-                    <ControlRow label="Usage" icon={ICONS.advanced} hint="Decimal, or hex with 0x.">
-                        <NumberInput label="Usage" value={usage} onValueChange={setUsage}/>
-                    </ControlRow>
-                    <ControlRow label="Hold (ms)" icon={ICONS.timing}>
-                        <NumberInput label="Hold duration in milliseconds" value={holdDuration} onValueChange={setHoldDuration}/>
-                    </ControlRow>
-                    <Row>
-                        <CommandButton label="Press and release" tooltip="mediaRemote.hid.press" run={() => call('mediaRemote', 'hid.press', [hidPage, hidUsage])} disabled={!connected}/>
-                        <CommandButton label="Long press" tooltip="mediaRemote.hid.longPress" run={() => call('mediaRemote', 'hid.longPress', [hidPage, hidUsage, numberOf(holdDuration, 1000)])} disabled={!connected}/>
-                        <CommandButton label="Double press" tooltip="mediaRemote.hid.doublePress" run={() => call('mediaRemote', 'hid.doublePress', [hidPage, hidUsage])} disabled={!connected}/>
-                    </Row>
-                    <ControlRow label="Presets" icon={ICONS.remote}>
-                        {HID_PRESETS.map(preset => (
-                            <Button
-                                key={preset.name}
-                                size="sm"
-                                variant={preset.page === hidPage && preset.usage === hidUsage ? 'primary' : 'secondary'}
-                                onClick={() => {
-                                    setPage(String(preset.page));
-                                    setUsage(hex(preset.usage));
-                                }}
-                            >
-                                {preset.name}
-                            </Button>
-                        ))}
-                    </ControlRow>
-                </Section>
-
-                {companionConnected && (
-                    <Section title="Companion Link keys" icon={ICONS.companionLink} collapsible defaultOpen={false}>
-                        <ControlRow label="Press" icon={ICONS.remote}>
-                            <Select label="Press type" value={companionType} onValueChange={setCompanionType} items={BUTTON_PRESS_ITEMS} size="sm"/>
-                        </ControlRow>
-                        <ControlRow label="Hold (ms)" icon={ICONS.timing}>
-                            <NumberInput label="Companion hold in milliseconds" value={companionHold} onValueChange={setCompanionHold}/>
-                        </ControlRow>
-                        <ControlRow label="Key" icon={ICONS.companionLink}>
-                            <Select label="HID command" value={companionCommand} onValueChange={setCompanionCommand} items={COMPANION_HID_ITEMS} size="sm"/>
-                            <CommandButton
-                                label="Press"
-                                variant="primary"
-                                tooltip="companionLink.hid.press"
-                                run={() => call('companionLink', 'hid.press', [companionCommand, companionType, numberOf(companionHold, 500)])}
-                            />
-                        </ControlRow>
-                        <ControlRow label="Shortcuts" icon={ICONS.companionLink}>
-                            {COMPANION_SHORTCUTS.map(command => (
-                                <CommandButton key={command} label={command} run={() => call('companionLink', 'hid.press', [command, companionType, numberOf(companionHold, 500)])}/>
-                            ))}
-                        </ControlRow>
-                    </Section>
-                )}
-
-                {companionConnected && (
-                    <Section title="Key down and up" icon={ICONS.remote} collapsible defaultOpen={false}>
-                        <ControlRow label="Key" icon={ICONS.remote} hint="The device holds a key until Up; always release it.">
-                            <Select label="Remote key" value={edgeKey} onValueChange={setEdgeKey} items={EDGE_KEY_ITEMS} size="sm"/>
-                            <CommandButton label="Down" tooltip="remote.keyDown" run={() => call('device', 'remote.keyDown', [edgeKey])}/>
-                            <CommandButton label="Up" variant="primary" tooltip="remote.keyUp" run={() => call('device', 'remote.keyUp', [edgeKey])}/>
-                        </ControlRow>
-                    </Section>
-                )}
-            </PanelGroup>
+                    {companionConnected && (
+                        <Card.Root collapsible defaultOpen={false}>
+                            <Card.Header title="Key down and up" icon={ICONS.remote}/>
+                            <Card.Body className="gap-4">
+                                <ControlRow label="Key" icon={ICONS.remote} hint="The device holds a key until Up; always release it.">
+                                    <Select label="Remote key" value={edgeKey} onValueChange={setEdgeKey} items={EDGE_KEY_ITEMS} size="sm"/>
+                                    <CommandButton label="Down" tooltip="remote.keyDown" run={() => call('device', 'remote.keyDown', [edgeKey])}/>
+                                    <CommandButton label="Up" variant="primary" tooltip="remote.keyUp" run={() => call('device', 'remote.keyUp', [edgeKey])}/>
+                                </ControlRow>
+                            </Card.Body>
+                        </Card.Root>
+                    )}
+                </CardGrid>
+            </CardGrid>
         </PanelBody>
     );
 }

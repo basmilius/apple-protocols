@@ -7,7 +7,7 @@ import { formatTime } from '@shared/helpers';
 import { STATISTICS_INTERVAL_MS, STATISTICS_PROTOCOLS, STATISTICS_WINDOW_MS, type LogBucket, type MessageType, type StatisticsSnapshot, type TrafficBucket } from '@shared/statistics';
 import { invoke, messageOf } from '@/client';
 import type { PanelProps } from '@/panels/registry';
-import { EmptyState, FormError, Icon, ICONS, PanelBody, Section } from '@/ui';
+import { Card, CardGrid, EmptyState, FormError, Icon, ICONS, PanelBody, StatStrip } from '@/ui';
 
 const PROTOCOL_LABELS: Record<TrafficProtocol, string> = {
     dataStream: 'Data stream',
@@ -66,15 +66,12 @@ function useStatistics(deviceId: string | null) {
     };
 }
 
-function Figure({icon, label, value}: { readonly icon: LucideIcon; readonly label: string; readonly value: string }) {
+function FigureLabel({icon, label}: { readonly icon: LucideIcon; readonly label: string }) {
     return (
-        <div className="flex flex-col gap-1 rounded-xl border border-border bg-surface-raised px-3 py-2.5">
-            <span className="flex items-center gap-1.5 text-xs text-text-muted">
-                <Icon icon={icon} size={13}/>
-                {label}
-            </span>
-            <span className="text-lg tabular-nums text-text">{value}</span>
-        </div>
+        <span className="inline-flex items-center gap-1.5">
+            <Icon icon={icon} size={12}/>
+            {label}
+        </span>
     );
 }
 
@@ -94,66 +91,82 @@ export function StatisticsPanel({deviceId}: PanelProps) {
 
     return (
         <PanelBody>
-            {error && <FormError>{error}</FormError>}
-            <div className="grid grid-cols-2 gap-2 @[640px]:grid-cols-5">
-                <Figure icon={ICONS.received} label="Received" value={String(totals.received)}/>
-                <Figure icon={ICONS.sent} label="Sent" value={String(totals.sent)}/>
-                <Figure icon={ICONS.traffic} label="Bytes" value={formatBytes(totals.bytes)}/>
-                <Figure icon={ICONS.warning} label="Warnings" value={String(totals.warnings)}/>
-                <Figure icon={CircleX} label="Errors" value={String(totals.errors)}/>
-            </div>
-            <p className="-mt-2 text-xs text-text-faint">Last 30 minutes, in two-second intervals. History builds while the app runs and survives clearing logs or traffic.</p>
-            <Chart.Group className="flex flex-col gap-5">
-                <Section title="Messages per two seconds" icon={ICONS.traffic} wide>
-                    <TrafficChart.Root data={messages} x="at" xScale="time" step={STATISTICS_INTERVAL_MS} xOptions={xOptions} y={{integer: true}} label="Messages per two seconds, per protocol" height={180}>
-                        <TrafficChart.Grid/>
-                        <TrafficChart.XAxis format={formatTimeOfDay}/>
-                        <TrafficChart.YAxis/>
-                        {STATISTICS_PROTOCOLS.map(protocol => (
-                            <TrafficChart.Area key={protocol} value={protocol} label={PROTOCOL_LABELS[protocol]} curve="monotone" stack/>
-                        ))}
-                        <TrafficChart.Tooltip total/>
-                        <TrafficChart.Legend/>
-                    </TrafficChart.Root>
-                </Section>
-                <Section title="Bytes per two seconds" icon={ICONS.statistics} wide>
-                    <TrafficChart.Root data={bytes} x="at" xScale="time" step={STATISTICS_INTERVAL_MS} xOptions={xOptions} format={formatBytes} label="Bytes per two seconds, per protocol" height={180}>
-                        <TrafficChart.Grid/>
-                        <TrafficChart.XAxis format={formatTimeOfDay}/>
-                        <TrafficChart.YAxis/>
-                        {STATISTICS_PROTOCOLS.map(protocol => (
-                            <TrafficChart.Area key={protocol} value={protocol} label={PROTOCOL_LABELS[protocol]} curve="monotone" stack/>
-                        ))}
-                        <TrafficChart.Tooltip total/>
-                    </TrafficChart.Root>
-                </Section>
-                <Section title="Errors and warnings" icon={ICONS.warning} wide>
-                    <LogChart.Root data={problems} x="at" xScale="time" step={STATISTICS_INTERVAL_MS} xOptions={xOptions} y={{integer: true}} label="Errors and warnings per two seconds" height={120}>
-                        <LogChart.Grid/>
-                        <LogChart.XAxis format={formatTimeOfDay}/>
-                        <LogChart.YAxis ticks={3}/>
-                        <LogChart.Bars stack>
-                            <LogChart.Bar value="error" label="Errors" tone="error"/>
-                            <LogChart.Bar value="warn" label="Warnings" tone="needsYou"/>
-                        </LogChart.Bars>
-                        <LogChart.Tooltip/>
-                        <LogChart.Legend/>
-                    </LogChart.Root>
-                </Section>
-            </Chart.Group>
-            <Section title="Message types" icon={ICONS.raw} wide>
-                <TypeChart.Root data={types} x="type" orientation="horizontal" rowHeight={24} y={{integer: true}} label="Most frequent message types in the last 30 minutes">
-                    <TypeChart.Grid/>
-                    <TypeChart.XAxis/>
-                    <TypeChart.YAxis ticks={4}/>
-                    <TypeChart.Bars stack>
-                        <TypeChart.Bar value="in" label="Received"/>
-                        <TypeChart.Bar value="out" label="Sent" valueLabels/>
-                    </TypeChart.Bars>
-                    <TypeChart.Tooltip total/>
-                    <TypeChart.Legend/>
-                </TypeChart.Root>
-            </Section>
+            <CardGrid columns={1}>
+                {error && <FormError>{error}</FormError>}
+                <StatStrip.Root>
+                    <StatStrip.Item label={<FigureLabel icon={ICONS.received} label="Received"/>} value={String(totals.received)}/>
+                    <StatStrip.Item label={<FigureLabel icon={ICONS.sent} label="Sent"/>} value={String(totals.sent)}/>
+                    <StatStrip.Item label={<FigureLabel icon={ICONS.traffic} label="Bytes"/>} value={formatBytes(totals.bytes)}/>
+                    <StatStrip.Item label={<FigureLabel icon={ICONS.warning} label="Warnings"/>} value={String(totals.warnings)}/>
+                    <StatStrip.Item label={<FigureLabel icon={CircleX} label="Errors"/>} value={String(totals.errors)}/>
+                </StatStrip.Root>
+                <p className="-mt-2 text-xs text-text-faint">Last 30 minutes, in two-second intervals. History builds while the app runs and survives clearing logs or traffic.</p>
+                <Chart.Group>
+                    <CardGrid columns={1}>
+                        <Card.Root>
+                            <Card.Header title="Messages per two seconds" icon={ICONS.traffic}/>
+                            <Card.Body className="gap-4">
+                                <TrafficChart.Root data={messages} x="at" xScale="time" step={STATISTICS_INTERVAL_MS} xOptions={xOptions} y={{integer: true}} label="Messages per two seconds, per protocol" height={180}>
+                                    <TrafficChart.Grid/>
+                                    <TrafficChart.XAxis format={formatTimeOfDay}/>
+                                    <TrafficChart.YAxis/>
+                                    {STATISTICS_PROTOCOLS.map(protocol => (
+                                        <TrafficChart.Area key={protocol} value={protocol} label={PROTOCOL_LABELS[protocol]} curve="monotone" stack/>
+                                    ))}
+                                    <TrafficChart.Tooltip total/>
+                                    <TrafficChart.Legend/>
+                                </TrafficChart.Root>
+                            </Card.Body>
+                        </Card.Root>
+                        <Card.Root>
+                            <Card.Header title="Bytes per two seconds" icon={ICONS.statistics}/>
+                            <Card.Body className="gap-4">
+                                <TrafficChart.Root data={bytes} x="at" xScale="time" step={STATISTICS_INTERVAL_MS} xOptions={xOptions} format={formatBytes} label="Bytes per two seconds, per protocol" height={180}>
+                                    <TrafficChart.Grid/>
+                                    <TrafficChart.XAxis format={formatTimeOfDay}/>
+                                    <TrafficChart.YAxis/>
+                                    {STATISTICS_PROTOCOLS.map(protocol => (
+                                        <TrafficChart.Area key={protocol} value={protocol} label={PROTOCOL_LABELS[protocol]} curve="monotone" stack/>
+                                    ))}
+                                    <TrafficChart.Tooltip total/>
+                                </TrafficChart.Root>
+                            </Card.Body>
+                        </Card.Root>
+                        <Card.Root>
+                            <Card.Header title="Errors and warnings" icon={ICONS.warning}/>
+                            <Card.Body className="gap-4">
+                                <LogChart.Root data={problems} x="at" xScale="time" step={STATISTICS_INTERVAL_MS} xOptions={xOptions} y={{integer: true}} label="Errors and warnings per two seconds" height={120}>
+                                    <LogChart.Grid/>
+                                    <LogChart.XAxis format={formatTimeOfDay}/>
+                                    <LogChart.YAxis ticks={3}/>
+                                    <LogChart.Bars stack>
+                                        <LogChart.Bar value="error" label="Errors" tone="error"/>
+                                        <LogChart.Bar value="warn" label="Warnings" tone="needsYou"/>
+                                    </LogChart.Bars>
+                                    <LogChart.Tooltip/>
+                                    <LogChart.Legend/>
+                                </LogChart.Root>
+                            </Card.Body>
+                        </Card.Root>
+                    </CardGrid>
+                </Chart.Group>
+                <Card.Root>
+                    <Card.Header title="Message types" icon={ICONS.raw}/>
+                    <Card.Body className="gap-4">
+                        <TypeChart.Root data={types} x="type" orientation="horizontal" rowHeight={24} y={{integer: true}} label="Most frequent message types in the last 30 minutes">
+                            <TypeChart.Grid/>
+                            <TypeChart.XAxis/>
+                            <TypeChart.YAxis ticks={4}/>
+                            <TypeChart.Bars stack>
+                                <TypeChart.Bar value="in" label="Received"/>
+                                <TypeChart.Bar value="out" label="Sent" valueLabels/>
+                            </TypeChart.Bars>
+                            <TypeChart.Tooltip total/>
+                            <TypeChart.Legend/>
+                        </TypeChart.Root>
+                    </Card.Body>
+                </Card.Root>
+            </CardGrid>
         </PanelBody>
     );
 }

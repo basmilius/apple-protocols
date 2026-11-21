@@ -76,6 +76,11 @@
 @layer components {
     .field:disabled { opacity: .5; cursor: default; }
 
+    /* Preserve the former 840px panel breakpoint after the two 24px insets. */
+    @container card-grid (width < 792px) {
+        .ade-card-grid[data-flow="masonry"][data-columns="2"] > .ade-card-grid-cards { --card-grid-columns: 1; }
+    }
+
     .progress-line { position: relative; height: 2px; overflow: hidden; background: color-mix(in srgb, var(--accent) 16%, transparent); }
     .progress-line::after {
         content: "";

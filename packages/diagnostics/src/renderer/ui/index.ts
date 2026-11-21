@@ -2,6 +2,8 @@ export {
     Banner,
     Button,
     ButtonGroup,
+    Card,
+    CardGrid,
     Checkbox,
     CopyButton,
     DisabledReason,
@@ -18,6 +20,7 @@ export {
     Separator,
     Slider,
     Spinner,
+    StatStrip,
     Switch as Toggle,
     Table,
     Tile,
@@ -33,11 +36,10 @@ export { Kbd, shortcut } from './Kbd';
 export { KeyValue, KeyValueList } from './KeyValue';
 export { DetailPane, MasterDetail } from './MasterDetail';
 export { ContextMenu, ContextMenuItem, Menu, MenuItem, MenuSeparator } from './Menu';
-export { Section } from './Section';
 export { Segmented, type SegmentedItem } from './Segmented';
 export { Select, type SelectGroup, type SelectItem } from './Select';
 export { BoolValue, CountPill, type Status, StatusBar, StatusPill } from './Status';
 export { TextArea } from './TextArea';
 export { TextInput } from './TextInput';
 export { BRAND, BTN_GROUP, META, SECTION_LABEL } from './classes';
-export { asCard, PanelBody, PanelGroup } from './PanelBody';
+export { PanelBody } from './PanelBody';

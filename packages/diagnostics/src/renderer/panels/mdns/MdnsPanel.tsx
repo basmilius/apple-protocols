@@ -4,7 +4,7 @@ import { ListRow, ScrollArea } from '@adecore/ui';
 import type { DiscoveryService, MdnsMode, MdnsRecord } from '@shared/contract';
 import { invoke, messageOf } from '@/client';
 import type { PanelProps } from '@/panels/registry';
-import { asCard, BoolValue, Button, CommandButton, CopyButton, CountPill, EmptyState, Field, FormError, Icon, ICONS, JsonView, KeyValue, KeyValueList, PanelBody, Pill, Section, Segmented, Select, type SelectItem, TextInput } from '@/ui';
+import { BoolValue, Button, Card, CardGrid, CommandButton, CopyButton, CountPill, EmptyState, Field, FormError, Icon, ICONS, JsonView, KeyValue, KeyValueList, PanelBody, Pill, Segmented, Select, type SelectItem, TextInput } from '@/ui';
 
 /* The service strings `@apple-protocols/core/discovery` exports. The renderer cannot import the package. */
 const AIRPLAY = '_airplay._tcp.local';
@@ -118,54 +118,60 @@ function ScanView() {
 
     return (
         <>
-            <Section title="Scan" icon={ICONS.mdns}>
-                <Segmented<MdnsMode>
-                    label="Scan mode"
-                    value={mode}
-                    onValueChange={setMode}
-                    items={[
-                        {value: 'multicast', label: 'Multicast'},
-                        {value: 'unicast', label: 'Unicast'}
-                    ]}
-                />
-                <Field label="Services">
-                    <div className="flex flex-wrap gap-1.5">
-                        {KNOWN.map(entry => (
-                            <Pill key={entry.service} tone={services.includes(entry.service) ? 'accent' : 'muted'} pressed={services.includes(entry.service)} onClick={() => toggle(entry.service)}>
-                                {entry.label}
-                            </Pill>
-                        ))}
-                    </div>
-                </Field>
-                <Field label="Extra services" hint="Comma separated.">
-                    <TextInput label="Extra services" mono placeholder="_raop._tcp.local" value={custom} onChange={event => setCustom(event.target.value)}/>
-                </Field>
-                {mode === 'unicast' && (
-                    <Field label="Addresses" hint="Comma separated; unicast asks each one directly.">
-                        <TextInput label="Addresses" mono placeholder="192.168.1.10, 192.168.1.11" value={hosts} onChange={event => setHosts(event.target.value)}/>
+            <Card.Root>
+                <Card.Header title="Scan" icon={ICONS.mdns}/>
+                <Card.Body className="gap-4">
+                    <Segmented<MdnsMode>
+                        label="Scan mode"
+                        value={mode}
+                        onValueChange={setMode}
+                        items={[
+                            {value: 'multicast', label: 'Multicast'},
+                            {value: 'unicast', label: 'Unicast'}
+                        ]}
+                    />
+                    <Field label="Services">
+                        <div className="flex flex-wrap gap-1.5">
+                            {KNOWN.map(entry => (
+                                <Pill key={entry.service} tone={services.includes(entry.service) ? 'accent' : 'muted'} pressed={services.includes(entry.service)} onClick={() => toggle(entry.service)}>
+                                    {entry.label}
+                                </Pill>
+                            ))}
+                        </div>
                     </Field>
-                )}
-                <Field label="Timeout (ms)">
-                    <TextInput label="Timeout in milliseconds" type="number" value={timeout} onChange={event => setTimeoutMs(event.target.value)} className="w-28"/>
-                </Field>
-                <Button variant="primary" size="sm" disabled={scanning} onClick={() => void scan()}>
-                    <Icon icon={ICONS.mdns} size={14}/>
-                    {scanning ? 'Scanning' : 'Scan'}
-                </Button>
-                {error !== null && <FormError>{error}</FormError>}
-            </Section>
+                    <Field label="Extra services" hint="Comma separated.">
+                        <TextInput label="Extra services" mono placeholder="_raop._tcp.local" value={custom} onChange={event => setCustom(event.target.value)}/>
+                    </Field>
+                    {mode === 'unicast' && (
+                        <Field label="Addresses" hint="Comma separated; unicast asks each one directly.">
+                            <TextInput label="Addresses" mono placeholder="192.168.1.10, 192.168.1.11" value={hosts} onChange={event => setHosts(event.target.value)}/>
+                        </Field>
+                    )}
+                    <Field label="Timeout (ms)">
+                        <TextInput label="Timeout in milliseconds" type="number" value={timeout} onChange={event => setTimeoutMs(event.target.value)} className="w-28"/>
+                    </Field>
+                    <Button variant="primary" size="sm" disabled={scanning} onClick={() => void scan()}>
+                        <Icon icon={ICONS.mdns} size={14}/>
+                        {scanning ? 'Scanning' : 'Scan'}
+                    </Button>
+                    {error !== null && <FormError>{error}</FormError>}
+                </Card.Body>
+            </Card.Root>
 
-            <Section title="Records" icon={Search} actions={<CountPill>{records.length}</CountPill>}>
-                {records.length === 0 ? (
-                    <EmptyState icon={ICONS.mdns}>Nothing found yet. A multicast scan answers within the timeout; unicast needs an address.</EmptyState>
-                ) : (
-                    <div className="-mx-2 flex flex-col gap-px">
-                        {records.map(record => (
-                            <RecordRow key={`${record.service}:${record.id}:${record.address}`} record={record}/>
-                        ))}
-                    </div>
-                )}
-            </Section>
+            <Card.Root>
+                <Card.Header title="Records" icon={Search}><CountPill>{records.length}</CountPill></Card.Header>
+                <Card.Body className="gap-4">
+                    {records.length === 0 ? (
+                        <EmptyState icon={ICONS.mdns}>Nothing found yet. A multicast scan answers within the timeout; unicast needs an address.</EmptyState>
+                    ) : (
+                        <div className="-mx-2 flex flex-col gap-px">
+                            {records.map(record => (
+                                <RecordRow key={`${record.service}:${record.id}:${record.address}`} record={record}/>
+                            ))}
+                        </div>
+                    )}
+                </Card.Body>
+            </Card.Root>
         </>
     );
 }
@@ -186,73 +192,83 @@ function DiscoveryView() {
 
     return (
         <>
-            <Section title="Wake" icon={Zap}>
-                <Field label="Address" hint="Also used by Find by address.">
-                    <TextInput label="Address to wake" mono placeholder="192.168.1.10" value={address} onChange={event => setAddress(event.target.value)}/>
-                </Field>
-                <div className="flex flex-wrap items-center gap-2">
-                    <CommandButton label="Knock on four ports" icon={Zap} tooltip="mdns:wake" disabled={address.trim().length === 0} run={() => invoke('mdns:wake', {address: address.trim()})}/>
-                </div>
-            </Section>
+            <Card.Root>
+                <Card.Header title="Wake" icon={Zap}/>
+                <Card.Body className="gap-4">
+                    <Field label="Address" hint="Also used by Find by address.">
+                        <TextInput label="Address to wake" mono placeholder="192.168.1.10" value={address} onChange={event => setAddress(event.target.value)}/>
+                    </Field>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <CommandButton label="Knock on four ports" icon={Zap} tooltip="mdns:wake" disabled={address.trim().length === 0} run={() => invoke('mdns:wake', {address: address.trim()})}/>
+                    </div>
+                </Card.Body>
+            </Card.Root>
 
-            <Section title="Find" icon={Search}>
-                <Field label="Service">
-                    <Select<DiscoveryService> label="Service" value={service} items={SERVICE_ITEMS} onValueChange={setService}/>
-                </Field>
-                <div className="flex flex-wrap items-center gap-2">
-                    <CommandButton label="Find by address" showResult={false} disabled={address.trim().length === 0} run={() => keep(invoke('discoverytools:findByAddress', {service, address: address.trim()}))}/>
-                    <CommandButton label="Discover all" showResult={false} run={() => keep(invoke('discoverytools:discoverAll', undefined))}/>
-                    <CommandButton label="Clear cache" icon={Trash2} run={() => invoke('discoverytools:clearCache', undefined)}/>
-                </div>
-                <Field label="Identifier">
-                    <TextInput label="Identifier" mono placeholder="Living-Room.local" value={identifier} onChange={event => setIdentifier(event.target.value)}/>
-                </Field>
-                <Field label="Tries">
-                    <TextInput label="Tries" type="number" value={tries} onChange={event => setTries(event.target.value)} className="w-20"/>
-                </Field>
-                <div className="flex items-center gap-2">
-                    <CommandButton
-                        label="Find until"
-                        showResult={false}
-                        disabled={identifier.trim().length === 0}
-                        run={() => keep(invoke('discoverytools:findUntil', {service, id: identifier.trim(), tries: Number(tries) || 10}))}
-                    />
-                </div>
-            </Section>
+            <Card.Root>
+                <Card.Header title="Find" icon={Search}/>
+                <Card.Body className="gap-4">
+                    <Field label="Service">
+                        <Select<DiscoveryService> label="Service" value={service} items={SERVICE_ITEMS} onValueChange={setService}/>
+                    </Field>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <CommandButton label="Find by address" showResult={false} disabled={address.trim().length === 0} run={() => keep(invoke('discoverytools:findByAddress', {service, address: address.trim()}))}/>
+                        <CommandButton label="Discover all" showResult={false} run={() => keep(invoke('discoverytools:discoverAll', undefined))}/>
+                        <CommandButton label="Clear cache" icon={Trash2} run={() => invoke('discoverytools:clearCache', undefined)}/>
+                    </div>
+                    <Field label="Identifier">
+                        <TextInput label="Identifier" mono placeholder="Living-Room.local" value={identifier} onChange={event => setIdentifier(event.target.value)}/>
+                    </Field>
+                    <Field label="Tries">
+                        <TextInput label="Tries" type="number" value={tries} onChange={event => setTries(event.target.value)} className="w-20"/>
+                    </Field>
+                    <div className="flex items-center gap-2">
+                        <CommandButton
+                            label="Find until"
+                            showResult={false}
+                            disabled={identifier.trim().length === 0}
+                            run={() => keep(invoke('discoverytools:findUntil', {service, id: identifier.trim(), tries: Number(tries) || 10}))}
+                        />
+                    </div>
+                </Card.Body>
+            </Card.Root>
 
-            <Section title="Result" icon={ICONS.result} actions={result !== null && <CopyButton text={JSON.stringify(result, null, 4)} label="Copy result"/>}>
-                {result === null ? (
-                    <EmptyState icon={ICONS.result}>Nothing run yet.</EmptyState>
-                ) : (
-                    <ScrollArea axis="both" className="rounded-lg bg-code-bg" viewportClassName="p-2">
-                        <JsonView value={result} defaultDepth={3}/>
-                    </ScrollArea>
-                )}
-            </Section>
+            <Card.Root>
+                <Card.Header title="Result" icon={ICONS.result}>{result !== null && <CopyButton text={JSON.stringify(result, null, 4)} label="Copy result"/>}</Card.Header>
+                <Card.Body className="gap-4">
+                    {result === null ? (
+                        <EmptyState icon={ICONS.result}>Nothing run yet.</EmptyState>
+                    ) : (
+                        <ScrollArea axis="both" className="rounded-lg bg-code-bg" viewportClassName="p-2">
+                            <JsonView value={result} defaultDepth={3}/>
+                        </ScrollArea>
+                    )}
+                </Card.Body>
+            </Card.Root>
         </>
     );
 }
-
-asCard(ScanView);
-asCard(DiscoveryView);
 
 export function MdnsPanel(_props: PanelProps) {
     const [view, setView] = useState<'scan' | 'discovery'>('scan');
 
     return (
         <PanelBody>
-            <div>
-                <Segmented<'scan' | 'discovery'>
-                    label="mDNS view"
-                    value={view}
-                    onValueChange={setView}
-                    items={[
-                        {value: 'scan', label: 'Scan', icon: ICONS.mdns},
-                        {value: 'discovery', label: 'Discovery', icon: Search}
-                    ]}
-                />
-            </div>
-            {view === 'scan' ? <ScanView/> : <DiscoveryView/>}
+            <CardGrid columns={1}>
+                <div>
+                    <Segmented<'scan' | 'discovery'>
+                        label="mDNS view"
+                        value={view}
+                        onValueChange={setView}
+                        items={[
+                            {value: 'scan', label: 'Scan', icon: ICONS.mdns},
+                            {value: 'discovery', label: 'Discovery', icon: Search}
+                        ]}
+                    />
+                </div>
+                <CardGrid flow="masonry">
+                    {view === 'scan' ? <ScanView/> : <DiscoveryView/>}
+                </CardGrid>
+            </CardGrid>
         </PanelBody>
     );
 }

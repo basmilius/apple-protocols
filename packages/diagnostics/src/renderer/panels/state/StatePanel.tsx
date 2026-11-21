@@ -7,7 +7,7 @@ import { formatDuration } from '@shared/helpers';
 import { type DeviceCall, useDevice, useDeviceCall, usePlayhead } from '@/panels/hooks';
 import type { PanelProps } from '@/panels/registry';
 import { EventFeed, NotConnected, PanelBody, ResultBlock, Row } from '@/panels/sdk-shared';
-import { BoolValue, CommandButton, CountPill, EmptyState, Icon, ICONS, JsonView, KeyValue, KeyValueList, Pill, Section, StatusPill, Table } from '@/ui';
+import { BoolValue, Card, CardGrid, CommandButton, CountPill, EmptyState, Icon, ICONS, JsonView, KeyValue, KeyValueList, Pill, StatusPill, Table } from '@/ui';
 
 type Getter = {
     /* A path under the device. */
@@ -140,39 +140,37 @@ function GetterTable({call, connected, snapshot}: { readonly call: DeviceCall; r
     };
 
     return (
-        <Section
-            wide
-            title="Getters against the snapshot"
-            icon={ICONS.result}
-            actions={<CommandButton label="Read getters" icon={RefreshCw} tooltip="device.*" run={readAll} showResult={false} disabled={!connected}/>}
-        >
-            <Table.Root label="Device getters" columns={COLUMNS} density="compact">
-                <Table.Head>
-                    <Table.Column>Getter</Table.Column>
-                    <Table.Column>Snapshot</Table.Column>
-                    <Table.Column>Getter value</Table.Column>
-                    <Table.Column/>
-                </Table.Head>
-                {GETTERS.map(getter => {
-                    const expected = getter.snapshot ? show(getter.snapshot(snapshot)) : null;
-                    const actual = values?.[getter.name] ?? null;
-                    const differs = expected !== null && actual !== null && expected !== actual;
+        <Card.Root span="full">
+            <Card.Header title="Getters against the snapshot" icon={ICONS.result}><CommandButton label="Read getters" icon={RefreshCw} tooltip="device.*" run={readAll} showResult={false} disabled={!connected}/></Card.Header>
+            <Card.Body className="gap-4">
+                <Table.Root label="Device getters" columns={COLUMNS} density="compact">
+                    <Table.Head>
+                        <Table.Column>Getter</Table.Column>
+                        <Table.Column>Snapshot</Table.Column>
+                        <Table.Column>Getter value</Table.Column>
+                        <Table.Column/>
+                    </Table.Head>
+                    {GETTERS.map(getter => {
+                        const expected = getter.snapshot ? show(getter.snapshot(snapshot)) : null;
+                        const actual = values?.[getter.name] ?? null;
+                        const differs = expected !== null && actual !== null && expected !== actual;
 
-                    return (
-                        <Table.Row key={getter.name} focusable={false}>
-                            <Table.Cell mono>{getter.name}</Table.Cell>
-                            <Table.Cell mono>{expected ?? 'live'}</Table.Cell>
-                            <Table.Cell mono className={clsx(differs && 'text-status-needs-you')}>{actual ?? '-'}</Table.Cell>
-                            <Table.Cell>{differs && <Icon icon={ICONS.warning} size={14} className="text-status-needs-you"/>}</Table.Cell>
-                        </Table.Row>
-                    );
-                })}
-            </Table.Root>
-            <Row>
-                <ResultBlock label="Active app" tooltip="nowPlaying.current.app" run={() => call('device', 'nowPlaying.current.app')} disabled={!connected}/>
-                <ResultBlock label="Output devices" tooltip="mediaRemote.state.outputDevices" run={() => call('mediaRemote', 'state.outputDevices')} disabled={!connected}/>
-            </Row>
-        </Section>
+                        return (
+                            <Table.Row key={getter.name} focusable={false}>
+                                <Table.Cell mono>{getter.name}</Table.Cell>
+                                <Table.Cell mono>{expected ?? 'live'}</Table.Cell>
+                                <Table.Cell mono className={clsx(differs && 'text-status-needs-you')}>{actual ?? '-'}</Table.Cell>
+                                <Table.Cell>{differs && <Icon icon={ICONS.warning} size={14} className="text-status-needs-you"/>}</Table.Cell>
+                            </Table.Row>
+                        );
+                    })}
+                </Table.Root>
+                <Row>
+                    <ResultBlock label="Active app" tooltip="nowPlaying.current.app" run={() => call('device', 'nowPlaying.current.app')} disabled={!connected}/>
+                    <ResultBlock label="Output devices" tooltip="mediaRemote.state.outputDevices" run={() => call('mediaRemote', 'state.outputDevices')} disabled={!connected}/>
+                </Row>
+            </Card.Body>
+        </Card.Root>
     );
 }
 
@@ -186,52 +184,65 @@ export function StatePanel({deviceId}: PanelProps) {
 
     return (
         <PanelBody>
-            {!connected && <NotConnected/>}
+            <CardGrid columns={1}>
+                {!connected && <NotConnected/>}
 
-            <Section wide title="Clients" icon={ICONS.state} actions={<CountPill>{clients.length}</CountPill>}>
-                {clients.length === 0 ? (
-                    <EmptyState icon={ICONS.app}>No media client has registered with this device.</EmptyState>
-                ) : (
-                    <div className="flex flex-col divide-y divide-border-soft">
-                        {clients.map(client => (
-                            <ClientBlock key={client.bundleIdentifier} client={client} updatedAt={snapshot?.updatedAt}/>
-                        ))}
-                    </div>
-                )}
-            </Section>
+                <CardGrid flow="masonry">
+                    <Card.Root span="full">
+                        <Card.Header title="Clients" icon={ICONS.state}><CountPill>{clients.length}</CountPill></Card.Header>
+                        <Card.Body className="gap-4">
+                            {clients.length === 0 ? (
+                                <EmptyState icon={ICONS.app}>No media client has registered with this device.</EmptyState>
+                            ) : (
+                                <div className="flex flex-col divide-y divide-border-soft">
+                                    {clients.map(client => (
+                                        <ClientBlock key={client.bundleIdentifier} client={client} updatedAt={snapshot?.updatedAt}/>
+                                    ))}
+                                </div>
+                            )}
+                        </Card.Body>
+                    </Card.Root>
 
-            <GetterTable call={call} connected={connected} snapshot={snapshot}/>
+                    <GetterTable call={call} connected={connected} snapshot={snapshot}/>
 
-            <Section title="Capabilities" icon={ICONS.info}>
-                {capabilities === null ? (
-                    <p className="text-xs text-text-muted">The snapshot carries no capabilities yet.</p>
-                ) : (
-                    <KeyValueList>
-                        {Object.entries(capabilities).map(([name, value]) => (
-                            <KeyValue key={name} label={name}>
-                                {typeof value === 'boolean' ? <BoolValue value={value}/> : String(value)}
-                            </KeyValue>
-                        ))}
-                    </KeyValueList>
-                )}
-                <Row>
-                    <ResultBlock label="Status" tooltip="device.status" run={() => call('device', 'status')} disabled={!connected}/>
-                    <ResultBlock label="Receiver info" tooltip="airplay.info" run={() => call('airplay', 'info')} disabled={!connected}/>
-                    <ResultBlock label="Receiver features" tooltip="airplay.features" run={() => call('airplay', 'features')} disabled={!connected}/>
-                </Row>
-            </Section>
+                    <Card.Root>
+                        <Card.Header title="Capabilities" icon={ICONS.info}/>
+                        <Card.Body className="gap-4">
+                            {capabilities === null ? (
+                                <p className="text-xs text-text-muted">The snapshot carries no capabilities yet.</p>
+                            ) : (
+                                <KeyValueList>
+                                    {Object.entries(capabilities).map(([name, value]) => (
+                                        <KeyValue key={name} label={name}>
+                                            {typeof value === 'boolean' ? <BoolValue value={value}/> : String(value)}
+                                        </KeyValue>
+                                    ))}
+                                </KeyValueList>
+                            )}
+                            <Row>
+                                <ResultBlock label="Status" tooltip="device.status" run={() => call('device', 'status')} disabled={!connected}/>
+                                <ResultBlock label="Receiver info" tooltip="airplay.info" run={() => call('airplay', 'info')} disabled={!connected}/>
+                                <ResultBlock label="Receiver features" tooltip="airplay.features" run={() => call('airplay', 'features')} disabled={!connected}/>
+                            </Row>
+                        </Card.Body>
+                    </Card.Root>
 
-            <Section title="Receiver info" icon={ICONS.airplay} collapsible defaultOpen={false}>
-                {receiverInfo === null ? (
-                    <p className="text-xs text-text-muted">The snapshot carries no receiver info yet.</p>
-                ) : (
-                    <ScrollArea axis="both" className="max-h-96 rounded-lg bg-code-bg" viewportClassName="p-2">
-                        <JsonView value={receiverInfo} defaultDepth={2}/>
-                    </ScrollArea>
-                )}
-            </Section>
+                    <Card.Root collapsible defaultOpen={false}>
+                        <Card.Header title="Receiver info" icon={ICONS.airplay}/>
+                        <Card.Body className="gap-4">
+                            {receiverInfo === null ? (
+                                <p className="text-xs text-text-muted">The snapshot carries no receiver info yet.</p>
+                            ) : (
+                                <ScrollArea axis="both" className="max-h-96 rounded-lg bg-code-bg" viewportClassName="p-2">
+                                    <JsonView value={receiverInfo} defaultDepth={2}/>
+                                </ScrollArea>
+                            )}
+                        </Card.Body>
+                    </Card.Root>
 
-            <EventFeed wide deviceId={deviceId} title="State events" sources={STATE_SOURCE} empty="The state controller has not emitted anything yet." limit={50}/>
+                    <EventFeed wide deviceId={deviceId} title="State events" sources={STATE_SOURCE} empty="The state controller has not emitted anything yet." limit={50}/>
+                </CardGrid>
+            </CardGrid>
         </PanelBody>
     );
 }

@@ -2,7 +2,7 @@ import { SkipBack, SkipForward } from 'lucide-react';
 import type { StateSnapshot } from '@shared/contract';
 import { formatDuration, formatTime } from '@shared/helpers';
 import { DeviceIcon } from '@/shell/DeviceIcon';
-import { Button, ButtonGroup, CopyButton, EmptyState, Icon, IconButton, ICONS, KeyValue, KeyValueList, Meter, PanelBody, Section, StatusBar, StatusPill, Tooltip } from '@/ui';
+import { Button, ButtonGroup, Card, CardGrid, CopyButton, EmptyState, Icon, IconButton, ICONS, KeyValue, KeyValueList, Meter, PanelBody, StatusBar, StatusPill, Tooltip } from '@/ui';
 import { type DeviceCall, useDevice, useDeviceCall, useLogs, usePlayhead } from '@/panels/hooks';
 import type { PanelProps } from '@/panels/registry';
 import { MissingDevice, PanelLink, VolumeControls, VolumeModePill } from '@/panels/sdk-shared';
@@ -61,61 +61,77 @@ export function OverviewPanel({deviceId}: PanelProps) {
 
     return (
         <PanelBody>
-            <StatusBar>
-                <span className="flex items-center gap-1.5 text-text">
-                    <DeviceIcon device={device} size={14}/>
-                    {device.modelName || device.deviceType}
-                </span>
-                {device.services.airplay && (
-                    <StatusPill status={connection?.airplay.connected ? 'ok' : 'off'} icon={ICONS.airplay}>
-                        {`AirPlay, ${paired('airplay')}`}
-                    </StatusPill>
-                )}
-                {device.services.companionLink && (
-                    <StatusPill status={connection?.companionLink.connected ? 'ok' : 'off'} icon={ICONS.companionLink}>
-                        {`Companion Link, ${paired('companionLink')}`}
-                    </StatusPill>
-                )}
-            </StatusBar>
+            <CardGrid columns={1}>
+                <StatusBar>
+                    <span className="flex items-center gap-1.5 text-text">
+                        <DeviceIcon device={device} size={14}/>
+                        {device.modelName || device.deviceType}
+                    </span>
+                    {device.services.airplay && (
+                        <StatusPill status={connection?.airplay.connected ? 'ok' : 'off'} icon={ICONS.airplay}>
+                            {`AirPlay, ${paired('airplay')}`}
+                        </StatusPill>
+                    )}
+                    {device.services.companionLink && (
+                        <StatusPill status={connection?.companionLink.connected ? 'ok' : 'off'} icon={ICONS.companionLink}>
+                            {`Companion Link, ${paired('companionLink')}`}
+                        </StatusPill>
+                    )}
+                </StatusBar>
 
-            <Section title="Now playing" icon={ICONS.nowPlaying} actions={<><PanelLink panel="nowplaying" label="Now playing"/><PanelLink panel="playback" label="Playback"/></>}>
-                <MiniPlayer snapshot={snapshot} connected={connected} call={call}/>
-            </Section>
+                <CardGrid flow="masonry">
+                    <Card.Root>
+                        <Card.Header title="Now playing" icon={ICONS.nowPlaying}><PanelLink panel="nowplaying" label="Now playing"/><PanelLink panel="playback" label="Playback"/></Card.Header>
+                        <Card.Body className="gap-4">
+                            <MiniPlayer snapshot={snapshot} connected={connected} call={call}/>
+                        </Card.Body>
+                    </Card.Root>
 
-            <Section title="Volume" icon={ICONS.volume} actions={<>{connected && <VolumeModePill control={volume?.control ?? 'none'}/>}<PanelLink panel="volume" label="Volume"/></>}>
-                <VolumeControls volume={volume} connected={connected} call={call}/>
-            </Section>
+                    <Card.Root>
+                        <Card.Header title="Volume" icon={ICONS.volume}>{connected && <VolumeModePill control={volume?.control ?? 'none'}/>}<PanelLink panel="volume" label="Volume"/></Card.Header>
+                        <Card.Body className="gap-4">
+                            <VolumeControls volume={volume} connected={connected} call={call}/>
+                        </Card.Body>
+                    </Card.Root>
 
-            <Section title="Device" icon={ICONS.info}>
-                <KeyValueList>
-                    <KeyValue label="Identifier" icon={ICONS.identifier}>
-                        <span className="inline-flex items-center gap-1">
-                            {device.id}
-                            <CopyButton text={device.id} label="Copy identifier" size="sm"/>
-                        </span>
-                    </KeyValue>
-                    <KeyValue label="Address" icon={ICONS.address}>{device.address}</KeyValue>
-                    <KeyValue label="Model" icon={ICONS.model}>{device.modelName || 'Unknown'}</KeyValue>
-                    <KeyValue label="Type" icon={ICONS.model}>{device.deviceType}</KeyValue>
-                    {device.services.airplay && <KeyValue label="AirPlay port" icon={ICONS.port}>{device.services.airplay.port}</KeyValue>}
-                    {device.services.companionLink && <KeyValue label="Companion Link port" icon={ICONS.port}>{device.services.companionLink.port}</KeyValue>}
-                </KeyValueList>
-            </Section>
+                    <Card.Root>
+                        <Card.Header title="Device" icon={ICONS.info}/>
+                        <Card.Body className="gap-4">
+                            <KeyValueList>
+                                <KeyValue label="Identifier" icon={ICONS.identifier}>
+                                    <span className="inline-flex items-center gap-1">
+                                        {device.id}
+                                        <CopyButton text={device.id} label="Copy identifier" size="sm"/>
+                                    </span>
+                                </KeyValue>
+                                <KeyValue label="Address" icon={ICONS.address}>{device.address}</KeyValue>
+                                <KeyValue label="Model" icon={ICONS.model}>{device.modelName || 'Unknown'}</KeyValue>
+                                <KeyValue label="Type" icon={ICONS.model}>{device.deviceType}</KeyValue>
+                                {device.services.airplay && <KeyValue label="AirPlay port" icon={ICONS.port}>{device.services.airplay.port}</KeyValue>}
+                                {device.services.companionLink && <KeyValue label="Companion Link port" icon={ICONS.port}>{device.services.companionLink.port}</KeyValue>}
+                            </KeyValueList>
+                        </Card.Body>
+                    </Card.Root>
 
-            <Section title="Recent errors" icon={ICONS.warning}>
-                {connection?.error && <p className="text-xs text-status-error">{connection.error}</p>}
-                {problems.length === 0 && !connection?.error ? (
-                    <p className="text-xs text-text-muted">No errors logged for this device.</p>
-                ) : (
-                    <KeyValueList>
-                        {[...problems].reverse().map(entry => (
-                            <KeyValue key={entry.id} label={formatTime(entry.timestamp)} mono={false}>
-                                {entry.message}
-                            </KeyValue>
-                        ))}
-                    </KeyValueList>
-                )}
-            </Section>
+                    <Card.Root>
+                        <Card.Header title="Recent errors" icon={ICONS.warning}/>
+                        <Card.Body className="gap-4">
+                            {connection?.error && <p className="text-xs text-status-error">{connection.error}</p>}
+                            {problems.length === 0 && !connection?.error ? (
+                                <p className="text-xs text-text-muted">No errors logged for this device.</p>
+                            ) : (
+                                <KeyValueList>
+                                    {[...problems].reverse().map(entry => (
+                                        <KeyValue key={entry.id} label={formatTime(entry.timestamp)} mono={false}>
+                                            {entry.message}
+                                        </KeyValue>
+                                    ))}
+                                </KeyValueList>
+                            )}
+                        </Card.Body>
+                    </Card.Root>
+                </CardGrid>
+            </CardGrid>
         </PanelBody>
     );
 }

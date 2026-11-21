@@ -5,7 +5,7 @@ import { formatTime } from '@shared/helpers';
 import { invoke, messageOf } from '@/client';
 import { useDevice } from '@/panels/hooks';
 import { defaultArgs, RawForm } from '@/panels/shared-media/RawForm';
-import { Button, CopyButton, CountPill, EmptyState, FormError, Icon, IconButton, ICONS, JsonView, Pill, Section, Segmented, Select, StatusPill, Table } from '@/ui';
+import { Button, Card, CopyButton, CountPill, EmptyState, FormError, Icon, IconButton, ICONS, JsonView, Pill, Segmented, Select, StatusPill, Table } from '@/ui';
 
 const MAX_HISTORY = 50;
 
@@ -118,14 +118,20 @@ export function RawConsole({deviceId, transport, emptyText}: RawConsoleProps) {
                     <EmptyState icon={ICONS.raw}>{emptyText}</EmptyState>
                 ) : (
                     <>
-                        <Section title="Message" icon={ICONS.send} actions={builder && <Pill tone="muted">{builder.category}</Pill>}>
-                            <Select<string> label="Message" value={builder?.id ?? null} onValueChange={setSelected} items={groups}/>
-                            {builder && <p className="text-xs text-text-muted">{builder.description}</p>}
-                        </Section>
+                        <Card.Root>
+                            <Card.Header title="Message" icon={ICONS.send}>{builder && <Pill tone="muted">{builder.category}</Pill>}</Card.Header>
+                            <Card.Body className="gap-4">
+                                <Select<string> label="Message" value={builder?.id ?? null} onValueChange={setSelected} items={groups}/>
+                                {builder && <p className="text-xs text-text-muted">{builder.description}</p>}
+                            </Card.Body>
+                        </Card.Root>
 
-                        <Section title="Arguments" icon={ICONS.advanced}>
-                            {builder && <RawForm builder={builder} args={args} onArgsChange={setArgs} disabled={busy}/>}
-                        </Section>
+                        <Card.Root>
+                            <Card.Header title="Arguments" icon={ICONS.advanced}/>
+                            <Card.Body className="gap-4">
+                                {builder && <RawForm builder={builder} args={args} onArgsChange={setArgs} disabled={busy}/>}
+                            </Card.Body>
+                        </Card.Root>
 
                         <div className="flex flex-wrap items-center gap-2">
                             {builder?.supportsExchange && (

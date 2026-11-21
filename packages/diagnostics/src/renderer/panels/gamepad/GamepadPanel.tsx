@@ -5,7 +5,7 @@ import { messageOf } from '@/client';
 import { useDevice, useDeviceCall } from '@/panels/hooks';
 import type { PanelProps } from '@/panels/registry';
 import { NotConnected } from '@/panels/sdk-shared';
-import { Banner, Button, CommandButton, ControlRow, EmptyState, ICONS, JsonView, PanelBody, Section, StatusPill, Toggle } from '@/ui';
+import { Banner, Button, Card, CardGrid, CommandButton, ControlRow, EmptyState, ICONS, JsonView, PanelBody, StatusPill, Toggle } from '@/ui';
 import { StickPad, TriggerStrip } from './Analog';
 import { HoldButton, type HoldShape } from './HoldButton';
 import { type PhysicalStatus, usePhysicalController } from './physical';
@@ -272,36 +272,47 @@ export function GamepadPanel({deviceId}: PanelProps) {
 
     return (
         <PanelBody>
-            {!connected && <NotConnected/>}
-            {connected && !companionConnected && (
-                <Banner placement="inline" tone="attention" icon={ICONS.companionLink} message="Companion Link is not connected, so the gamepad cannot start."/>
-            )}
-            {error !== null && <Banner placement="inline" tone="error" icon={ICONS.warning} message={error}/>}
-
-            <Section wide title="Session" icon={Gamepad}>
-                <ControlRow label="Controller" icon={Gamepad} hint="Stop releases every control; the controller stays on the Apple TV.">
-                    <div className="flex flex-wrap gap-1">
-                        <CommandButton label="Start" variant="primary" tooltip="gamepad.start" run={start} showResult={false} disabled={!ready}/>
-                        <CommandButton label="Stop" tooltip="gamepad.stop" run={stop} showResult={false} disabled={!ready || !active}/>
-                        <Button size="sm" variant="ghost" disabled={pad.disabled} onClick={() => update(() => ({}))}>Release all</Button>
-                    </div>
-                </ControlRow>
-                <ControlRow label="Physical controller" icon={Usb} hint={physicalLabel(status)}>
-                    <Toggle label="Use a connected controller" checked={physical} onCheckedChange={setPhysical}/>
-                </ControlRow>
-            </Section>
-
-            <Section wide title="Controller" icon={Gamepad}>
-                <Controller pad={pad} active={active}/>
-            </Section>
-
-            <Section wide title="Last sent state" icon={ICONS.result}>
-                {lastSent === null ? (
-                    <EmptyState icon={ICONS.result}>Nothing sent yet. The Traffic panel shows the full _hidGC event.</EmptyState>
-                ) : (
-                    <JsonView value={lastSent} defaultDepth={2}/>
+            <CardGrid columns={1}>
+                {!connected && <NotConnected/>}
+                {connected && !companionConnected && (
+                    <Banner placement="inline" tone="attention" icon={ICONS.companionLink} message="Companion Link is not connected, so the gamepad cannot start."/>
                 )}
-            </Section>
+                {error !== null && <Banner placement="inline" tone="error" icon={ICONS.warning} message={error}/>}
+
+                <Card.Root>
+                    <Card.Header title="Session" icon={Gamepad}/>
+                    <Card.Body className="gap-4">
+                        <ControlRow label="Controller" icon={Gamepad} hint="Stop releases every control; the controller stays on the Apple TV.">
+                            <div className="flex flex-wrap gap-1">
+                                <CommandButton label="Start" variant="primary" tooltip="gamepad.start" run={start} showResult={false} disabled={!ready}/>
+                                <CommandButton label="Stop" tooltip="gamepad.stop" run={stop} showResult={false} disabled={!ready || !active}/>
+                                <Button size="sm" variant="ghost" disabled={pad.disabled} onClick={() => update(() => ({}))}>Release all</Button>
+                            </div>
+                        </ControlRow>
+                        <ControlRow label="Physical controller" icon={Usb} hint={physicalLabel(status)}>
+                            <Toggle label="Use a connected controller" checked={physical} onCheckedChange={setPhysical}/>
+                        </ControlRow>
+                    </Card.Body>
+                </Card.Root>
+
+                <Card.Root>
+                    <Card.Header title="Controller" icon={Gamepad}/>
+                    <Card.Body className="gap-4">
+                        <Controller pad={pad} active={active}/>
+                    </Card.Body>
+                </Card.Root>
+
+                <Card.Root>
+                    <Card.Header title="Last sent state" icon={ICONS.result}/>
+                    <Card.Body className="gap-4">
+                        {lastSent === null ? (
+                            <EmptyState icon={ICONS.result}>Nothing sent yet. The Traffic panel shows the full _hidGC event.</EmptyState>
+                        ) : (
+                            <JsonView value={lastSent} defaultDepth={2}/>
+                        )}
+                    </Card.Body>
+                </Card.Root>
+            </CardGrid>
         </PanelBody>
     );
 }

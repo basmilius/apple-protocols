@@ -4,7 +4,7 @@ import { Eye, EyeOff, RefreshCw } from 'lucide-react';
 import { STORAGE_PROTOCOLS, type StorageDump, type StorageProtocol, type StoredDeviceInfo } from '@shared/contract';
 import { invoke, messageOf } from '@/client';
 import type { PanelProps } from '@/panels/registry';
-import { ConfirmDialog, CopyButton, CountPill, EmptyState, FormError, Icon, IconButton, ICONS, JsonView, MiddleTruncate, PanelBody, Pill, Section } from '@/ui';
+import { Card, CardGrid, ConfirmDialog, CopyButton, CountPill, EmptyState, FormError, Icon, IconButton, ICONS, JsonView, MiddleTruncate, PanelBody, Pill } from '@/ui';
 
 const LABELS: Record<StorageProtocol, string> = {
     airplay: 'AirPlay',
@@ -85,56 +85,52 @@ export function StoragePanel(_props: PanelProps) {
 
     return (
         <PanelBody>
-            <Section
-                title="Devices"
-                icon={ICONS.credentials}
-                actions={
-                    <>
+            <CardGrid flow="masonry">
+                <Card.Root>
+                    <Card.Header title="Devices" icon={ICONS.credentials}>
                         <CountPill>{devices.length}</CountPill>
                         <IconButton icon={RefreshCw} label="Reload" size="sm" onClick={() => void refresh(reveal)}/>
-                    </>
-                }
-            >
-                {error !== null && <FormError>{error}</FormError>}
-                {devices.length === 0 ? (
-                    <EmptyState icon={ICONS.credentials}>Nothing is stored. Pair a device to put credentials here.</EmptyState>
-                ) : (
-                    <>
-                        <div className="flex flex-col divide-y divide-border-soft">
-                            {devices.map(device => (
-                                <DeviceRow
-                                    key={device.identifier}
-                                    device={device}
-                                    onForget={protocol => setPending({device, protocol})}
-                                    onRemove={() => setPending({device, protocol: null})}
-                                />
-                            ))}
-                        </div>
-                        <p className="text-xs text-text-muted">Click a stored protocol to forget its credentials.</p>
-                    </>
-                )}
-            </Section>
+                    </Card.Header>
+                    <Card.Body className="gap-4">
+                        {error !== null && <FormError>{error}</FormError>}
+                        {devices.length === 0 ? (
+                            <EmptyState icon={ICONS.credentials}>Nothing is stored. Pair a device to put credentials here.</EmptyState>
+                        ) : (
+                            <>
+                                <div className="flex flex-col divide-y divide-border-soft">
+                                    {devices.map(device => (
+                                        <DeviceRow
+                                            key={device.identifier}
+                                            device={device}
+                                            onForget={protocol => setPending({device, protocol})}
+                                            onRemove={() => setPending({device, protocol: null})}
+                                        />
+                                    ))}
+                                </div>
+                                <p className="text-xs text-text-muted">Click a stored protocol to forget its credentials.</p>
+                            </>
+                        )}
+                    </Card.Body>
+                </Card.Root>
 
-            <Section
-                title="Storage file"
-                icon={ICONS.storage}
-                actions={
-                    <>
+                <Card.Root>
+                    <Card.Header title="Storage file" icon={ICONS.storage}>
                         <IconButton icon={reveal ? EyeOff : Eye} label={reveal ? 'Hide the key material' : 'Reveal the key material'} size="sm" active={reveal} onClick={() => setReveal(!reveal)}/>
                         <CopyButton text={dump === null ? '' : JSON.stringify(dump.data, null, 4)} label="Copy JSON"/>
-                    </>
-                }
-            >
-                {dump?.path && <MiddleTruncate text={dump.path} className="mono block text-text-faint"/>}
-                {dump === null ? (
-                    <EmptyState icon={ICONS.storage}>Nothing read yet.</EmptyState>
-                ) : (
-                    <ScrollArea axis="both" className="rounded-lg bg-code-bg" viewportClassName="p-2">
-                        <JsonView value={dump.data} defaultDepth={3}/>
-                    </ScrollArea>
-                )}
-                {dump !== null && !dump.revealed && <p className="text-xs text-text-muted">Key material stays in main until you reveal it.</p>}
-            </Section>
+                    </Card.Header>
+                    <Card.Body className="gap-4">
+                        {dump?.path && <MiddleTruncate text={dump.path} className="mono block text-text-faint"/>}
+                        {dump === null ? (
+                            <EmptyState icon={ICONS.storage}>Nothing read yet.</EmptyState>
+                        ) : (
+                            <ScrollArea axis="both" className="rounded-lg bg-code-bg" viewportClassName="p-2">
+                                <JsonView value={dump.data} defaultDepth={3}/>
+                            </ScrollArea>
+                        )}
+                        {dump !== null && !dump.revealed && <p className="text-xs text-text-muted">Key material stays in main until you reveal it.</p>}
+                    </Card.Body>
+                </Card.Root>
+            </CardGrid>
 
             <ConfirmDialog
                 open={pending !== null}

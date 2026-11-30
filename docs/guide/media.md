@@ -73,6 +73,7 @@ try {
 | `UrlSource.fromUrl(url, options?)` | A URL; detects MP3, OGG Vorbis, FLAC, WAV and QOA |
 | `FileSource.fromPath(path)` | A file; MP3, OGG and WAV, raw PCM otherwise |
 | `Mp3Source`, `OggSource`, `WavSource` | `fromBuffer(data)` or `fromUrl(url, options?)` |
+| `Mp3StreamSource` | `fromBuffer(data)` or `fromUrl(url, options?)`; MP3 that decodes while it streams |
 | `new PcmSource(pcm, {sampleRate?})` | Raw signed 16-bit big-endian stereo PCM, resampled to 44100 Hz when needed |
 | `new FfmpegSource({path, duration})` | Anything `ffmpeg` reads; decodes while it streams. Needs `ffmpeg` on the `PATH` |
 | `new LiveSource({bufferDuration?})` | PCM you `write()` while the stream runs, such as a microphone or a mixer |
@@ -80,7 +81,7 @@ try {
 
 Every `fromUrl()` takes the download limits of `FetchOptions`: `signal`, `maxBytes` (64 MiB by default) and `timeoutMs` (30 seconds by default). `UrlSource` also takes `format: 'pcm'` for raw PCM.
 
-The decoded sources load the whole file into memory before streaming starts. Use `FfmpegSource` or `LiveSource` for long or endless audio. Decoding runs in a worker thread. When the worker file (`decode-worker.mjs`) cannot load, it runs on the calling thread instead.
+The decoded sources load the whole file into memory before streaming starts: 10 MB of PCM per minute of audio, and several times that while the decoder runs. Use `Mp3StreamSource`, `FfmpegSource` or `LiveSource` for long or endless audio, and wherever memory is limited, such as a Homey app. `Mp3StreamSource` keeps only the compressed file in memory and decodes it in small pieces on the calling thread while the stream runs. The other decoders run in a worker thread. When the worker file (`decode-worker.mjs`) cannot load, it runs on the calling thread instead.
 
 ### Live input
 

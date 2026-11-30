@@ -61,7 +61,7 @@ bun --cwd ~/Development/Projects/homey/com.basmilius.apple run build
 | `@apple-protocols/core`           | `packages/core`           | Protocol neutral core: codecs, crypto, transport, pairing, mDNS, error classes, logger                   |
 | `@apple-protocols/airplay`        | `packages/airplay`        | AirPlay 2 session and channels, URL playback, audio stream, timing; MRP on `/mrp`, RAOP session on `/raop`, RTSP on `/rtsp` |
 | `@apple-protocols/companion-link` | `packages/companion-link` | Companion Link session with groups: HID, touch, text, power, apps, accounts, media, system, interests   |
-| `@apple-protocols/audio-source`   | `packages/audio-source`   | Audio sources and decoders: `Mp3Source`, `OggSource`, `WavSource`, `PcmSource`, `FileSource`, `UrlSource`, `FfmpegSource`, `LiveSource`, `SineWaveSource` |
+| `@apple-protocols/audio-source`   | `packages/audio-source`   | Audio sources and decoders: `Mp3Source`, `Mp3StreamSource`, `OggSource`, `WavSource`, `PcmSource`, `FileSource`, `UrlSource`, `FfmpegSource`, `LiveSource`, `SineWaveSource` |
 | `@apple-protocols/devices`        | `packages/devices`        | `AppleTV` and `HomePod` with recovery, capabilities, credentials, discovery, all error classes; Apple Music on `/catalog` |
 | `@apple-protocols/diagnostics`    | `packages/diagnostics`    | Private Electron app for protocol diagnostics, with the proxy and the storage inside (React 19 + Tailwind 4) |
 

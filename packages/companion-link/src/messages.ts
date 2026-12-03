@@ -88,8 +88,11 @@ export function sessionStart(localSid: number): OPackMessage {
     };
 }
 
-export function sessionStop(localSid: number): OPackMessage {
-    return request('_sessionStop', { _srvT: 'com.apple.tvremoteservices', _sid: localSid });
+export function sessionStop(sessionId: bigint): OPackMessage {
+    // OPack integers are signed. Keep all 64 bits of the session ID on the wire.
+    const sid = OPack.sizedInteger(BigInt.asIntN(64, sessionId), 8);
+
+    return request('_sessionStop', { _sid: sid, _btHP: 0 });
 }
 
 /** Starts a TV Remote Control session, which `tvremoted` handles on the Apple TV. */

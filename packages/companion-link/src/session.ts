@@ -211,8 +211,7 @@ export class CompanionLinkSession extends EventEmitter<EventMap> {
     #closeReason?: SessionCloseReason;
     #closing?: Promise<void>;
     #heartbeat?: NodeJS.Timeout;
-    #sessionId: bigint = 0n;
-    #sessionIdLocal: number = 0;
+    #sessionId?: bigint;
     #sourceVersion: string = '0';
 
     /** Use {@link connect}; a session starts from a verified, encrypted stream. */
@@ -383,13 +382,12 @@ export class CompanionLinkSession extends EventEmitter<EventMap> {
     }
 
     async #sessionStop(): Promise<void> {
-        if (this.#sessionId === 0n) {
+        if (this.#sessionId === undefined) {
             return;
         }
 
-        await this.#channel.exchange(Messages.sessionStop(this.#sessionIdLocal));
-        this.#sessionId = 0n;
-        this.#sessionIdLocal = 0;
+        await this.#channel.exchange(Messages.sessionStop(this.#sessionId));
+        this.#sessionId = undefined;
     }
 
     async #start(credentials: AccessoryCredentials, activeUserAccount?: string): Promise<void> {
@@ -409,8 +407,12 @@ export class CompanionLinkSession extends EventEmitter<EventMap> {
         const sessionStart = await channel.exchange(Messages.sessionStart(localSid));
         this.#checkpoint();
 
-        this.#sessionIdLocal = localSid;
-        this.#sessionId = (BigInt(Number(sessionStart?._c?._sid ?? 0)) << 32n) | BigInt(localSid);
+        const peerSid = sessionStart._c?._sid;
+        const peerSidValue: unknown = typeof peerSid?.valueOf === 'function' ? peerSid.valueOf() : undefined;
+
+        if (typeof peerSidValue === 'number' && Number.isInteger(peerSidValue) && peerSidValue >= -0x80000000 && peerSidValue <= 0xffffffff) {
+            this.#sessionId = (BigInt(peerSidValue >>> 0) << 32n) | BigInt(localSid);
+        }
 
         // Buttons and touch keep the `_hidC` and `_hidT` ids on every version; text input follows the version.
         const tvrc = await channel.exchange(Messages.tvrcSessionStart());

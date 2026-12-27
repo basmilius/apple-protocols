@@ -47,7 +47,8 @@ function toOutputDevice(descriptor: Proto.AVOutputDeviceDescriptor): OutputDevic
         groupId: descriptor.groupID || null,
         isLocal: descriptor.isLocalDevice,
         isGroupLeader: descriptor.isGroupLeader,
-        hasVolumeControl: descriptor.isVolumeControlAvailable
+        hasVolumeControl: descriptor.isVolumeControlAvailable,
+        batteryLevel: Object.hasOwn(descriptor, 'batteryLevel') ? descriptor.batteryLevel : null
     };
 }
 

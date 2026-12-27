@@ -85,6 +85,7 @@ export function MultiroomPanel({deviceId}: PanelProps) {
                                 <ResultBlock label="Leader" tooltip="multiroom.isLeader" run={() => call('device', 'multiroom.isLeader')} disabled={!connected}/>
                                 <ResultBlock label="Cluster aware" tooltip="multiroom.isClusterAware" run={() => call('device', 'multiroom.isClusterAware')} disabled={!connected}/>
                                 <ResultBlock label="Cluster type" tooltip="mediaRemote.state.clusterType" run={() => call('mediaRemote', 'state.clusterType')} disabled={!connected}/>
+                                <ResultBlock label="Outputs, with battery level" tooltip="multiroom.outputs" run={() => call('device', 'multiroom.outputs')} disabled={!connected}/>
                             </Row>
                         </Card.Body>
                     </Card.Root>

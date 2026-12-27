@@ -398,6 +398,12 @@ export type OutputDevice = {
 
     readonly isGroupLeader: boolean;
     readonly hasVolumeControl: boolean;
+
+    /**
+     * The battery level as the device reports it, a 32-bit float; null when the report has none.
+     * Which outputs fill it, and on what scale, is not measured.
+     */
+    readonly batteryLevel: number | null;
 };
 
 export type RemoteKey =
@@ -606,6 +612,13 @@ export type StreamAudioOptions = {
      * buffered stream.
      */
     readonly mode?: StreamAudioMode;
+
+    /**
+     * The bundle identifier of the app the audio comes from, such as `com.apple.Music`. A buffered
+     * stream names it as `clientID` in its SETUP; without it the key stays out. A realtime stream
+     * ignores it.
+     */
+    readonly clientId?: string;
 
     readonly signal?: AbortSignal;
 };

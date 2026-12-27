@@ -7,6 +7,12 @@ import type { PowerState } from '../types';
 /** The time a wake may take, in ms. An Apple TV reports `screensaver` at once and `awake` after about 5 s. */
 const WAKE_TIMEOUT = 8000;
 
+/** How often to repeat a wake, in ms. An Apple TV ignores one in the first 6 s after it fell asleep. */
+const WAKE_INTERVAL = 2000;
+
+/** How long to wait for a device that ignores the first wakes, in ms. */
+const ENSURE_AWAKE_TIMEOUT = 14000;
+
 export type PowerEventMap = {
     change: [state: PowerState];
 };
@@ -20,6 +26,7 @@ export interface PowerControl extends EventEmitter<PowerEventMap> {
     /** The last reported state; `unknown` before Companion Link reported one. */
     readonly state: PowerState;
 
+    /** Sends one wake. An Apple TV ignores it in the first 6 s after it fell asleep; `state` tells whether it worked. */
     wake(): Promise<void>;
     sleep(): Promise<void>;
 }
@@ -73,6 +80,7 @@ export class PowerController extends EventEmitter<PowerEventMap> implements Powe
         const awake = new Promise<void>(resolve => {
             const finish = (): void => {
                 clearTimeout(timer);
+                clearInterval(repeat);
                 signal.removeEventListener('abort', finish);
                 this.off('change', onChange);
                 resolve();
@@ -84,7 +92,13 @@ export class PowerController extends EventEmitter<PowerEventMap> implements Powe
                 }
             };
 
-            const timer = setTimeout(finish, WAKE_TIMEOUT);
+            const timer = setTimeout(finish, ENSURE_AWAKE_TIMEOUT);
+
+            const repeat = setInterval(() => {
+                if (this.#state === 'asleep') {
+                    this.wake().catch(finish);
+                }
+            }, WAKE_INTERVAL);
 
             signal.addEventListener('abort', finish, {once: true});
             this.on('change', onChange);

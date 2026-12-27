@@ -33,6 +33,6 @@ The state comes from Companion Link. Without credentials, or while Companion Lin
 
 ## Waking and sleeping
 
-`wake()` and `sleep()` send the wake and suspend keys over AirPlay, so they work without Companion Link. They throw `UnavailableError` while AirPlay is down.
+`wake()` and `sleep()` send the wake and suspend keys over AirPlay, so they work without Companion Link. They throw `UnavailableError` while AirPlay is down. An Apple TV ignores a wake in the first six seconds or so after it fell asleep, so check `state` and send it again when you wake it that soon. `playUrl()` and the audio streams repeat the wake themselves.
 
 A sleeping Apple TV may not answer its AirPlay port at all. When the device looks itself up before a connect attempt, it first knocks on `WAKE_PORTS` (7000, 3689, 49152, 32498) to wake it. See [Connection and recovery](/guide/connection#finding-the-device-again).

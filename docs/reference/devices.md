@@ -327,7 +327,7 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | Member | Description |
 | --- | --- |
 | `state: PowerState` | The last reported state; `unknown` before Companion Link reported one |
-| `wake(): Promise<void>` | The wake key over AirPlay |
+| `wake(): Promise<void>` | The wake key over AirPlay, sent once. An Apple TV ignores it in the first six seconds or so after it fell asleep |
 | `sleep(): Promise<void>` | The suspend key over AirPlay |
 | event `change: [state: PowerState]` | Every report, including the one each Companion Link connect fetches |
 

@@ -109,6 +109,9 @@ export type AudioStatus = {
     /** Null unless a buffered stream runs. */
     readonly buffered: BufferedAudioState | null;
 
+    /** The last command the device passed on during the stream, such as `pause` after a tap on a HomePod. */
+    readonly lastCommand: string | null;
+
     /** The timing the device's AirPlay session announces; null while it has none. */
     readonly timing: 'ptp' | 'ntp' | 'none' | null;
 

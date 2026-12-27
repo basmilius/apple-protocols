@@ -15,6 +15,7 @@ import { AudioStream, type AudioStreamOptions, checkRedundancy } from './audio/s
 import { ControlChannel } from './channels/control';
 import { DataChannel } from './channels/data';
 import { EventChannel } from './channels/event';
+import { parseReceiverCommand } from './channels/receiverCommand';
 import { DEFAULT_PORT, FEEDBACK_INTERVAL } from './const';
 import { encodeFeatures } from './features';
 import { resolveIdentity } from './identity';
@@ -417,7 +418,7 @@ export class AirPlaySession extends EventEmitter<EventMap> {
 
             try {
                 const volumeDb = options.volumeDb ?? DEFAULT_VOLUME_DB;
-                const stream = await dedicated.#openBufferedAudio(volumeDb, options.clientId);
+                const stream = await dedicated.#openBufferedAudio(volumeDb, options);
 
                 await stream.setup();
                 dedicated.#checkpoint();
@@ -458,10 +459,10 @@ export class AirPlaySession extends EventEmitter<EventMap> {
         }
     }
 
-    async #openAudio(volumeDb: number, options: AudioStreamOptions): Promise<AudioLink> {
+    async #openAudio(volumeDb: number, options: AudioLinkOptions): Promise<AudioLink> {
         const format = selectAudioFormat(this.#info.info, this.#info.features);
 
-        await this.#openAudioSession(volumeDb);
+        await this.#openAudioSession(volumeDb, options);
 
         const stream = new AudioStream({
             context: this.#context,
@@ -476,10 +477,10 @@ export class AirPlaySession extends EventEmitter<EventMap> {
         return {session: this, stream};
     }
 
-    async #openBufferedAudio(volumeDb: number, clientId?: string): Promise<BufferedAudioStream> {
+    async #openBufferedAudio(volumeDb: number, options: StreamAudioOptions): Promise<BufferedAudioStream> {
         const format = selectBufferedFormat(this.#info.info, this.#info.features);
 
-        await this.#openAudioSession(volumeDb);
+        await this.#openAudioSession(volumeDb, options);
 
         const stream = new BufferedAudioStream({
             context: this.#context,
@@ -487,7 +488,7 @@ export class AirPlaySession extends EventEmitter<EventMap> {
             address: this.#target.address,
             format,
             ptp: this.#clock,
-            clientId
+            clientId: options.clientId
         });
 
         this.signal.addEventListener('abort', () => stream.close(), {once: true});
@@ -496,7 +497,7 @@ export class AirPlaySession extends EventEmitter<EventMap> {
     }
 
     /** The audio session SETUP, the event channel, RECORD, SETPEERS, the start volume and the keepalive. */
-    async #openAudioSession(volumeDb: number): Promise<void> {
+    async #openAudioSession(volumeDb: number, options: StreamAudioOptions): Promise<void> {
         const body: Record<string, unknown> = {
             ...this.#setupBody(SENDER_FEATURES_AUDIO),
             groupContainsGroupLeader: false,
@@ -511,6 +512,22 @@ export class AirPlaySession extends EventEmitter<EventMap> {
         await this.#applyTiming(body);
 
         const events = await this.#connectEvents(await this.#performSetup(body, () => 'SETUP request failed.'));
+
+        events.on('command', body => {
+            const command = parseReceiverCommand(body);
+
+            if (!command) {
+                return;
+            }
+
+            // The channel still has to answer the receiver when the caller throws.
+            try {
+                options.onCommand?.(command);
+            } catch (err) {
+                this.#context.logger.error('[session]', 'onCommand failed', err);
+            }
+        });
+
         await this.#control.record(this.#path);
         this.#checkpoint();
         this.#observe('event', events);

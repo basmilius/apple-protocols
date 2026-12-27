@@ -138,6 +138,7 @@ export type {
     QueuePosition,
     QueueRange,
     RadioStation,
+    ReceiverCommand,
     ReceiverTarget,
     ReceiverTransport,
     RemoteKey,

@@ -2,6 +2,7 @@ import type { AccessoryCredentials } from '@apple-protocols/core/pairing';
 import type { CloseReason, Context, DeviceIdentity } from '@apple-protocols/core/transport';
 import type { DataChannel } from './channels/data';
 import type { EventChannel } from './channels/event';
+import type { ReceiverCommand } from './channels/receiverCommand';
 import type { PtpNode, TimingServer } from './timing';
 
 /** Where an AirPlay receiver listens. Only the address is required. */
@@ -117,6 +118,12 @@ export type StreamAudioOptions = {
      * without it the key stays out. A realtime stream ignores it.
      */
     readonly clientId?: string;
+
+    /**
+     * Runs when the receiver passes on a command, such as a tap on a HomePod or "pause" by voice.
+     * The stream itself does not react; stop or pause it here.
+     */
+    onCommand?(command: ReceiverCommand): void;
 
     /** Cancels the setup, or ends the stream, when aborted. */
     readonly signal?: AbortSignal;

@@ -141,6 +141,7 @@ export function AudioPanel({deviceId}: PanelProps) {
                                         <KeyValueList>
                                             <KeyValue label="Position">{`${buffered.position.toFixed(1)} s`}</KeyValue>
                                             <KeyValue label="State">{buffered.paused ? 'paused' : 'playing'}</KeyValue>
+                                            <KeyValue label="Last command">{current?.lastCommand ?? 'none'}</KeyValue>
                                         </KeyValueList>
                                         <div className="flex flex-wrap items-center gap-2">
                                             <Button variant="secondary" size="sm" disabled={action.busy || buffered.paused} onClick={() => void action.run(() => invoke('audio:pause', {deviceId}))}>

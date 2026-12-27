@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { ConnectionClosedError, type Logger, PlaybackError, SetupError } from '@apple-protocols/core';
+import type { ReceiverCommand } from '../channels/receiverCommand';
 import { AUDIO_BYTES_PER_CHANNEL, AUDIO_CHANNELS, AUDIO_FRAMES_PER_PACKET, AUDIO_SAMPLE_RATE } from '../const';
 import { type AirPlaySession, type AudioLink, openAudioLink } from '../session';
 import { streamWithTiming } from './pacing';
@@ -41,6 +42,9 @@ export type GroupAudioMember = {
 export type GroupAudioEventMap = {
     /** A member left the group: removed without an error, or failed with one. The other members keep playing. */
     memberEnded: [session: AirPlaySession, error?: Error];
+
+    /** A member passed on a command, such as a tap on a HomePod. The group itself does not react. */
+    command: [session: AirPlaySession, command: ReceiverCommand];
 };
 
 /** Package-internal: opens the connection of a member and prepares its stream to join the group. */
@@ -51,6 +55,7 @@ export type GroupMemberLink = {
     readonly volumeDb: number;
     readonly redundancy: number;
     readonly signal: AbortSignal;
+    onCommand(command: ReceiverCommand): void;
 };
 
 type Member = {
@@ -298,6 +303,7 @@ export class GroupAudioPlayback extends EventEmitter<GroupAudioEventMap> {
             link = await this.#open(member.session, {
                 volumeDb,
                 redundancy: this.#redundancy,
+                onCommand: command => this.emit('command', member.session, command),
                 signal: AbortSignal.any([member.abort.signal, this.#controller.signal])
             }, join);
         } catch (err) {

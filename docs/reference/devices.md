@@ -104,6 +104,7 @@ It throws `UnavailableError` when no device can join because AirPlay is down, th
 | `stop(): void` | Stops the source and closes every member's connection |
 | event `change: [members: readonly GroupDevice[]]` | A member joined or left, or the group ended with an empty list |
 | event `memberEnded: [device: GroupDevice, error?: Error]` | A member left: without an error after `remove()` or a stream of its own, with one when it failed |
+| event `command: [device: GroupDevice, command: ReceiverCommand]` | A member passed on a command, such as a tap on a HomePod. The group itself does not react |
 
 ## Discovery
 
@@ -406,7 +407,7 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | `GroupDevice` | `AppleDevice \| Receiver` |
 | `StreamAudioGroupOptions` | `{volume?: number; redundancy?: number; signal?: AbortSignal}`. `volume` is the start volume of every member, 0 to 1; -20 dB when omitted. `redundancy` holds for every member, as in `StreamAudioOptions`. The signal stops the group |
 | `GroupMemberOptions` | `{volume?: number}`, the start volume of a member that `add()` joins; the group's start volume when omitted |
-| `GroupPlaybackEventMap` | `change`, `memberEnded` |
+| `GroupPlaybackEventMap` | `change`, `memberEnded`, `command` |
 | `ServiceEndpoint` | `{port?: number; txt?: Readonly<Record<string, string>>}` |
 | `AuthPlan` | `{pairing: 'transient' \| 'pin'; password: boolean; homeAccessControl: boolean}`, read from the AirPlay status flags |
 | `PairOptions` | `{identity?: ClientIdentity; signal?: AbortSignal}` |
@@ -465,7 +466,8 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | `AudioSource` | The audio source interface of `@apple-protocols/airplay`, re-exported |
 | `PlayUrlOptions` | `{position?: number; signal?: AbortSignal}` |
 | `StreamAudioMode` | `'realtime' \| 'buffered'`, re-exported from `@apple-protocols/airplay` |
-| `StreamAudioOptions` | `{volume?: number; redundancy?: number; mode?: StreamAudioMode; clientId?: string; signal?: AbortSignal}`; volume is 0 to 1. `redundancy` (0 to 7, 0 when omitted) is how many earlier packets go out again after each new packet; the device then sends no retransmission requests. Another value throws a `RangeError`. A RAOP stream of a `Receiver` and a buffered stream ignore it. `mode` is `realtime` when omitted. `clientId` is the bundle identifier of the app the audio comes from; a buffered stream names it as `clientID` in its SETUP, a realtime stream ignores it |
+| `ReceiverCommand` | What a device asks the sender of a stream: `{type: 'play' \| 'pause' \| 'togglePlayPause' \| 'stop' \| 'next' \| 'previous'}`, `{type: 'skipForward' \| 'skipBackward'; seconds?: number}` or `{type: 'volume'; level: number}`, the receiver's own volume from 0 to 1 |
+| `StreamAudioOptions` | `{volume?: number; redundancy?: number; mode?: StreamAudioMode; clientId?: string; onCommand?(command: ReceiverCommand): void; signal?: AbortSignal}`; `onCommand` runs when the device passes on a command, such as a tap on a HomePod, and the stream itself does not react; volume is 0 to 1. `redundancy` (0 to 7, 0 when omitted) is how many earlier packets go out again after each new packet; the device then sends no retransmission requests. Another value throws a `RangeError`. A RAOP stream of a `Receiver` and a buffered stream ignore it. `mode` is `realtime` when omitted. `clientId` is the bundle identifier of the app the audio comes from; a buffered stream names it as `clientID` in its SETUP, a realtime stream ignores it |
 | `ServiceRecord` | `{name: string; port: number; txt: Readonly<Record<string, string>>}` |
 | `DiscoveredDevice` | `{id; name; address; addresses: readonly string[]; model: DeviceModel; modelName; family: DeviceFamily; mac: string \| null; auth?: AuthPlan; target: DeviceTarget; services: {airplay?; companionLink?; raop?: ServiceRecord}}` |
 | `DiscoverOptions` | `{useCache?: boolean}`; default true. The type of `@apple-protocols/core/discovery`, re-exported |

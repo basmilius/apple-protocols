@@ -65,7 +65,32 @@ A buffered stream needs an AirPlay session on PTP and a device that advertises b
 
 `clientId` names the app the audio comes from, as a bundle identifier. A buffered stream sends it to the device as `clientID`; a realtime stream ignores it.
 
-A Sonos Era 100 plays the buffered engine. Apple TVs and HomePods are not confirmed yet, so keep realtime for anything that matters.
+A Sonos Era 100, a HomePod mini and an Apple TV play the buffered engine.
+
+### Commands from the device
+
+Someone can pause a stream on the device itself, with a tap on a HomePod or by voice. The device passes that on and keeps playing what it gets, so your code decides what happens:
+
+```ts
+import type { BufferedPlayback, ReceiverCommand } from '@apple-protocols/devices';
+
+let playback: BufferedPlayback | undefined;
+
+const onCommand = async (command: ReceiverCommand): Promise<void> => {
+    if (command.type === 'pause') {
+        await playback?.pause();
+    } else if (command.type === 'play') {
+        await playback?.resume();
+    }
+};
+
+playback = await pod.media.streamAudio(source, {
+    mode: 'buffered',
+    onCommand: command => void onCommand(command).catch(console.error)
+});
+```
+
+A realtime stream cannot pause, so stop it instead. A `volume` command reports the device's own volume. A group stream has a `command` event with the device and the command. A RAOP receiver sends none.
 
 ## Other receivers
 

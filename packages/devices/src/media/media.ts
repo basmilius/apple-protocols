@@ -223,7 +223,7 @@ export class MediaController implements MediaControl {
 
         await prepareMedia(this, signal);
 
-        const playback = await requireSession(this.#session(), 'streamAudio').streamAudio(source, {volumeDb, redundancy: options.redundancy, signal, mode: options.mode, clientId: options.clientId});
+        const playback = await requireSession(this.#session(), 'streamAudio').streamAudio(source, {volumeDb, redundancy: options.redundancy, signal, mode: options.mode, clientId: options.clientId, onCommand: options.onCommand});
 
         if (this.#audio !== running) {
             playback.stop();

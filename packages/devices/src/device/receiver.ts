@@ -258,6 +258,7 @@ export class Receiver {
                 redundancy: options.redundancy,
                 mode: options.mode,
                 clientId: options.clientId,
+                onCommand: options.onCommand,
                 signal
             });
 

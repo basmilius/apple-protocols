@@ -165,6 +165,13 @@ export function registerGroupChannels(context: ChannelContext): void {
             push();
         });
 
+        // A group stream cannot pause, so a pause from any member ends it.
+        playback.on('command', (_device, command) => {
+            if (state.generation === generation && (command.type === 'pause' || command.type === 'togglePlayPause' || command.type === 'stop')) {
+                playback.stop();
+            }
+        });
+
         playback.on('change', () => {
             if (state.generation === generation) {
                 push();

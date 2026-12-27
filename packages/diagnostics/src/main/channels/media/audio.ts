@@ -1,5 +1,5 @@
 import { dialog } from 'electron';
-import { type BufferedPlayback, Credentials, type MediaControl, type MediaPlayback, Receiver } from '@apple-protocols/devices';
+import { type BufferedPlayback, Credentials, type MediaControl, type MediaPlayback, Receiver, type ReceiverCommand } from '@apple-protocols/devices';
 import type { AudioEngine, AudioSourceKind, AudioStatus, AudioTelemetry, PtpClockInfo } from '@shared/contract';
 import type { DiscoveredDevice } from '../../discovery';
 import { handle } from '../../ipc';
@@ -32,6 +32,7 @@ type AudioState = {
     urlPlayback: MediaPlayback | null;
     audioPlayback: MediaPlayback | null;
     engine: AudioEngine | null;
+    lastCommand: string | null;
 };
 
 function isBuffered(playback: MediaPlayback | null): playback is BufferedPlayback {
@@ -95,7 +96,8 @@ export function registerAudioChannels(context: ChannelContext): void {
             telemetry: null,
             urlPlayback: null,
             audioPlayback: null,
-            engine: null
+            engine: null,
+            lastCommand: null
         };
 
         states.set(deviceId, created);
@@ -171,6 +173,7 @@ export function registerAudioChannels(context: ChannelContext): void {
             telemetry: state.playing && state.mode === 'stream' ? readTelemetry(deviceId) : null,
             engine: state.mode === 'stream' ? state.engine : null,
             buffered: isBuffered(playback) ? {paused: playback.paused, position: playback.position, canSeek: playback.canSeek} : null,
+            lastCommand: state.lastCommand,
             timing: context.sessions.sessions.get(deviceId)?.device?.sessions.airplay?.timingProtocol ?? null,
             ptp: readClock(deviceId)
         };
@@ -308,11 +311,16 @@ export function registerAudioChannels(context: ChannelContext): void {
         state.error = null;
         state.built = built;
         state.engine = request.engine ?? 'realtime';
+        state.lastCommand = null;
         state.telemetry = setInterval(() => push(request.deviceId), TELEMETRY_INTERVAL);
 
         push(request.deviceId);
 
-        const running = (receiver ?? mediaOf(request.deviceId)).streamAudio(built.source, {volume: fractionOf(volumeDb), redundancy: request.redundancy, mode: state.engine, clientId: request.clientId || undefined}).then(playback => {
+        const running = (receiver ?? mediaOf(request.deviceId)).streamAudio(built.source, {volume: fractionOf(volumeDb), redundancy: request.redundancy, mode: state.engine, clientId: request.clientId || undefined, onCommand: command => {
+            if (state.generation === generation) {
+                follow(request.deviceId, command);
+            }
+        }}).then(playback => {
             if (state.generation === generation) {
                 state.audioPlayback = playback;
             }
@@ -332,6 +340,34 @@ export function registerAudioChannels(context: ChannelContext): void {
         state.audioPlayback?.stop();
         finish(request.deviceId, null);
     });
+
+    /** Does what the device asks: a buffered stream pauses and resumes, a realtime stream can only stop. */
+    const follow = (deviceId: string, command: ReceiverCommand): void => {
+        const state = stateOf(deviceId);
+        const playback = state.audioPlayback;
+
+        state.lastCommand = command.type === 'volume' ? `volume ${command.level.toFixed(2)}` : command.type;
+        push(deviceId);
+
+        if (command.type === 'stop' || (!isBuffered(playback) && (command.type === 'pause' || command.type === 'togglePlayPause'))) {
+            state.generation++;
+            playback?.stop();
+            finish(deviceId, null);
+
+            return;
+        }
+
+        if (!isBuffered(playback)) {
+            return;
+        }
+
+        const pauses = command.type === 'pause' || (command.type === 'togglePlayPause' && !playback.paused);
+        const resumes = command.type === 'play' || (command.type === 'togglePlayPause' && playback.paused);
+
+        if ((pauses && !playback.paused) || (resumes && playback.paused)) {
+            (pauses ? playback.pause() : playback.resume()).then(() => push(deviceId), error => finish(deviceId, error, state.generation));
+        }
+    };
 
     const bufferedOf = (deviceId: string): BufferedPlayback => {
         const playback = stateOf(deviceId).audioPlayback;

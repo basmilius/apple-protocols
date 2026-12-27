@@ -1,10 +1,10 @@
-import type { AirPlaySession, AuthPlan, PtpNode, StreamAudioMode, TimingServer } from '@apple-protocols/airplay';
+import type { AirPlaySession, AuthPlan, PtpNode, ReceiverCommand, StreamAudioMode, TimingServer } from '@apple-protocols/airplay';
 import type { MediaRemote } from '@apple-protocols/airplay/mrp';
 import type { CompanionLinkSession } from '@apple-protocols/companion-link';
 import type { Credentials } from './credentials/credentials';
 import type { DeviceFamily, DeviceModel } from './deviceModels/types';
 
-export type { AudioSource, AuthPlan, StreamAudioMode } from '@apple-protocols/airplay';
+export type { AudioSource, AuthPlan, ReceiverCommand, StreamAudioMode } from '@apple-protocols/airplay';
 
 /** Where a device is. Only the address is required. */
 export type DeviceTarget = {
@@ -613,6 +613,13 @@ export type StreamAudioOptions = {
      * ignores it.
      */
     readonly clientId?: string;
+
+    /**
+     * Runs when the device passes on a command, such as a tap on a HomePod or "pause" by voice.
+     * The stream itself does not react; stop or pause it here. A RAOP receiver
+     * sends none.
+     */
+    onCommand?(command: ReceiverCommand): void;
 
     readonly signal?: AbortSignal;
 };

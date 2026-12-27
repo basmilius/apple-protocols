@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { type AirPlaySession, type AudioSource, type GroupAudioPlayback, streamAudioGroup as streamAirPlayGroup } from '@apple-protocols/airplay';
+import { type AirPlaySession, type AudioSource, type GroupAudioPlayback, type ReceiverCommand, streamAudioGroup as streamAirPlayGroup } from '@apple-protocols/airplay';
 import { ConnectionClosedError, PlaybackError, SetupError } from '@apple-protocols/core';
 import type { AppleDevice } from '../device/device';
 import { openReceiverGroupSession, Receiver } from '../device/receiver';
@@ -33,6 +33,9 @@ export type GroupPlaybackEventMap = {
 
     /** A member left: removed or taken by a stream of its own without an error, or failed with one. */
     memberEnded: [device: GroupDevice, error?: Error];
+
+    /** A member passed on a command, such as a tap on a HomePod. The group itself does not react. */
+    command: [device: GroupDevice, command: ReceiverCommand];
 };
 
 /**
@@ -170,6 +173,7 @@ class AudioGroup extends EventEmitter<GroupPlaybackEventMap> implements GroupPla
         }
 
         this.#group.on('memberEnded', (session, error) => this.#memberEnded(session, error));
+        this.#group.on('command', (session, command) => this.#command(session, command));
 
         this.#ended = this.#group.ended.finally(() => {
             this.#detachAll();
@@ -303,8 +307,20 @@ class AudioGroup extends EventEmitter<GroupPlaybackEventMap> implements GroupPla
         this.emit('change', []);
     }
 
+    #command(session: AirPlaySession, command: ReceiverCommand): void {
+        const device = this.#deviceOf(session);
+
+        if (device) {
+            this.emit('command', device, command);
+        }
+    }
+
+    #deviceOf(session: AirPlaySession): GroupDevice | undefined {
+        return [...this.#members].find(([, member]) => member.session === session)?.[0];
+    }
+
     #memberEnded(session: AirPlaySession, error?: Error): void {
-        const device = [...this.#members].find(([, member]) => member.session === session)?.[0];
+        const device = this.#deviceOf(session);
 
         if (!device) {
             return;

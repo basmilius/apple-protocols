@@ -190,6 +190,7 @@ await group.ended;
 | `setVolume(session: AirPlaySession, volumeDb: number): Promise<void>` | The stream volume of one member, -144 to 0. Throws `PlaybackError` when the session is not a member |
 | `stop(): void` | Stops the source and closes every member's connection, without TEARDOWN |
 | event `memberEnded: [session: AirPlaySession, error?: Error]` | A member left: without an error after `remove()`, with one when its connection closed or its stream failed. The group ends after its last member |
+| event `command: [session: AirPlaySession, command: ReceiverCommand]` | A member passed on a command, such as a tap on a HomePod. The group itself does not react |
 
 ## Timing
 
@@ -253,13 +254,14 @@ The IEEE 1588 (PTP) node of a process. It owns the two PTP sockets on UDP 319 an
 | `RemoteControlOptions` | `{subscribe?(data: DataChannel): void}` |
 | `PlayUrlOptions` | `{position?: number; signal?: AbortSignal}` |
 | `StreamAudioMode` | `'realtime' \| 'buffered'` |
-| `StreamAudioOptions` | `{volumeDb?: number; redundancy?: number; mode?: StreamAudioMode; clientId?: string; signal?: AbortSignal}`. `redundancy` (0 to 7, 0 when omitted) is how many earlier packets go out again after each new packet; SETUP announces it as `redundantAudio` and the receiver then sends no NACKs. Another value throws a `RangeError`. A buffered stream ignores it. `mode` is `realtime` when omitted. `clientId` is the bundle identifier of the app the audio comes from; a buffered stream names it as `clientID` in its SETUP, a realtime stream ignores it |
+| `ReceiverCommand` | What a receiver asks the sender of a stream: `{type: 'play' \| 'pause' \| 'togglePlayPause' \| 'stop' \| 'next' \| 'previous'}`, `{type: 'skipForward' \| 'skipBackward'; seconds?: number}` or `{type: 'volume'; level: number}`, the receiver's own volume from 0 to 1 |
+| `StreamAudioOptions` | `{volumeDb?: number; redundancy?: number; mode?: StreamAudioMode; clientId?: string; onCommand?(command: ReceiverCommand): void; signal?: AbortSignal}`. `onCommand` runs when the receiver passes on a command, such as a tap on a HomePod; the stream itself does not react. `redundancy` (0 to 7, 0 when omitted) is how many earlier packets go out again after each new packet; SETUP announces it as `redundantAudio` and the receiver then sends no NACKs. Another value throws a `RangeError`. A buffered stream ignores it. `mode` is `realtime` when omitted. `clientId` is the bundle identifier of the app the audio comes from; a buffered stream names it as `clientID` in its SETUP, a realtime stream ignores it |
 | `BufferedAudioStats` | `{packetsSent; totalBytesSent; bufferedSeconds}`; `bufferedSeconds` is the audio the receiver holds ahead of its play position |
 | `GroupAudioMemberOptions` | `{session: AirPlaySession; volumeDb?: number}`; -20 dB when `volumeDb` is omitted |
 | `GroupAudioOptions` | `{redundancy?: number; signal?: AbortSignal}`; `redundancy` holds for every member, as in `StreamAudioOptions`. The signal stops the group |
 | `GroupAudioMemberState` | `'joining' \| 'playing'` |
 | `GroupAudioMember` | `{session: AirPlaySession; state: GroupAudioMemberState; stats: AudioStreamStats \| null}`; `stats` is null while the member joins |
-| `GroupAudioEventMap` | `memberEnded` |
+| `GroupAudioEventMap` | `memberEnded`, `command` |
 | `PtpRole` | `'master' \| 'slave'`; `slave` once the node follows the receiver's clock |
 | `PtpPeerStatus` | `{address: string; role: PtpRole; grandmaster: string; delayNs: number \| null; samples: number; sessions: number}`. `grandmaster` is the clock identity in hex, `delayNs` the path delay of the best sample, `samples` the samples in the offset filter (known from 12), `sessions` the sessions that use the peer |
 | `PlaybackInfo` | `{duration?; position?; rate?; readyToPlay?; error?: {code; domain}; state?: PlayQueueState}` |

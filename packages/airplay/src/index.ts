@@ -32,6 +32,8 @@ export {
     type EventChannelEventMap
 } from './channels/event';
 
+export type { ReceiverCommand } from './channels/receiverCommand';
+
 export {
     type PlaybackInfo,
     UrlPlayback

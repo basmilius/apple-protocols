@@ -200,9 +200,11 @@ export class GroupAudioPlayback extends EventEmitter<GroupAudioEventMap> {
         }
 
         this.#members.delete(session);
-        member.abort.abort();
 
-        if (member.link) {
+        if (!member.link) {
+            // Cancels the join. On a member that plays, the abort would close its connection before the TEARDOWN.
+            member.abort.abort();
+        } else {
             try {
                 await member.link.stream.teardown();
             } catch (err) {
@@ -363,10 +365,14 @@ export class GroupAudioPlayback extends EventEmitter<GroupAudioEventMap> {
 
             // Padding and TEARDOWN per member; a member that fails here no longer counts as lost.
             const finishing = [...this.#members.values()].map(async member => {
-                member.abort.abort();
+                if (!member.link) {
+                    member.abort.abort();
+
+                    return;
+                }
 
                 try {
-                    await member.link?.stream.finish();
+                    await member.link.stream.finish();
                 } catch (err) {
                     this.#logger.warn('[group]', 'Finishing a member failed', err);
                 }
@@ -436,9 +442,9 @@ export class GroupAudioPlayback extends EventEmitter<GroupAudioEventMap> {
         }
     }
 
-    /** A member whose connection closed or whose stream failed leaves alone. */
+    /** A member whose connection closed or whose stream failed leaves alone. After the last packet every connection closes. */
     #lost(member: Member, error: Error): void {
-        if (this.#members.get(member.session) !== member) {
+        if (this.#finishing || this.#members.get(member.session) !== member) {
             return;
         }
 

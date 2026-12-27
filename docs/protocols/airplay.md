@@ -117,6 +117,8 @@ console.log(response.status, Buffer.from(await response.arrayBuffer()));
 
 `parseFeatures()` reads the `features` TXT value. `AirPlayFeatureFlags` names the bits, `hasFeatureFlag()` tests one and `describeFlags()` lists the names that are set. `getAuthPlan(txt)`, `isPasswordRequired(txt)`, `isRemoteControlSupported(txt)` and `getProtocolVersion(txt)` read a TXT record. `getAuthPlan()` reads only the status flags, because a feature flag says what a receiver can do and not what it demands. It is a forecast: a receiver that wants a PIN answers a transient pairing with 470, and `connect()` then throws a `CredentialsError`.
 
+`isReceiving(txt)` says whether a sender streams to the receiver or plays a URL on it, also while that is paused. A remote control session does not count. An Apple TV and a HomePod announce it within a second or two; a Sonos never does.
+
 ```ts
 import { AirPlayFeatureFlags, describeFlags, hasFeatureFlag, parseFeatures } from '@apple-protocols/airplay';
 

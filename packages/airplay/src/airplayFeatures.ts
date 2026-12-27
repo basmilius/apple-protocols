@@ -84,6 +84,9 @@ const PIN_REQUIRED_BIT = 0x8n;
 /** Bit of the `sf` TXT field of a receiver that was set up with home access control. */
 const HOME_ACCESS_CONTROL_BIT = 0x400n;
 
+/** Bit of the `sf` TXT field of a receiver with a sender that streams or plays a URL. */
+const RECEIVER_SESSION_ACTIVE_BIT = 0x20000n;
+
 export function hasFeatureFlag(features: bigint, flag: bigint): boolean {
     return (features & flag) === flag;
 }
@@ -169,6 +172,15 @@ export function isPasswordRequired(txt: Record<string, string>): boolean {
     const sf = parseStatusFlags(txt);
 
     return (sf & PASSWORD_BIT) !== 0n;
+}
+
+/**
+ * True while a sender streams to the receiver or plays a URL on it, also when that is paused. A
+ * remote control session does not count. Some receivers never announce it, so false does not prove
+ * that the receiver is free.
+ */
+export function isReceiving(txt: Record<string, string>): boolean {
+    return (parseStatusFlags(txt) & RECEIVER_SESSION_ACTIVE_BIT) !== 0n;
 }
 
 /**

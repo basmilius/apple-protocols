@@ -239,6 +239,7 @@ The IEEE 1588 (PTP) node of a process. It owns the two PTP sockets on UDP 319 an
 | `getProtocolVersion(txt: Record<string, string>): 1 \| 2` | |
 | `getAuthPlan(txt: Record<string, string>): AuthPlan` | How the receiver wants a client to authenticate, from its status flags. A forecast; the receiver decides at connect time |
 | `isPasswordRequired(txt: Record<string, string>): boolean` | |
+| `isReceiving(txt: Record<string, string>): boolean` | Whether a sender streams to the receiver or plays a URL on it, also while paused. Some receivers never announce it |
 | `isRemoteControlSupported(txt: Record<string, string>): boolean` | |
 | `generateActiveRemoteId(): string`, `generateDacpId(): string`, `generateSessionId(): string` | Random identifiers for RTSP headers |
 | `AUDIO_SAMPLE_RATE` (44100), `AUDIO_CHANNELS` (2), `AUDIO_BYTES_PER_CHANNEL` (2) | The audio format |

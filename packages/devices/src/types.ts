@@ -653,6 +653,12 @@ export type DiscoveredDevice = {
      */
     readonly auth?: AuthPlan;
 
+    /**
+     * Whether an AirPlay sender streamed to the device or played a URL on it at the time of the
+     * scan. Some receivers never announce it, so false does not prove that the device is free.
+     */
+    readonly isReceiving: boolean;
+
     /** The AirPlay target to construct an `AppleTV` or `HomePod` with. */
     readonly target: DeviceTarget;
 

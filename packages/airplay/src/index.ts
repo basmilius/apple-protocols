@@ -81,6 +81,7 @@ export {
     getProtocolVersion,
     hasFeatureFlag,
     isPasswordRequired,
+    isReceiving,
     isRemoteControlSupported,
     type AirPlayFeatureFlagName,
     type AuthPlan

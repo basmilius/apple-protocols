@@ -37,6 +37,7 @@ const fresh = await discover({useCache: false});
 | `model`, `modelName`, `family` | The `DeviceModel`, the raw model identifier (`AppleTV14,1`) and the `DeviceFamily`. Discovery reads `model` or `am` from service records and also accepts `rpMd` from Companion Link |
 | `mac` | The `deviceid` from the TXT record as `AA:BB:CC:DD:EE:FF`, or null |
 | `auth` | How the AirPlay service wants a client to authenticate, from its status flags: `pairing` is `transient` or `pin`. Absent without an AirPlay service |
+| `isReceiving` | Whether an AirPlay sender streamed to the device or played a URL on it at the time of the scan, also while paused. An Apple TV and a HomePod announce it; a Sonos never does, so `false` does not prove that a device is free |
 | `target` | A `DeviceTarget` to construct an `AppleTV` or a `HomePod` with |
 | `services` | The `airplay`, `companionLink` and `raop` records (name, port, TXT), each when present |
 

@@ -1,4 +1,4 @@
-import { AIRPLAY_SERVICE, getAuthPlan } from '@apple-protocols/airplay';
+import { AIRPLAY_SERVICE, getAuthPlan, isReceiving } from '@apple-protocols/airplay';
 import { RAOP_SERVICE } from '@apple-protocols/airplay/raop';
 import { COMPANION_LINK_SERVICE } from '@apple-protocols/companion-link';
 import { type DiscoverOptions, Discovery, type DiscoveryResult } from '@apple-protocols/core/discovery';
@@ -63,6 +63,7 @@ function describe(address: string, services: Services): DiscoveredDevice {
         family: familyOf(model, modelName),
         mac: macOf(services.airplay?.txt ?? primary.txt),
         auth: services.airplay ? getAuthPlan(services.airplay.txt) : undefined,
+        isReceiving: services.airplay ? isReceiving(services.airplay.txt) : false,
         target: {address, port: services.airplay?.service.port, txt: services.airplay?.txt, id: primary.id},
         services: {
             airplay: recordOf(services.airplay),

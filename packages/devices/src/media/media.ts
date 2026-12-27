@@ -144,11 +144,14 @@ export interface MediaControl {
 }
 
 export class MediaController implements MediaControl {
+    readonly #prepareUrl: (signal: AbortSignal) => Promise<void>;
     readonly #session: () => AirPlaySession | undefined;
     #audio?: Running;
     #url?: Running;
 
-    constructor(session: () => AirPlaySession | undefined) {
+    /** @param prepareUrl - Runs before each URL playback, for example to wake the device. */
+    constructor(session: () => AirPlaySession | undefined, prepareUrl: (signal: AbortSignal) => Promise<void>) {
+        this.#prepareUrl = prepareUrl;
         this.#session = session;
     }
 
@@ -159,9 +162,7 @@ export class MediaController implements MediaControl {
      * @throws {PlaybackError} When the device refuses this URL.
      */
     async playUrl(url: string, options: PlayUrlOptions = {}): Promise<MediaPlayback> {
-        const session = requireSession(this.#session(), 'playUrl');
-
-        if (!session.supportsUrlPlayback) {
+        if (!requireSession(this.#session(), 'playUrl').supportsUrlPlayback) {
             throw new UnavailableError('playUrl', 'unsupported', 'This device cannot play a URL itself; stream the audio instead.');
         }
 
@@ -173,7 +174,9 @@ export class MediaController implements MediaControl {
 
         this.#url = running;
 
-        const playback = await session.playUrl(url, {position: options.position ?? 0, signal});
+        await this.#prepareUrl(signal);
+
+        const playback = await requireSession(this.#session(), 'playUrl').playUrl(url, {position: options.position ?? 0, signal});
 
         if (this.#url !== running) {
             playback.stop();

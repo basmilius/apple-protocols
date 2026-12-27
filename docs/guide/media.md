@@ -15,7 +15,7 @@ const playback = await tv.media.playUrl('https://example.com/stream.m3u8', {posi
 await playback.ended;
 ```
 
-`playUrl(url, options?)` resolves once playback started. `position` is the start position in seconds. `signal` cancels the setup or ends the playback.
+`playUrl(url, options?)` resolves once playback started. A sleeping Apple TV wakes first, which takes about five seconds. `position` is the start position in seconds. `signal` cancels the setup or ends the playback.
 
 Only devices that play URLs themselves can do this. `supports('playUrl')` tells you. On a HomePod, `playUrl()` throws `UnavailableError` with reason `unsupported` before it opens a connection. A device that refuses the URL rejects with a `PlaybackError`.
 

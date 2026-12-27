@@ -4,6 +4,9 @@ import type { CompanionLinkState } from '@apple-protocols/companion-link';
 import { UnavailableError } from '../errors';
 import type { PowerState } from '../types';
 
+/** The time a wake may take, in ms. An Apple TV reports `screensaver` at once and `awake` after about 5 s. */
+const WAKE_TIMEOUT = 8000;
+
 export type PowerEventMap = {
     change: [state: PowerState];
 };
@@ -30,12 +33,21 @@ export class PowerController extends EventEmitter<PowerEventMap> implements Powe
     readonly #remote: () => MediaRemote | undefined;
     #state: PowerState = 'unknown';
 
+    /** When the device left `asleep`, on the monotonic clock; undefined once it is awake. */
+    #wokeAt?: number;
+
     constructor(companionLinkState: CompanionLinkState, remote: () => MediaRemote | undefined) {
         super();
 
         this.#remote = remote;
 
         companionLinkState.on('attentionStateChanged', state => {
+            if (state !== 'screensaver') {
+                this.#wokeAt = undefined;
+            } else if (this.#state === 'asleep') {
+                this.#wokeAt = performance.now();
+            }
+
             this.#state = state;
             this.emit('change', state);
         });
@@ -44,6 +56,45 @@ export class PowerController extends EventEmitter<PowerEventMap> implements Powe
     /** Sets the state back to `unknown` once a disconnect closed the sessions, as for a new device. */
     reset(): void {
         this.#state = 'unknown';
+        this.#wokeAt = undefined;
+    }
+
+    /**
+     * Wakes a sleeping device and waits until it is awake. Also waits for a wake that already runs.
+     * Resolves without an error when the device takes too long or the signal aborts.
+     */
+    async ensureAwake(signal: AbortSignal): Promise<void> {
+        const isWaking = this.#wokeAt !== undefined && performance.now() - this.#wokeAt < WAKE_TIMEOUT;
+
+        if (signal.aborted || (this.#state !== 'asleep' && !isWaking)) {
+            return;
+        }
+
+        const awake = new Promise<void>(resolve => {
+            const finish = (): void => {
+                clearTimeout(timer);
+                signal.removeEventListener('abort', finish);
+                this.off('change', onChange);
+                resolve();
+            };
+
+            const onChange = (state: PowerState): void => {
+                if (state === 'awake') {
+                    finish();
+                }
+            };
+
+            const timer = setTimeout(finish, WAKE_TIMEOUT);
+
+            signal.addEventListener('abort', finish, {once: true});
+            this.on('change', onChange);
+        });
+
+        if (this.#state === 'asleep') {
+            await this.wake();
+        }
+
+        await awake;
     }
 
     async wake(): Promise<void> {

@@ -52,6 +52,11 @@ export class AppleTV extends AppleDevice<AppleTVCapability> {
         this.on('status', () => this.#text.sync());
     }
 
+    /** A sleeping Apple TV accepts a URL and stops it again within two seconds, so it has to be awake first. */
+    protected override async prepareUrlPlayback(signal: AbortSignal): Promise<void> {
+        await this.#power.ensureAwake(signal);
+    }
+
     protected override reset(): void {
         super.reset();
 

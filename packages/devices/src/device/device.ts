@@ -189,7 +189,7 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
         this.#volume = new VolumeController(this.mediaRemoteState, mediaRemote);
 
         this.artwork = new ArtworkController(mediaRemote);
-        this.media = new MediaController(() => this.#airplay.session?.session);
+        this.media = new MediaController(() => this.#airplay.session?.session, signal => this.prepareUrlPlayback(signal));
         this.multiroom = this.#multiroom;
         this.nowPlaying = this.#nowPlaying;
         this.playback = new PlaybackController(mediaRemote);
@@ -318,6 +318,10 @@ export abstract class AppleDevice<TCapability extends AppleTVCapability = Capabi
             default:
                 return !!airplay?.remote;
         }
+    }
+
+    /** Runs before the device is asked to play a URL; a subclass can wake it first. */
+    protected async prepareUrlPlayback(_signal: AbortSignal): Promise<void> {
     }
 
     /**

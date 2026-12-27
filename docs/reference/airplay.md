@@ -121,6 +121,8 @@ Requests resolve with any status. The caller checks it.
 | `static start(channels, url: string, position: number): Promise<UrlPlayback>` | Used by `AirPlaySession.playUrl()`; the constructor is private |
 | `ended: Promise<void>` | Resolves when playback ends, then closes the connection; rejects with `PlaybackError` when the receiver reports an error. Lazy: the first read starts watching the play queue, or polling `/playback-info` on a receiver without one |
 | `getPlaybackInfo(): Promise<PlaybackInfo \| null>` | Empty when nothing plays, null when the receiver did not answer |
+| `pause(): Promise<void>`, `resume(): Promise<void>` | Rate 0 and rate 1. Throws `PlaybackError` when playback ended or the receiver refuses |
+| `seek(seconds: number): Promise<void>` | Jumps to a position. Resolves when the receiver accepted it, before it plays there. Throws `RangeError` on a negative position, `PlaybackError` when playback ended or the receiver refuses |
 | `stop(): void` | Stops playback and closes the connection, without TEARDOWN |
 
 ### AudioPlayback

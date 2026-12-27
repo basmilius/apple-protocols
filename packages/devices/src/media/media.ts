@@ -1,4 +1,4 @@
-import type { AirPlaySession, AudioSource, BufferedAudioPlayback } from '@apple-protocols/airplay';
+import type { AirPlaySession, AudioSource, BufferedAudioPlayback, UrlPlayback as AirPlayUrlPlayback } from '@apple-protocols/airplay';
 import { ConnectionClosedError } from '@apple-protocols/core';
 import { requireSession, UnavailableError } from '../errors';
 import { claimAudio, releaseAudio } from './claim';
@@ -31,6 +31,25 @@ export interface MediaPlayback {
     readonly ended: Promise<void>;
 
     stop(): void;
+}
+
+/** A URL the device plays itself. Its position is in `device.nowPlaying`. */
+export interface UrlPlayback extends MediaPlayback {
+    readonly kind: 'url';
+
+    /** @throws {PlaybackError} When playback ended or the device refuses. */
+    pause(): Promise<void>;
+
+    /** @throws {PlaybackError} When playback ended or the device refuses. */
+    resume(): Promise<void>;
+
+    /**
+     * Jumps to a position in seconds. Resolves when the device accepted it, before it plays there.
+     *
+     * @throws {RangeError} When the position is negative or not a number.
+     * @throws {PlaybackError} When playback ended or the device refuses.
+     */
+    seek(seconds: number): Promise<void>;
 }
 
 /**
@@ -115,6 +134,32 @@ class Playback implements MediaPlayback {
     }
 }
 
+class UrlMediaPlayback extends Playback implements UrlPlayback {
+    override get kind(): 'url' {
+        return 'url';
+    }
+
+    readonly #playback: AirPlayUrlPlayback;
+
+    constructor(playback: AirPlayUrlPlayback, wait: () => Promise<void>, stop: () => void) {
+        super('url', wait, stop);
+
+        this.#playback = playback;
+    }
+
+    async pause(): Promise<void> {
+        await this.#playback.pause();
+    }
+
+    async resume(): Promise<void> {
+        await this.#playback.resume();
+    }
+
+    async seek(seconds: number): Promise<void> {
+        await this.#playback.seek(seconds);
+    }
+}
+
 type Running = {
     readonly abort: AbortController;
     playback?: Playback;
@@ -131,7 +176,7 @@ export interface MediaControl {
      * @throws {UnavailableError} When the device cannot play URLs; stream the audio instead.
      * @throws {PlaybackError} When the device refuses this URL.
      */
-    playUrl(url: string, options?: PlayUrlOptions): Promise<MediaPlayback>;
+    playUrl(url: string, options?: PlayUrlOptions): Promise<UrlPlayback>;
 
     /**
      * Streams audio to the device. Resolves once the stream is set up; {@link MediaPlayback.ended}
@@ -159,7 +204,7 @@ export class MediaController implements MediaControl {
      * @throws {UnavailableError} When the device cannot play URLs; stream the audio instead.
      * @throws {PlaybackError} When the device refuses this URL.
      */
-    async playUrl(url: string, options: PlayUrlOptions = {}): Promise<MediaPlayback> {
+    async playUrl(url: string, options: PlayUrlOptions = {}): Promise<UrlPlayback> {
         if (!requireSession(this.#session(), 'playUrl').supportsUrlPlayback) {
             throw new UnavailableError('playUrl', 'unsupported', 'This device cannot play a URL itself; stream the audio instead.');
         }
@@ -182,7 +227,7 @@ export class MediaController implements MediaControl {
             throw new ConnectionClosedError('URL playback cancelled.');
         }
 
-        running.playback = new Playback('url', async () => {
+        const urlPlayback = new UrlMediaPlayback(playback, async () => {
             try {
                 await playback.ended;
             } finally {
@@ -195,7 +240,9 @@ export class MediaController implements MediaControl {
             playback.stop();
         });
 
-        return running.playback;
+        running.playback = urlPlayback;
+
+        return urlPlayback;
     }
 
     /**

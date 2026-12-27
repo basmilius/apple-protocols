@@ -352,6 +352,9 @@ How a session picks PTP or NTP is under "Timing" in the patterns. With PTP the s
 ### NTP timestamps must be wall clock
 `NTP.now()` in `packages/core/src/encoding/ntp.ts` must use `Date.now()` (wall clock ms since the Unix epoch). `process.hrtime.bigint()` is a monotonic clock (nanoseconds since process start) and yields NTP timestamps that are off by ~50 years. The Apple TV compensates with a constant offset, but a process restart changes that offset completely.
 
+### URL playback has its own rate and seek commands
+In a play queue session `UrlPlayback` pauses and resumes with `{type: 'setRate', rate}` and jumps with `{type: 'seek', kind: 'request', messageID, item: {uuid}, time}`, where `time` is a CMTime dictionary. The receiver answers a seek later on the event channel with `type: 'seek', kind: 'response'`, the same `messageID` and the `position` it took. Measured on an Apple TV: a seek while paused is accepted, but now playing keeps the old position until playback resumes. A receiver without a play queue gets `POST /rate?value=` and `/scrub`; that path has not run on a device.
+
 ### A receiver passes its controls on to the sender
 During a stream a receiver sends `POST /command` with `type: sendMediaRemoteCommand` over the event channel: `value` is a four character code (`paus`, `play`, `plps`, `stop`, `nitm`, `pitm`, `skpf`, `skpb`, and `dvlc` with the device volume in `params.volume`), `modernMediaRemoteCommand` the MediaRemote number as a string, `params` the command options. A HomePod mini sends them with `senderSupportsRelay: false` in the SETUP, so that key stays false. The receiver does not pause by itself. `parseReceiverCommand()` (`airplay/src/channels/receiverCommand.ts`) turns the body into a `ReceiverCommand` for `onCommand` of a stream and the `command` event of a group. To test it without touching the speaker, send `playback.pause` over Media Remote to the device that plays the stream.
 

@@ -19,6 +19,18 @@ await playback.ended;
 
 Only devices that play URLs themselves can do this. `supports('playUrl')` tells you. On a HomePod, `playUrl()` throws `UnavailableError` with reason `unsupported` before it opens a connection. A device that refuses the URL rejects with a `PlaybackError`.
 
+The playback it resolves can pause, resume and jump to a position in seconds:
+
+```ts
+const movie = await tv.media.playUrl('https://example.com/movie.mp4');
+
+await movie.pause();
+await movie.seek(600);
+await movie.resume();
+```
+
+Each call resolves when the device accepted it. The position is in `device.nowPlaying.elapsed`. After a `seek()` during a pause, an Apple TV reports the new position there once playback resumes.
+
 ## Streaming audio
 
 Install `@apple-protocols/audio-source` for ready sources, or write your own [`AudioSource`](#your-own-source).
@@ -159,7 +171,7 @@ Both methods resolve a `MediaPlayback`:
 | `ended` | Settles when playback ended: the source ran out, the URL finished, `stop()` was called, or the AirPlay session of the device ended |
 | `stop()` | Stops playback and closes its connection |
 
-For a URL, `ended` starts watching the device on its first read. A consumer that never reads it sends nothing extra. `MediaPlayback` is an interface, so `instanceof` does not work on it. Check `kind` instead. A buffered stream resolves a `BufferedPlayback`, which adds `pause()`, `resume()`, `seek()`, `paused`, `position` and `canSeek`.
+For a URL, `ended` starts watching the device on its first read. A consumer that never reads it sends nothing extra. `MediaPlayback` is an interface, so `instanceof` does not work on it. Check `kind` instead. `playUrl()` resolves a `UrlPlayback`, which adds `pause()`, `resume()` and `seek()`. A buffered stream resolves a `BufferedPlayback`, which adds `pause()`, `resume()`, `seek()`, `paused`, `position` and `canSeek`.
 
 ```ts
 const playback = await tv.media.playUrl('https://example.com/movie.mp4');

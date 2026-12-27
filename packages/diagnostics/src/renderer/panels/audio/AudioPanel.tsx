@@ -188,6 +188,21 @@ export function AudioPanel({deviceId}: PanelProps) {
                                         Wait for end
                                     </Button>
                                 </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Button variant="secondary" size="sm" disabled={!playing || running !== 'url' || action.busy} onClick={() => void action.run(() => invoke('audio:pause', {deviceId}))}>
+                                        <Icon icon={Pause} size={14}/>
+                                        Pause
+                                    </Button>
+                                    <Button variant="secondary" size="sm" disabled={!playing || running !== 'url' || action.busy} onClick={() => void action.run(() => invoke('audio:resume', {deviceId}))}>
+                                        <Icon icon={Play} size={14}/>
+                                        Resume
+                                    </Button>
+                                    <TextInput label="Seek to (s)" type="number" value={seekTo} disabled={!playing || running !== 'url'} onChange={event => setSeekTo(Number(event.target.value))} className="w-24" mono/>
+                                    <Button variant="secondary" size="sm" disabled={!playing || running !== 'url' || action.busy} onClick={() => void action.run(() => invoke('audio:seek', {deviceId, seconds: seekTo}))}>
+                                        <Icon icon={FastForward} size={14}/>
+                                        Seek
+                                    </Button>
+                                </div>
                             </Card.Body>
                         </Card.Root>
                     </CardGrid>

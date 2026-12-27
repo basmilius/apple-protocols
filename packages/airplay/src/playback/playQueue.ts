@@ -109,6 +109,7 @@ export class PlayQueueSession {
     #fetchesInFlight: number = 0;
     #fetchedBytes: number = 0;
     #itemUUID?: string;
+    #messageId: number = 0;
     #playing?: PlayingSnapshot;
     #startTimer?: NodeJS.Timeout;
     #state?: PlayQueueState;
@@ -200,6 +201,28 @@ export class PlayQueueSession {
     }
 
     /**
+     * Sets the rate; 0 pauses and 1 plays.
+     *
+     * @throws {PlaybackError} When playback ended or the receiver refuses.
+     */
+    async setRate(rate: number): Promise<void> {
+        this.#assertRunning();
+
+        await this.#check('setRate', await this.#send({type: 'setRate', rate}));
+    }
+
+    /**
+     * Jumps to a position in the item. Resolves when the receiver accepted the command, before it plays there.
+     *
+     * @throws {PlaybackError} When playback ended or the receiver refuses.
+     */
+    async seek(seconds: number): Promise<void> {
+        this.#assertRunning();
+
+        await this.#check('seek', await this.#send({type: 'seek', kind: 'request', messageID: ++this.#messageId, item: {uuid: this.#itemUUID}, time: toTime(seconds)}));
+    }
+
+    /**
      * Handles a play queue command from the receiver. Bound to the event stream's `playQueue` event.
      *
      * @param command - The decoded `params.data` of the request.
@@ -251,6 +274,12 @@ export class PlayQueueSession {
     /** Ends the session: stops listening, aborts open fetches and resolves {@link waitForEnd}. */
     close(): void {
         this.#settle();
+    }
+
+    #assertRunning(): void {
+        if (this.#settled) {
+            throw new PlaybackError('This playback has ended.');
+        }
     }
 
     async #setupStream(channelID: string): Promise<number | bigint | undefined> {
@@ -618,7 +647,7 @@ function buildItem(itemUUID: string, url: string, position: number): Record<stri
         uuid: itemUUID,
         'Content-Location': url,
         mediaType,
-        'Start-Position': {flags: 1, value: Math.round(position * 1000), epoch: 0, timescale: 1000}
+        'Start-Position': toTime(position)
     };
 
     if (mediaType === 'streaming') {
@@ -669,6 +698,11 @@ function requestHeaders(headers: unknown): Record<string, string> {
     }
 
     return result;
+}
+
+/** A CMTime dictionary in milliseconds. */
+function toTime(seconds: number): Record<string, number> {
+    return {flags: 1, value: Math.round(seconds * 1000), epoch: 0, timescale: 1000};
 }
 
 /** Reads a number or a CMTime dictionary (`value` / `timescale`) as seconds. */

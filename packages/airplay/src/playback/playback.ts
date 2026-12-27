@@ -137,6 +137,46 @@ export class UrlPlayback {
         }
     }
 
+    /** @throws {PlaybackError} When playback ended or the receiver refuses. */
+    async pause(): Promise<void> {
+        await this.#setRate(0);
+    }
+
+    /** @throws {PlaybackError} When playback ended or the receiver refuses. */
+    async resume(): Promise<void> {
+        await this.#setRate(1);
+    }
+
+    /**
+     * Jumps to a position in seconds. Resolves when the receiver accepted it, before it plays there.
+     *
+     * @throws {RangeError} When the position is negative or not a number.
+     * @throws {PlaybackError} When playback ended or the receiver refuses.
+     */
+    async seek(seconds: number): Promise<void> {
+        if (!Number.isFinite(seconds) || seconds < 0) {
+            throw new RangeError('The seek position is a number of seconds from 0.');
+        }
+
+        if (this.#playQueue) {
+            await this.#playQueue.seek(seconds);
+
+            return;
+        }
+
+        assertAccepted('seek', await this.#channels.control.scrub(seconds));
+    }
+
+    async #setRate(rate: number): Promise<void> {
+        if (this.#playQueue) {
+            await this.#playQueue.setRate(rate);
+
+            return;
+        }
+
+        assertAccepted(rate === 0 ? 'pause' : 'resume', await this.#channels.control.post(`/rate?value=${rate.toFixed(6)}`));
+    }
+
     async #waitForEnd(): Promise<void> {
         try {
             if (this.#playQueue) {
@@ -188,6 +228,12 @@ export class UrlPlayback {
 
             await waitFor(PLAYBACK_POLL_INTERVAL);
         }
+    }
+}
+
+function assertAccepted(name: string, response: Response): void {
+    if (!response.ok) {
+        throw new PlaybackError(`The receiver refused to ${name}: ${response.status}`);
     }
 }
 

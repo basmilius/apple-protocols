@@ -1,5 +1,5 @@
 import { dialog } from 'electron';
-import { type BufferedPlayback, Credentials, type MediaControl, type MediaPlayback, Receiver, type ReceiverCommand } from '@apple-protocols/devices';
+import { type BufferedPlayback, Credentials, type MediaControl, type MediaPlayback, Receiver, type ReceiverCommand, type UrlPlayback } from '@apple-protocols/devices';
 import type { AudioEngine, AudioSourceKind, AudioStatus, AudioTelemetry, PtpClockInfo } from '@shared/contract';
 import type { DiscoveredDevice } from '../../discovery';
 import { handle } from '../../ipc';
@@ -29,7 +29,7 @@ type AudioState = {
     error: string | null;
     built: BuiltSource | null;
     telemetry: NodeJS.Timeout | null;
-    urlPlayback: MediaPlayback | null;
+    urlPlayback: UrlPlayback | null;
     audioPlayback: MediaPlayback | null;
     engine: AudioEngine | null;
     lastCommand: string | null;
@@ -369,23 +369,28 @@ export function registerAudioChannels(context: ChannelContext): void {
         }
     };
 
-    const bufferedOf = (deviceId: string): BufferedPlayback => {
-        const playback = stateOf(deviceId).audioPlayback;
+    /** The playback that can pause and seek: a URL the device plays, or a buffered stream. */
+    const controllableOf = (deviceId: string): BufferedPlayback | UrlPlayback => {
+        const {audioPlayback, mode, urlPlayback} = stateOf(deviceId);
 
-        if (!isBuffered(playback)) {
-            throw new Error('No buffered stream runs on this device.');
+        if (mode === 'url' && urlPlayback) {
+            return urlPlayback;
         }
 
-        return playback;
+        if (!isBuffered(audioPlayback)) {
+            throw new Error('No URL or buffered stream plays on this device.');
+        }
+
+        return audioPlayback;
     };
 
     handle('audio:pause', async request => {
-        await bufferedOf(request.deviceId).pause();
+        await controllableOf(request.deviceId).pause();
         push(request.deviceId);
     });
 
     handle('audio:resume', async request => {
-        await bufferedOf(request.deviceId).resume();
+        await controllableOf(request.deviceId).resume();
         push(request.deviceId);
     });
 
@@ -394,7 +399,7 @@ export function registerAudioChannels(context: ChannelContext): void {
             throw new RangeError('The seek position is a number of seconds from 0.');
         }
 
-        await bufferedOf(request.deviceId).seek(request.seconds);
+        await controllableOf(request.deviceId).seek(request.seconds);
         push(request.deviceId);
     });
 

@@ -25,6 +25,8 @@ if (session.supportsUrlPlayback) {
 | --- | --- |
 | `getPlaybackInfo()` | `duration`, `position`, `rate`, `readyToPlay`, `error` and, in a play queue session, `state`. Empty when nothing plays, null when the receiver did not answer |
 | `ended` | Resolves when playback ends, then closes the connection. Rejects with `PlaybackError` when the receiver reports an error |
+| `pause()`, `resume()` | Set the rate to 0 and 1 |
+| `seek(seconds)` | Jumps to a position. Resolves when the receiver accepted it, before it plays there |
 | `stop()` | Stops playback and closes the connection |
 | `signal` | Aborts when the connection closes |
 

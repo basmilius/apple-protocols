@@ -226,7 +226,7 @@ A virtual extended game controller on an Apple TV, over Companion Link. A sessio
 
 | Member | Description |
 | --- | --- |
-| `playUrl(url: string, options: PlayUrlOptions = {}): Promise<MediaPlayback>` | Has the device fetch and play a URL. Wakes a sleeping Apple TV first, which takes about five seconds. Throws `UnavailableError` (`unsupported`) on a device that cannot, `PlaybackError` when it refuses the URL |
+| `playUrl(url: string, options: PlayUrlOptions = {}): Promise<UrlPlayback>` | Has the device fetch and play a URL. Wakes a sleeping Apple TV first, which takes about five seconds. Throws `UnavailableError` (`unsupported`) on a device that cannot, `PlaybackError` when it refuses the URL |
 | `streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<MediaPlayback>` | Streams audio to the device. Wakes a sleeping Apple TV first. With `mode: 'buffered'` (experimental) it resolves a `BufferedPlayback`, and throws `PlaybackError` when the AirPlay session is not on PTP or the device takes no ALAC at 44100 Hz for buffered audio |
 
 ### MediaPlayback
@@ -238,6 +238,17 @@ An interface, so `instanceof` does not work on it.
 | `kind: 'url' \| 'audio'` | |
 | `ended: Promise<void>` | Settles when playback ended; for a URL, watching starts at the first read |
 | `stop(): void` | Stops playback and closes its connection |
+
+### UrlPlayback
+
+`interface UrlPlayback extends MediaPlayback`. `playUrl()` resolves it. The position is in `device.nowPlaying`. Every method throws `PlaybackError` when playback ended or the device refuses.
+
+| Member | Description |
+| --- | --- |
+| `kind: 'url'` | |
+| `pause(): Promise<void>` | |
+| `resume(): Promise<void>` | |
+| `seek(seconds: number): Promise<void>` | Jumps to a position in seconds. Resolves when the device accepted it, before it plays there. Throws `RangeError` when the position is negative or not a number |
 
 ### BufferedPlayback
 

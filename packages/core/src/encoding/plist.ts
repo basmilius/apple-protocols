@@ -2,7 +2,9 @@
  * Binary plist parsing and serialization.
  * Apple's binary plist format is the body format of many Apple protocols.
  */
-export { serialize } from '@plist/binary.serialize';
+import { serialize as serializeBinary } from '@plist/binary.serialize';
+
+type SerializeInput = Parameters<typeof serializeBinary>[0];
 
 export type PlistValue =
     | null
@@ -24,6 +26,14 @@ const MAX_DEPTH = 256;
 
 /** Milliseconds between the Unix epoch and the Cocoa epoch (2001-01-01 GMT). */
 const COCOA_EPOCH = 978307200000;
+
+/**
+ * The 16-byte integer that stands in for a negative `bigint` during serialization: these high 8
+ * bytes, and the index of the value in the low 8.
+ */
+const PLACEHOLDER_HIGH = 0x7F3A9C51E6D2B804n;
+
+const INT64_MIN = -(1n << 63n);
 
 const UTF8 = new TextDecoder('utf-8');
 const UTF16_BE = new TextDecoder('utf-16be');
@@ -197,4 +207,116 @@ export function parse(buffer: ArrayBuffer): PlistValue {
     };
 
     return readObject(topObject, 0);
+}
+
+/**
+ * Serializes a value to a binary plist. A negative `bigint` goes out as a signed 8-byte integer,
+ * the form {@link parse} reads it from, so a 64-bit id a receiver sent goes back unchanged. A
+ * `bigint` from 2^63 goes out as 16 bytes.
+ *
+ * @throws {RangeError} When a `bigint` is below -2^63.
+ */
+export function serialize(value: SerializeInput): ArrayBufferLike {
+    const negatives: bigint[] = [];
+    const data = serializeBinary(withPlaceholders(value, negatives) as SerializeInput);
+
+    return negatives.length === 0 ? data : withSignedIntegers(new Uint8Array(data), negatives);
+}
+
+/** Replaces every negative `bigint` with a placeholder the serializer writes as 16 bytes. */
+function withPlaceholders(value: unknown, negatives: bigint[]): unknown {
+    if (typeof value === 'bigint') {
+        if (value >= 0n) {
+            return value;
+        }
+
+        if (value < INT64_MIN) {
+            throw new RangeError('A plist integer is at least -2^63.');
+        }
+
+        negatives.push(value);
+
+        return (PLACEHOLDER_HIGH << 64n) | BigInt(negatives.length - 1);
+    }
+
+    if (Array.isArray(value)) {
+        return value.map(entry => withPlaceholders(entry, negatives));
+    }
+
+    if (value !== null && typeof value === 'object' && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) {
+        return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withPlaceholders(entry, negatives)]));
+    }
+
+    return value;
+}
+
+/**
+ * Rewrites every placeholder object as the signed 8-byte integer it stands for, then moves the
+ * objects after it and rebuilds the offset table and the trailer.
+ */
+function withSignedIntegers(bytes: Uint8Array, negatives: readonly bigint[]): ArrayBuffer {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const trailer = bytes.byteLength - TRAILER_SIZE;
+    const offsetSize = bytes[trailer + 6];
+    const objectCount = Number(view.getBigUint64(trailer + 8));
+    const offsetTable = Number(view.getBigUint64(trailer + 24));
+
+    const offsetOf = (index: number): number => {
+        let offset = 0;
+
+        for (let i = 0; i < offsetSize; i++) {
+            offset = offset * 256 + bytes[offsetTable + index * offsetSize + i];
+        }
+
+        return offset;
+    };
+
+    // The serializer writes the objects in the order of their index, one after the other.
+    const objects: Uint8Array[] = [];
+
+    for (let index = 0; index < objectCount; index++) {
+        const object = bytes.subarray(offsetOf(index), index + 1 < objectCount ? offsetOf(index + 1) : offsetTable);
+        const objectView = new DataView(object.buffer, object.byteOffset, object.byteLength);
+
+        if (object.byteLength !== 17 || object[0] !== 0x14 || objectView.getBigUint64(1) !== PLACEHOLDER_HIGH) {
+            objects.push(object);
+
+            continue;
+        }
+
+        const integer = new Uint8Array(9);
+
+        integer[0] = 0x13;
+        new DataView(integer.buffer).setBigInt64(1, negatives[Number(objectView.getBigUint64(9))]);
+        objects.push(integer);
+    }
+
+    const offsets: number[] = [];
+    let position = HEADER.length;
+
+    for (const object of objects) {
+        offsets.push(position);
+        position += object.byteLength;
+    }
+
+    const newOffsetSize = position < 0x100 ? 1 : position < 0x10000 ? 2 : 4;
+    const output = new Uint8Array(position + objectCount * newOffsetSize + TRAILER_SIZE);
+    const outputView = new DataView(output.buffer);
+
+    output.set(bytes.subarray(0, HEADER.length));
+    objects.forEach((object, index) => output.set(object, offsets[index]));
+
+    offsets.forEach((offset, index) => {
+        for (let i = 0; i < newOffsetSize; i++) {
+            output[position + index * newOffsetSize + i] = (offset >>> (8 * (newOffsetSize - 1 - i))) & 0xFF;
+        }
+    });
+
+    const newTrailer = position + objectCount * newOffsetSize;
+
+    output.set(bytes.subarray(trailer), newTrailer);
+    output[newTrailer + 6] = newOffsetSize;
+    outputView.setBigUint64(newTrailer + 24, BigInt(position));
+
+    return output.buffer;
 }

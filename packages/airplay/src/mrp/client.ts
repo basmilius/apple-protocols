@@ -1,4 +1,4 @@
-import { DEFAULT_PLAYER_ID, Player, supportedRatesOf } from './player';
+import { DEFAULT_PLAYER_ID, findCommandInfo, Player, supportedRatesOf } from './player';
 import * as Proto from './proto';
 
 /**
@@ -248,7 +248,7 @@ export class Client {
         this.#defaultSupportedCommands = supportedCommands;
     }
 
-    /** Finds a command in the list of the active player first, then in the defaults. */
+    /** Finds a command in the list of the active player first, then in the defaults; see {@link findCommandInfo}. */
     findCommand(command: Proto.Command): Proto.CommandInfo | null {
         const playerCommand = this.activePlayer?.findCommand(command) ?? null;
 
@@ -256,7 +256,7 @@ export class Client {
             return playerCommand;
         }
 
-        return this.#defaultSupportedCommands.find(commandInfo => commandInfo.command === command) ?? null;
+        return findCommandInfo(this.#defaultSupportedCommands, command);
     }
 
     /** Whether {@link findCommand} finds the command and it is not disabled. */

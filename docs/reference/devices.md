@@ -302,7 +302,7 @@ Every method throws `UnavailableError` while AirPlay is down and `CommandRefused
 | `seek(seconds: number): Promise<void>` | Position from the start |
 | `setRepeat(mode: RepeatMode): Promise<void>` | |
 | `setShuffle(mode: ShuffleMode): Promise<void>` | |
-| `setRate(rate: number): Promise<void>` | 1 is normal speed |
+| `setRate(rate: number): Promise<void>` | 1 is normal speed. Throws `RangeError` for a speed that `nowPlaying.rates` leaves out |
 | `setSleepTimer(timer: SleepTimer): Promise<void>` | Pauses after a number of seconds, at `'endOfChapter'` or at `'endOfItem'`. Throws `RangeError` for seconds that are not positive. Not every app takes it; check `nowPlaying.supports('sleepTimer')` |
 | `cancelSleepTimer(): Promise<void>` | |
 | `setLanguage(option: LanguageOption): Promise<void>` | Plays the current item with this audio or subtitle track (EnableLanguageOption). Throws `RangeError` for the kind `unknown`. Check `nowPlaying.supports('language')` |
@@ -445,7 +445,7 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 | `Lyrics` | `{identifier: string; text: string \| null; available: boolean \| null; url: string \| null; catalogId: string \| null}` |
 | `VolumeMode` | `'absolute' \| 'relative' \| 'none'` |
 | `VolumeState` | `{level: number; muted: boolean; available: boolean; mode: VolumeMode}` |
-| `RemoteKey` | The 33 key names; see [Remote](/guide/remote#which-protocol-sends-the-key) |
+| `RemoteKey` | The 27 key names; see [Remote](/guide/remote#which-protocol-sends-the-key) |
 | `PressMode` | `'tap' \| 'double' \| 'hold'` |
 | `PressOptions` | `{mode?: PressMode; holdMs?: number}` |
 | `PowerState` | `'unknown' \| 'asleep' \| 'screensaver' \| 'awake' \| 'idle'` |

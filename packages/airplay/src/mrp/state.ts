@@ -161,6 +161,10 @@ export class MediaRemoteState extends EventEmitter<MediaRemoteStateEventMap> {
     }
 
     #clients: Record<string, Client>;
+
+    /** Whether the receiver named its now-playing client; until then the now-playing player names it. */
+    #isClientAnnounced: boolean;
+
     #keyboardAttributes: Proto.TextEditingAttributes | null;
     #keyboardState: Proto.KeyboardState_Enum;
     #nowPlayingClientBundleIdentifier: string | null;
@@ -245,6 +249,7 @@ export class MediaRemoteState extends EventEmitter<MediaRemoteStateEventMap> {
      */
     clear(): void {
         this.#clients = {};
+        this.#isClientAnnounced = false;
         this.#keyboardAttributes = null;
         this.#keyboardState = Proto.KeyboardState_Enum.Unknown;
         this.#nowPlayingClientBundleIdentifier = null;
@@ -325,6 +330,7 @@ export class MediaRemoteState extends EventEmitter<MediaRemoteStateEventMap> {
 
     #onSetNowPlayingClient(message: Proto.SetNowPlayingClientMessage): void {
         const oldBundleId = this.#nowPlayingClientBundleIdentifier;
+        this.#isClientAnnounced = true;
         this.#nowPlayingClientBundleIdentifier = message.client?.bundleIdentifier ?? null;
 
         if (message.client?.bundleIdentifier && message.client?.displayName) {
@@ -345,7 +351,14 @@ export class MediaRemoteState extends EventEmitter<MediaRemoteStateEventMap> {
             client.getOrCreatePlayer(message.playerPath.player.identifier, message.playerPath.player.displayName);
             client.setActivePlayer(message.playerPath.player.identifier);
 
-            if (oldActiveId !== message.playerPath.player.identifier) {
+            const oldBundleId = this.#nowPlayingClientBundleIdentifier;
+
+            // Some tvOS versions leave out SET_NOW_PLAYING_CLIENT on a new connection.
+            if (!this.#isClientAnnounced) {
+                this.#nowPlayingClientBundleIdentifier = message.playerPath.client.bundleIdentifier;
+            }
+
+            if (oldActiveId !== message.playerPath.player.identifier || oldBundleId !== this.#nowPlayingClientBundleIdentifier) {
                 this.#emitActivePlayerChanged();
             }
         }

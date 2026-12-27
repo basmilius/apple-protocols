@@ -7,9 +7,22 @@ const COCOA_EPOCH_OFFSET = 978307200;
 /** The player the receiver reports when no specific player is active. */
 const DEFAULT_PLAYER_ID = 'MediaRemote-DefaultPlayer';
 
+const ARTWORK_SERVER = 'https://is1-ssl.mzstatic.com/image/thumb';
+
+/** The path of an image on the artwork server, without the server, the size or the URL scheme. */
+const ARTWORK_PATH = /^[\w.-]+\/v4\/[\w./-]+\.\w+$/;
+
 /** The artwork CDN serves HEIC by default, which most browsers cannot show; a `.jpg` extension makes it return JPEG. */
 function convertArtworkUrl(url: string): string {
     return url.replace(/\.heic(\b|$)/gi, '.jpg');
+}
+
+/**
+ * Turns an artwork identifier into a URL template. A HomePod can send only the path of the image,
+ * such as `Music115/v4/ab/cd/cover.jpg`, without the server and the size.
+ */
+function artworkTemplate(identifier: string): string {
+    return ARTWORK_PATH.test(identifier) ? `${ARTWORK_SERVER}/${identifier}/{w}x{h}{c}.{f}` : identifier;
 }
 
 /**
@@ -90,6 +103,16 @@ export function supportedRatesOf(info: Proto.CommandInfo | null): number[] {
         .map(rate => Math.round(rate * 10000) / 10000);
 
     return [...new Set(rates)].sort((a, b) => a - b);
+}
+
+/**
+ * Finds a command in a list. An app can list a command twice, with one entry disabled; an enabled
+ * entry then wins.
+ */
+export function findCommandInfo(commands: readonly Proto.CommandInfo[], command: Proto.Command): Proto.CommandInfo | null {
+    const entries = commands.filter(info => info.command === command);
+
+    return entries.find(info => info.enabled !== false) ?? entries[0] ?? null;
 }
 
 export { DEFAULT_PLAYER_ID };
@@ -186,7 +209,8 @@ export class Player {
 
     /** The duration of the current item in seconds. */
     get duration(): number {
-        return this.#nowPlayingInfo?.duration || this.currentItemMetadata?.duration || 0;
+        // A receiver reports an infinite duration for live radio.
+        return [this.#nowPlayingInfo?.duration, this.currentItemMetadata?.duration].find(duration => Number.isFinite(duration) && duration !== 0) ?? 0;
     }
 
     /** The playback rate, where 1 is normal speed, 0 is paused and 2 is double speed. */
@@ -257,7 +281,7 @@ export class Player {
         const metadataValid = Number.isFinite(metadata?.elapsedTime) && Number.isFinite(metadata?.elapsedTimeTimestamp) && metadata.elapsedTimeTimestamp !== 0;
 
         if (!infoValid && !metadataValid) {
-            return info?.elapsedTime || metadata?.elapsedTime || 0;
+            return [info?.elapsedTime, metadata?.elapsedTime].find(elapsed => Number.isFinite(elapsed) && elapsed !== 0) ?? 0;
         }
 
         // After a track change or a seek, metadata can carry the newer timestamp of the two.
@@ -316,8 +340,8 @@ export class Player {
      * The artwork URL of the current item, from the metadata `artworkURL`, the remote artworks or
      * the artwork identifier as a URL template, in that order.
      *
-     * @param width - In pixels; only a template uses it.
-     * @param height - In pixels; -1 keeps the aspect ratio.
+     * @param width - The width of the box the image fits in, in pixels; only a template uses it.
+     * @param height - The height of that box; -1 takes the width. The image keeps its aspect ratio.
      */
     artworkUrl(width: number = 600, height: number = -1): string | null {
         const metadata = this.currentItemMetadata;
@@ -336,9 +360,13 @@ export class Player {
             return null;
         }
 
-        const url = metadata.artworkIdentifier
-            .replace('{w}', String(width < 1 ? 999999 : width))
-            .replace('{h}', String(height < 1 ? 999999 : height))
+        // The image server refuses a size above 10000, so a missing side takes the other one.
+        const boxWidth = width >= 1 ? width : height >= 1 ? height : 600;
+        const boxHeight = height >= 1 ? height : boxWidth;
+
+        const url = artworkTemplate(metadata.artworkIdentifier)
+            .replace('{w}', String(boxWidth))
+            .replace('{h}', String(boxHeight))
             .replace('{c}', 'bb')
             .replace('{f}', 'jpg');
 
@@ -406,7 +434,7 @@ export class Player {
     }
 
     findCommand(command: Proto.Command): Proto.CommandInfo | null {
-        return this.#supportedCommands.find(commandInfo => commandInfo.command === command) ?? null;
+        return findCommandInfo(this.#supportedCommands, command);
     }
 
     /** Whether the command is in the list and not disabled. */

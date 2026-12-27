@@ -44,6 +44,7 @@ export interface PlaybackControl {
      * Changes the playback speed.
      *
      * @param rate - The speed, where 1 is normal.
+     * @throws {RangeError} When the app lists its speeds in `nowPlaying.rates` and this is none of them.
      */
     setRate(rate: number): Promise<void>;
 
@@ -133,6 +134,13 @@ export class PlaybackController implements PlaybackControl {
     }
 
     async setRate(rate: number): Promise<void> {
+        const rates = this.#remote()?.state.nowPlayingClient?.supportedRates ?? [];
+
+        // Rate 0 pauses, and an app that lists no rates may still take one.
+        if (rate !== 0 && rates.length > 0 && !rates.some(supported => Math.abs(supported - rate) < 0.001)) {
+            throw new RangeError(`The app plays at ${rates.join(', ')}, not at ${rate}.`);
+        }
+
         await this.#send(commands => commands.changePlaybackRate(rate));
     }
 

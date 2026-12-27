@@ -101,9 +101,11 @@ The sender writes frames. The receiver writes nothing back and only acknowledges
 | 8 | Media time value, signed 64-bit big-endian |
 | 4 | Media timescale, 44100 |
 | 3 | Sequence number, 24-bit big-endian, one more per frame |
-| n | Encrypted: the extension list (a varint 0 when empty) and the audio packet |
+| n | Encrypted: the extension list and the audio packet |
 | 16 | Poly1305 tag |
 | 8 | Nonce counter, 64-bit little-endian, from 0, one more per frame |
+
+An extension is a varint type, a varint length and the value. Type 0 closes the list and has no length, so an empty list is one zero byte. Type 2 holds the audio format as the index of its `audioFormat` bit: `02 01 12 00` for 16-bit ALAC, `02 01 13 00` for 24-bit ALAC. An Apple receiver reads the format of a frame from this extension alone. The stream sends it with every frame.
 
 The cipher is ChaCha20-Poly1305 with `shk` as the key. The 12-byte nonce is four zero bytes and the counter, as for realtime RTP. The 12 bytes of media time are the additional data; the sequence number is not, so a sender can renumber a frame without encrypting it again. The media time of the next frame is that of the previous one plus its frames: 352 for our ALAC packets, 1024 for the AAC the Mac sends.
 

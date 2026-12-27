@@ -31,8 +31,8 @@ const PLAYOUT_MARGIN = 500;
 /** Bytes in front of the encrypted part of a frame: the length, the media time and the sequence number. */
 const HEADER_LENGTH = 19;
 
-/** The empty extension list: a varint 0. */
-const NO_EXTENSIONS = Buffer.from([0x00]);
+/** The extension that names the format of a frame, as the index of its `audioFormat` bit. */
+const EXTENSION_AUDIO_FORMAT = 0x02;
 
 /** Bytes behind the encrypted part: the Poly1305 tag and the 8-byte nonce counter. */
 const TRAILER_LENGTH = 24;
@@ -140,6 +140,13 @@ export class BufferedAudioStream {
     readonly #clientId?: string;
     readonly #context: Context;
     readonly #control: ControlChannel;
+
+    /**
+     * The extension list before every packet: type, length and value, closed by a zero. An Apple
+     * receiver reads the format from it alone and drops a frame without it, with no sign to the sender.
+     */
+    readonly #extensions: Buffer;
+
     readonly #format: AudioStreamFormat;
     readonly #ptp: PtpClockLink;
     readonly #key: Buffer = randomBytes(32);
@@ -168,6 +175,7 @@ export class BufferedAudioStream {
         this.#clientId = target.clientId;
         this.#context = target.context;
         this.#control = target.control;
+        this.#extensions = Buffer.from([EXTENSION_AUDIO_FORMAT, 1, bitIndex(target.format.audioFormat), 0]);
         this.#format = target.format;
         this.#ptp = target.ptp;
     }
@@ -484,7 +492,7 @@ export class BufferedAudioStream {
     #encodeFrame(payload: Buffer): Buffer {
         const header = Buffer.alloc(HEADER_LENGTH);
 
-        header.writeUInt32BE(HEADER_LENGTH + NO_EXTENSIONS.length + payload.length + TRAILER_LENGTH, 0);
+        header.writeUInt32BE(HEADER_LENGTH + this.#extensions.length + payload.length + TRAILER_LENGTH, 0);
         header.writeBigInt64BE(BigInt(this.#mediaNext), 4);
         header.writeUInt32BE(AUDIO_SAMPLE_RATE, 12);
         header.writeUIntBE(this.#seqNext, 16, 3);
@@ -494,7 +502,7 @@ export class BufferedAudioStream {
 
         nonce.writeBigUInt64LE(this.#counter++, 4);
 
-        const {ciphertext, authTag} = ChaCha20.encrypt(this.#key, nonce, header.subarray(4, 16), Buffer.concat([NO_EXTENSIONS, payload]));
+        const {ciphertext, authTag} = ChaCha20.encrypt(this.#key, nonce, header.subarray(4, 16), Buffer.concat([this.#extensions, payload]));
 
         return Buffer.concat([header, ciphertext, authTag, nonce.subarray(4)]);
     }

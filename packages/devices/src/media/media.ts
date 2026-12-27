@@ -2,6 +2,7 @@ import type { AirPlaySession, AudioSource, BufferedAudioPlayback } from '@apple-
 import { ConnectionClosedError } from '@apple-protocols/core';
 import { requireSession, UnavailableError } from '../errors';
 import { claimAudio, releaseAudio } from './claim';
+import { prepareMedia } from './prepare';
 import type { PlayUrlOptions, StreamAudioOptions } from '../types';
 
 /** The volume in dB of a new audio stream without a `volume` option; it would start silent otherwise. */
@@ -144,14 +145,11 @@ export interface MediaControl {
 }
 
 export class MediaController implements MediaControl {
-    readonly #prepareUrl: (signal: AbortSignal) => Promise<void>;
     readonly #session: () => AirPlaySession | undefined;
     #audio?: Running;
     #url?: Running;
 
-    /** @param prepareUrl - Runs before each URL playback, for example to wake the device. */
-    constructor(session: () => AirPlaySession | undefined, prepareUrl: (signal: AbortSignal) => Promise<void>) {
-        this.#prepareUrl = prepareUrl;
+    constructor(session: () => AirPlaySession | undefined) {
         this.#session = session;
     }
 
@@ -174,7 +172,7 @@ export class MediaController implements MediaControl {
 
         this.#url = running;
 
-        await this.#prepareUrl(signal);
+        await prepareMedia(this, signal);
 
         const playback = await requireSession(this.#session(), 'playUrl').playUrl(url, {position: options.position ?? 0, signal});
 
@@ -208,7 +206,8 @@ export class MediaController implements MediaControl {
     streamAudio(source: AudioSource, options: StreamAudioOptions & {readonly mode: 'buffered'}): Promise<BufferedPlayback>;
     streamAudio(source: AudioSource, options?: StreamAudioOptions): Promise<MediaPlayback>;
     async streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<MediaPlayback> {
-        const session = requireSession(this.#session(), 'streamAudio');
+        requireSession(this.#session(), 'streamAudio');
+
         const running: Running = {abort: new AbortController()};
         const signal = options.signal ? AbortSignal.any([running.abort.signal, options.signal]) : running.abort.signal;
         const volumeDb = options.volume === undefined ? DEFAULT_VOLUME_DB : toDecibels(options.volume);
@@ -222,7 +221,9 @@ export class MediaController implements MediaControl {
         claimAudio(this, stop);
         this.#audio = running;
 
-        const playback = await session.streamAudio(source, {volumeDb, redundancy: options.redundancy, signal, mode: options.mode, clientId: options.clientId});
+        await prepareMedia(this, signal);
+
+        const playback = await requireSession(this.#session(), 'streamAudio').streamAudio(source, {volumeDb, redundancy: options.redundancy, signal, mode: options.mode, clientId: options.clientId});
 
         if (this.#audio !== running) {
             playback.stop();

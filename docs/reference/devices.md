@@ -85,7 +85,7 @@ An audio receiver such as a speaker, a TV or an AirPort Express. Each stream ope
 
 `streamAudioGroup(source: AudioSource, devices: readonly GroupDevice[], options: StreamAudioGroupOptions = {}): Promise<GroupPlayback>`
 
-Streams one source to several devices in sync. An `AppleDevice` uses its live AirPlay session, and a `Receiver` uses a connection the group opens with timing of its own. It resolves once at least one device plays. A device that failed to join is reported through `memberEnded` right after. A member that starts a stream of its own (`media.streamAudio()` or `Receiver.streamAudio()`) leaves the group, and joining a group stops the device's own stream.
+Streams one source to several devices in sync. An `AppleDevice` uses its live AirPlay session, and a `Receiver` uses a connection the group opens with timing of its own. A sleeping Apple TV wakes first. It resolves once at least one device plays. A device that failed to join is reported through `memberEnded` right after. A member that starts a stream of its own (`media.streamAudio()` or `Receiver.streamAudio()`) leaves the group, and joining a group stops the device's own stream.
 
 It throws `UnavailableError` when no device can join because AirPlay is down, the receiver streams over RAOP, or there is no timing. It throws `SetupError` when the list is empty or holds a device twice.
 
@@ -226,7 +226,7 @@ A virtual extended game controller on an Apple TV, over Companion Link. A sessio
 | Member | Description |
 | --- | --- |
 | `playUrl(url: string, options: PlayUrlOptions = {}): Promise<MediaPlayback>` | Has the device fetch and play a URL. Wakes a sleeping Apple TV first, which takes about five seconds. Throws `UnavailableError` (`unsupported`) on a device that cannot, `PlaybackError` when it refuses the URL |
-| `streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<MediaPlayback>` | Streams audio to the device. With `mode: 'buffered'` (experimental) it resolves a `BufferedPlayback`, and throws `PlaybackError` when the AirPlay session is not on PTP or the device takes no ALAC at 44100 Hz for buffered audio |
+| `streamAudio(source: AudioSource, options: StreamAudioOptions = {}): Promise<MediaPlayback>` | Streams audio to the device. Wakes a sleeping Apple TV first. With `mode: 'buffered'` (experimental) it resolves a `BufferedPlayback`, and throws `PlaybackError` when the AirPlay session is not on PTP or the device takes no ALAC at 44100 Hz for buffered audio |
 
 ### MediaPlayback
 

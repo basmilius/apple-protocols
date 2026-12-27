@@ -36,7 +36,7 @@ const playback = await pod.media.streamAudio(source, {volume: 0.4});
 await playback.ended;
 ```
 
-`streamAudio(source, options?)` resolves once the stream is set up. `volume` is 0 to 1, like device volume, and becomes the stream volume in decibels (`20 * log10(volume)`, -144 for 0). Without it the stream starts at -20 dB. `signal` cancels the setup or ends the stream. `redundancy` (0 to 7, off by default) sends that many earlier packets again after each new one, for a network that drops packets in bursts; see [Redundancy](/protocols/airplay-media#redundancy).
+`streamAudio(source, options?)` resolves once the stream is set up. As with `playUrl()`, a sleeping Apple TV wakes first. `volume` is 0 to 1, like device volume, and becomes the stream volume in decibels (`20 * log10(volume)`, -144 for 0). Without it the stream starts at -20 dB. `signal` cancels the setup or ends the stream. `redundancy` (0 to 7, off by default) sends that many earlier packets again after each new one, for a network that drops packets in bursts; see [Redundancy](/protocols/airplay-media#redundancy).
 
 The stream volume belongs to that stream. `device.volume` stays the volume of the device.
 

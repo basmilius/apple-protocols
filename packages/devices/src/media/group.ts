@@ -6,6 +6,7 @@ import { openReceiverGroupSession, Receiver } from '../device/receiver';
 import { requireSession, UnavailableError } from '../errors';
 import { claimAudio, releaseAudio } from './claim';
 import { DEFAULT_VOLUME_DB, type MediaPlayback, toDecibels } from './media';
+import { prepareMedia } from './prepare';
 
 /** A device that can be a member of a group stream. */
 export type GroupDevice = AppleDevice | Receiver;
@@ -254,6 +255,9 @@ class AudioGroup extends EventEmitter<GroupPlaybackEventMap> implements GroupPla
             session = opened.session;
             close = opened.close;
         } else {
+            requireSession(device.sessions.airplay, 'streamAudioGroup');
+            await prepareMedia(device.media, this.#controller.signal);
+
             session = requireSession(device.sessions.airplay, 'streamAudioGroup');
         }
 

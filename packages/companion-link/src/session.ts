@@ -410,8 +410,11 @@ export class CompanionLinkSession extends EventEmitter<EventMap> {
         const peerSid = sessionStart._c?._sid;
         const peerSidValue: unknown = typeof peerSid?.valueOf === 'function' ? peerSid.valueOf() : undefined;
 
-        if (typeof peerSidValue === 'number' && Number.isInteger(peerSidValue) && peerSidValue >= -0x80000000 && peerSidValue <= 0xffffffff) {
+        // A peer id of 0 means the device did not start the session; it then has no id to stop.
+        if (typeof peerSidValue === 'number' && Number.isInteger(peerSidValue) && peerSidValue !== 0 && peerSidValue >= -0x80000000 && peerSidValue <= 0xffffffff) {
             this.#sessionId = (BigInt(peerSidValue >>> 0) << 32n) | BigInt(localSid);
+        } else {
+            this.#context.logger.warn('[companion-link]', `The session start reply holds no usable session id (${String(peerSidValue)}); the session closes without _sessionStop.`);
         }
 
         // Buttons and touch keep the `_hidC` and `_hidT` ids on every version; text input follows the version.

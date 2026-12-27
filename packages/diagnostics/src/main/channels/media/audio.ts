@@ -260,6 +260,10 @@ export function registerAudioChannels(context: ChannelContext): void {
             throw new RangeError('The engine is realtime or buffered.');
         }
 
+        if (request.clientId !== undefined && (typeof request.clientId !== 'string' || request.clientId.length > 255)) {
+            throw new RangeError('The client ID is a bundle identifier of at most 255 characters.');
+        }
+
         const discovered = discoveredOf(request.deviceId);
         const state = stateOf(request.deviceId);
 
@@ -308,7 +312,7 @@ export function registerAudioChannels(context: ChannelContext): void {
 
         push(request.deviceId);
 
-        const running = (receiver ?? mediaOf(request.deviceId)).streamAudio(built.source, {volume: fractionOf(volumeDb), redundancy: request.redundancy, mode: state.engine}).then(playback => {
+        const running = (receiver ?? mediaOf(request.deviceId)).streamAudio(built.source, {volume: fractionOf(volumeDb), redundancy: request.redundancy, mode: state.engine, clientId: request.clientId || undefined}).then(playback => {
             if (state.generation === generation) {
                 state.audioPlayback = playback;
             }

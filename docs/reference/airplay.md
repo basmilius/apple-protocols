@@ -253,7 +253,7 @@ The IEEE 1588 (PTP) node of a process. It owns the two PTP sockets on UDP 319 an
 | `RemoteControlOptions` | `{subscribe?(data: DataChannel): void}` |
 | `PlayUrlOptions` | `{position?: number; signal?: AbortSignal}` |
 | `StreamAudioMode` | `'realtime' \| 'buffered'` |
-| `StreamAudioOptions` | `{volumeDb?: number; redundancy?: number; mode?: StreamAudioMode; signal?: AbortSignal}`. `redundancy` (0 to 7, 0 when omitted) is how many earlier packets go out again after each new packet; SETUP announces it as `redundantAudio` and the receiver then sends no NACKs. Another value throws a `RangeError`. A buffered stream ignores it. `mode` is `realtime` when omitted |
+| `StreamAudioOptions` | `{volumeDb?: number; redundancy?: number; mode?: StreamAudioMode; clientId?: string; signal?: AbortSignal}`. `redundancy` (0 to 7, 0 when omitted) is how many earlier packets go out again after each new packet; SETUP announces it as `redundantAudio` and the receiver then sends no NACKs. Another value throws a `RangeError`. A buffered stream ignores it. `mode` is `realtime` when omitted. `clientId` is the bundle identifier of the app the audio comes from; a buffered stream names it as `clientID` in its SETUP, a realtime stream ignores it |
 | `BufferedAudioStats` | `{packetsSent; totalBytesSent; bufferedSeconds}`; `bufferedSeconds` is the audio the receiver holds ahead of its play position |
 | `GroupAudioMemberOptions` | `{session: AirPlaySession; volumeDb?: number}`; -20 dB when `volumeDb` is omitted |
 | `GroupAudioOptions` | `{redundancy?: number; signal?: AbortSignal}`; `redundancy` holds for every member, as in `StreamAudioOptions`. The signal stops the group |

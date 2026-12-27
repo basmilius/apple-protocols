@@ -257,6 +257,7 @@ export class Receiver {
                 volumeDb: options.volume === undefined ? DEFAULT_VOLUME_DB : toDecibels(options.volume),
                 redundancy: options.redundancy,
                 mode: options.mode,
+                clientId: options.clientId,
                 signal
             });
 

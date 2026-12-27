@@ -28,6 +28,7 @@ export function AudioPanel({deviceId}: PanelProps) {
     const [muted, setMuted] = useState(false);
     const [redundancy, setRedundancy] = useState(0);
     const [engine, setEngine] = useState<AudioEngine>('realtime');
+    const [clientId, setClientId] = useState('');
     const [seekTo, setSeekTo] = useState(0);
     const action = useAsyncAction();
 
@@ -114,12 +115,15 @@ export function AudioPanel({deviceId}: PanelProps) {
                                             ]}
                                         />
                                     </ControlRow>
+                                    <ControlRow label="Client ID" icon={ICONS.identifier} hint="Buffered only. The stream SETUP names this bundle identifier as clientID, as a native sender does for the app that plays (the Music app sends com.apple.Music). Leave it empty to send no clientID.">
+                                        <TextInput label="Client ID" mono className="h-7 min-w-0 flex-1" placeholder="com.apple.Music" value={clientId} disabled={playing || engine !== 'buffered'} onChange={event => setClientId(event.target.value.trim())}/>
+                                    </ControlRow>
                                 </Card.Body>
                             </Card.Root>
                         </CardGrid>
 
                         <div className="flex flex-wrap items-center gap-2">
-                            <Button variant="primary" size="sm" disabled={!canStream || playing || action.busy} onClick={() => void action.run(() => invoke('audio:stream', {deviceId, source, volumeDb: muted ? MUTED_DB : volumeDb, redundancy, engine}))}>
+                            <Button variant="primary" size="sm" disabled={!canStream || playing || action.busy} onClick={() => void action.run(() => invoke('audio:stream', {deviceId, source, volumeDb: muted ? MUTED_DB : volumeDb, redundancy, engine, clientId: engine === 'buffered' && clientId ? clientId : undefined}))}>
                                 <Icon icon={ICONS.audio} size={14}/>
                                 Start stream
                             </Button>

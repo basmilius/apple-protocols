@@ -111,6 +111,13 @@ export type StreamAudioOptions = {
      */
     readonly mode?: StreamAudioMode;
 
+    /**
+     * The bundle identifier of the app the audio comes from, such as `com.apple.Music`. A buffered
+     * stream names it as `clientID` in its SETUP, as a native sender does when it knows the app;
+     * without it the key stays out. A realtime stream ignores it.
+     */
+    readonly clientId?: string;
+
     /** Cancels the setup, or ends the stream, when aborted. */
     readonly signal?: AbortSignal;
 };

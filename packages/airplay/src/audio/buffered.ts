@@ -53,6 +53,9 @@ export type BufferedAudioStreamTarget = {
 
     readonly format: AudioStreamFormat;
     readonly ptp: PtpClockLink;
+
+    /** The bundle identifier the stream SETUP names as `clientID`; the key stays out without it. */
+    readonly clientId?: string;
 };
 
 /** Counters of a buffered stream. */
@@ -134,6 +137,7 @@ export class BufferedAudioStream {
     }
 
     readonly #address: string;
+    readonly #clientId?: string;
     readonly #context: Context;
     readonly #control: ControlChannel;
     readonly #format: AudioStreamFormat;
@@ -152,12 +156,16 @@ export class BufferedAudioStream {
     #seqNext: number = randomInt32() & 0x7FFFFF;
     #socket?: Socket;
     #sourceBase: {media: number; seconds: number} = {media: this.#mediaNext, seconds: 0};
-    #streamId: number = 0;
+
+    /** As the receiver sent it: an Apple receiver sends a 64-bit id, which only a `bigint` holds. */
+    #streamId: number | bigint = 0;
+
     #totalBytesSent: number = 0;
     #wake?: () => void;
 
     constructor(target: BufferedAudioStreamTarget) {
         this.#address = target.address;
+        this.#clientId = target.clientId;
         this.#context = target.context;
         this.#control = target.control;
         this.#format = target.format;
@@ -182,6 +190,7 @@ export class BufferedAudioStream {
                 audioFormat: this.#format.audioFormat,
                 audioFormatIndex: Math.log2(this.#format.audioFormat),
                 audioMode: 'default',
+                ...(this.#clientId ? {clientID: this.#clientId} : {}),
                 ct: this.#format.compressionType,
                 isMedia: true,
                 shk: toArrayBuffer(this.#key),
@@ -211,7 +220,7 @@ export class BufferedAudioStream {
         }
 
         this.#port = port;
-        this.#streamId = Number(stream.streamID ?? 0);
+        this.#streamId = typeof stream.streamID === 'bigint' || typeof stream.streamID === 'number' ? stream.streamID : 0;
         this.#context.logger.info('[audio]', `Buffered stream ${this.#streamId} on port ${port}, receiver buffer ${stream.audioBufferSize ?? '?'} bytes`);
 
         // An Apple receiver builds the ALAC cookie itself from the format and answers 501; a Sonos takes it.
@@ -290,7 +299,8 @@ export class BufferedAudioStream {
                 return;
             }
 
-            this.#pausedMedia = this.#playhead();
+            // SETRATE takes a whole media time; the play position runs between two samples.
+            this.#pausedMedia = Math.floor(this.#playhead());
             this.#anchor = undefined;
             this.#pendingStart = undefined;
 
@@ -524,10 +534,14 @@ export class BufferedAudioStream {
     /**
      * SETRATE at rate 1 from media time `media`. The receiver answers with the network time on its
      * PTP clock at which that media time renders; the stream follows that clock through its PTP
-     * timeline to know the play position.
+     * timeline to know the play position. It waits until the timeline follows the receiver's
+     * clock, as a realtime stream does before its anchor, so the answer can be read.
      */
     async #start(media: number): Promise<void> {
         this.#pendingStart = undefined;
+
+        await this.#ptp.settled();
+        this.#checkOpen('Audio stream cancelled.');
 
         const response = await this.#expectOk(this.#control.setRate(this.#path, {
             rate: 1,
@@ -555,9 +569,16 @@ export class BufferedAudioStream {
 
         const timeline = this.#ptp.timeline;
         const timelineId = BigInt.asUintN(64, BigInt(body.networkTimeTimelineID ?? 0));
+        const followed = timeline.grandmasterIdentity.readBigUInt64BE(0);
 
-        if (!timeline.isReady || timelineId !== timeline.grandmasterIdentity.readBigUInt64BE(0)) {
-            this.#context.logger.warn('[audio]', `The anchor is on clock ${timelineId.toString(16)}, which this sender does not follow; counting from now.`);
+        if (!timeline.isReady) {
+            this.#context.logger.warn('[audio]', `The anchor is on clock ${timelineId.toString(16)}, but the PTP timeline has no offset yet; counting from now.`);
+
+            return now;
+        }
+
+        if (timelineId !== followed) {
+            this.#context.logger.warn('[audio]', `The anchor is on clock ${timelineId.toString(16)}, while this sender follows ${followed.toString(16)}; counting from now.`);
 
             return now;
         }

@@ -55,6 +55,9 @@ export type StreamRequest = {
 
     /** How the stream travels; `realtime` when omitted. `buffered` is experimental and needs PTP. */
     readonly engine?: AudioEngine;
+
+    /** The `clientID` a buffered stream names in its SETUP, such as `com.apple.Music`; left out when omitted. */
+    readonly clientId?: string;
 };
 
 /** `realtime` RTP over UDP (type 96) or a `buffered` stream over TCP (type 103). */

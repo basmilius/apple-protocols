@@ -58,6 +58,8 @@ timing.close();
 | --- | --- |
 | `volumeDb` | Stream volume, -144 (silent) to 0. A fresh audio session starts silent, so -20 when omitted |
 | `redundancy` | Earlier packets sent again after each new packet, 0 to 7; 0 when omitted. See [Redundancy](#redundancy) |
+| `mode` | `realtime` (default) or `buffered`. See [Buffered audio streams](#buffered-audio-streams) |
+| `clientId` | Bundle identifier of the app the audio comes from, such as `com.apple.Music`. A buffered stream names it as `clientID` in its SETUP; a realtime stream ignores it |
 | `signal` | Cancels the setup or ends the stream |
 
 | Member | Meaning |
@@ -76,7 +78,7 @@ timing.close();
 | Step | Request | Body | Answer |
 | --- | --- | --- | --- |
 | 1 | Session `SETUP`, `RECORD`, `SETPEERS`, `SET_PARAMETER volume` | As for a realtime stream, with PTP timing | |
-| 2 | Stream `SETUP` | `type: 103`, `ct: 2` (ALAC), `audioFormat` and `audioFormatIndex` of the chosen format (`0x40000` and 18 for 16 bits, `0x80000` and 19 for 24 bits), `spf: 352`, `shk` (32 random bytes), `streamConnectionID`, `streamConnections.streamConnectionTypeAPAP.streamConnectionKeyUseStreamEncryptionKey: true`, `supportsDynamicStreamID: true`, `audioMode: default`, `isMedia: true`. No `sr`, `controlPort` or latency | `streamID`, `audioBufferSize` and the port in `streamConnections.streamConnectionTypeAPAP.streamConnectionKeyPort` |
+| 2 | Stream `SETUP` | `type: 103`, `ct: 2` (ALAC), `audioFormat` and `audioFormatIndex` of the chosen format (`0x40000` and 18 for 16 bits, `0x80000` and 19 for 24 bits), `spf: 352`, `shk` (32 random bytes), `streamConnectionID`, `streamConnections.streamConnectionTypeAPAP.streamConnectionKeyUseStreamEncryptionKey: true`, `supportsDynamicStreamID: true`, `audioMode: default`, `isMedia: true`, and `clientID` when the `clientId` option names an app. No `sr`, `controlPort` or latency | `streamID`, `audioBufferSize` and the port in `streamConnections.streamConnectionTypeAPAP.streamConnectionKeyPort` |
 | 3 | `SETMAGICCOOKIE` | `magicCookie` (the 24-byte ALACSpecificConfig: 352 frames, 16 or 24 bits, 40/10/14, 2 channels, 255, maximum frame bytes and average bit rate 0, 44100 Hz) and a random `magicCookieID` | |
 | 4 | `POST /audioMode` | `{audioMode: default}` | |
 | 5 | TCP connect to the port of step 2, then a second of audio | | |
@@ -85,7 +87,9 @@ timing.close();
 | 8 | `FLUSHBUFFERED` | `flushUntilSeq`, `flushUntilMediaTimeValue`, `flushUntilMediaTimeScale` to seek | |
 | 9 | `TEARDOWN` | `{streams: [{streamID, type: 103}]}`, then the session `TEARDOWN` | |
 
-With one receiver the receiver picks the anchor: `SETRATE` names the media time to start from, and the answer names the network time it renders that media time at. `networkTimeTimelineID` is the clock identity of the grandmaster, and `networkTimeSecs` with `networkTimeFrac` (a 64-bit fraction) is a time on that clock. The stream follows that clock through its `PtpNode` to know the play position. Resuming sends `SETRATE` again from the held media time. A seek pauses, drops everything sent so far with `FLUSHBUFFERED` up to the next sequence number and media time, reads the source from the new position under that number and time, and sends `SETRATE` again when the stream was playing. The receiver discards a packet with a lower sequence number than `flushUntilSeq`.
+`streamID` goes back as the receiver sent it. An Apple receiver sends a 64-bit id, often negative as a signed 8-byte integer; `Plist.parse` reads it as a `bigint` and `Plist.serialize` writes it as the same signed 8 bytes. `mediaTimeValue` is a whole number, also after a pause.
+
+With one receiver the receiver picks the anchor: `SETRATE` names the media time to start from, and the answer names the network time it renders that media time at. A sender lets the receiver pick when the receiver sets feature bit 68 and is not part of a cluster; every Apple TV, HomePod mini, Sonos Era 100 and LG TV we saw sets it. `networkTimeTimelineID` is the clock identity of the grandmaster, and `networkTimeSecs` with `networkTimeFrac` (a 64-bit fraction) is a time on that clock. The stream waits until its `PtpNode` follows the receiver's clock before it sends `SETRATE`, and follows that clock to know the play position. When the answer names another clock, the stream counts from the moment of the answer and logs both clock identities. Resuming sends `SETRATE` again from the held media time. A seek pauses, drops everything sent so far with `FLUSHBUFFERED` up to the next sequence number and media time, reads the source from the new position under that number and time, and sends `SETRATE` again when the stream was playing. The receiver discards a packet with a lower sequence number than `flushUntilSeq`.
 
 ### The audio connection
 

@@ -417,7 +417,7 @@ export class AirPlaySession extends EventEmitter<EventMap> {
 
             try {
                 const volumeDb = options.volumeDb ?? DEFAULT_VOLUME_DB;
-                const stream = await dedicated.#openBufferedAudio(volumeDb);
+                const stream = await dedicated.#openBufferedAudio(volumeDb, options.clientId);
 
                 await stream.setup();
                 dedicated.#checkpoint();
@@ -476,7 +476,7 @@ export class AirPlaySession extends EventEmitter<EventMap> {
         return {session: this, stream};
     }
 
-    async #openBufferedAudio(volumeDb: number): Promise<BufferedAudioStream> {
+    async #openBufferedAudio(volumeDb: number, clientId?: string): Promise<BufferedAudioStream> {
         const format = selectBufferedFormat(this.#info.info, this.#info.features);
 
         await this.#openAudioSession(volumeDb);
@@ -486,7 +486,8 @@ export class AirPlaySession extends EventEmitter<EventMap> {
             control: this.#control,
             address: this.#target.address,
             format,
-            ptp: this.#clock
+            ptp: this.#clock,
+            clientId
         });
 
         this.signal.addEventListener('abort', () => stream.close(), {once: true});

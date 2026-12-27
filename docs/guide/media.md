@@ -63,6 +63,8 @@ await playback.ended;
 
 A buffered stream needs an AirPlay session on PTP and a device that advertises buffered audio and takes ALAC at 44100 Hz for it, 16 or 24 bits. Apple TVs and HomePods take 24 bits, a Sonos takes 16; 48000 Hz is not supported. Otherwise `streamAudio()` throws a `PlaybackError`, and a RAOP receiver throws `UnavailableError`. `seek()` needs a source with a `seek()` method. Every source of `@apple-protocols/audio-source` that holds its PCM in memory has one; `FfmpegSource` and `LiveSource` do not. Use realtime for a live source, a device on NTP, or a group stream.
 
+`clientId` names the app the audio comes from, as a bundle identifier. A buffered stream sends it to the device as `clientID`; a realtime stream ignores it.
+
 A Sonos Era 100 plays the buffered engine. Apple TVs and HomePods are not confirmed yet, so keep realtime for anything that matters.
 
 ## Other receivers

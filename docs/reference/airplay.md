@@ -63,7 +63,7 @@ The constructor takes the parts of a finished handshake. Use `connect()`.
 | `pendingTeardown: Promise<void> \| undefined` | Settles once the TEARDOWN in flight is answered, times out or loses its connection |
 | `enableEncryption(readKey: Buffer, writeKey: Buffer): void` | Switches to encrypted frames |
 | `authSetup(): Promise<Response>` | `POST /auth-setup` with a fresh Curve25519 public key, for an MFi receiver |
-| `command(streamId: number, payload: Record<string, unknown> \| ArrayBuffer, sessionUUID: string): Promise<Response>` | A play queue command as `POST /command` |
+| `command(streamId: number \| bigint, payload: Record<string, unknown> \| ArrayBuffer, sessionUUID: string): Promise<Response>` | A play queue command as `POST /command` |
 | `feedback(stats?: Record<string, unknown>): Promise<Response>` | The keepalive |
 | `flush(uri: string, headers: Record<string, string>): Promise<Response>` | |
 | `flushBuffered(uri: string, body: Record<string, unknown>): Promise<Response>` | `FLUSHBUFFERED` with a plist body: `flushUntilSeq` plus `flushUntilTS` or `flushUntilMediaTimeValue`/`flushUntilMediaTimeScale`, optionally the same keys with `flushFrom` |

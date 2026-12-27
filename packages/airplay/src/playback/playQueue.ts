@@ -54,7 +54,7 @@ type FetchResult = {
  */
 export class PlayQueueSession {
     /** Stream ID the receiver assigned to the remote control stream, once set up. */
-    get streamId(): number | undefined {
+    get streamId(): number | bigint | undefined {
         return this.#streamId;
     }
 
@@ -101,6 +101,10 @@ export class PlayQueueSession {
     #resolveEnd!: () => void;
     #rejectEnd!: (error: Error) => void;
     #settled: boolean = false;
+
+    /** The last error the receiver reported since playback started; a stop after it is no normal end. */
+    #receiverError?: unknown;
+
     #started: boolean = false;
     #fetchesInFlight: number = 0;
     #fetchedBytes: number = 0;
@@ -108,7 +112,7 @@ export class PlayQueueSession {
     #playing?: PlayingSnapshot;
     #startTimer?: NodeJS.Timeout;
     #state?: PlayQueueState;
-    #streamId?: number;
+    #streamId?: number | bigint;
 
     /**
      * @param controlStream - Encrypted control channel the commands go out on.
@@ -215,6 +219,9 @@ export class PlayQueueSession {
             this.#onPlaybackState(command);
         } else if (command.type === 'notification') {
             this.#onNotification(command);
+        } else if (command.type === 'error') {
+            this.#receiverError = command.error ?? command;
+            this.#context.logger.warn('[play-queue]', `The receiver reported an error: ${describe(this.#receiverError)}`);
         }
     }
 
@@ -246,7 +253,7 @@ export class PlayQueueSession {
         this.#settle();
     }
 
-    async #setupStream(channelID: string): Promise<number | undefined> {
+    async #setupStream(channelID: string): Promise<number | bigint | undefined> {
         const response = await this.#controlStream.setup(`/${this.#controlStream.sessionId}`, {
             streams: [{
                 type: 130,
@@ -272,7 +279,8 @@ export class PlayQueueSession {
             return undefined;
         }
 
-        return Number(streamId);
+        // As the receiver sent it: a 64-bit id loses its last digits as a number.
+        return streamId;
     }
 
     async #send(command: PlayQueueCommand): Promise<Response> {
@@ -313,6 +321,7 @@ export class PlayQueueSession {
         this.#context.logger.info('[play-queue]', `Playback state: ${state}${reason !== undefined ? ` (${String(reason)})` : ''}`);
 
         if (state === 'playing') {
+            this.#receiverError = undefined;
             this.#started = true;
             clearTimeout(this.#startTimer);
 
@@ -328,6 +337,12 @@ export class PlayQueueSession {
 
         if (state === 'paused' && this.#playing) {
             this.#playing = {...this.#playing, position, receivedAt: performance.now()};
+
+            return;
+        }
+
+        if (state === 'stopped' && this.#receiverError !== undefined) {
+            this.#fail(new PlaybackError(`The receiver stopped playback after an error: ${describe(this.#receiverError)}`));
 
             return;
         }
@@ -707,7 +722,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function describe(value: unknown): string {
     try {
-        return JSON.stringify(value) ?? 'unknown error';
+        return JSON.stringify(value, (_, entry) => typeof entry === 'bigint' ? String(entry) : entry) ?? 'unknown error';
     } catch {
         return String(value);
     }

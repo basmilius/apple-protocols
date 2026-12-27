@@ -71,7 +71,7 @@ export class ControlChannel extends RtspClient {
      * @param streamId - Stream ID from the SETUP of the remote control stream.
      * @param sessionUUID - Session UUID from the first SETUP, sent as `X-Apple-Session-ID`.
      */
-    async command(streamId: number, payload: Record<string, unknown> | ArrayBuffer, sessionUUID: string): Promise<Response> {
+    async command(streamId: number | bigint, payload: Record<string, unknown> | ArrayBuffer, sessionUUID: string): Promise<Response> {
         // The serializer only writes plist data for an ArrayBuffer, not for a Buffer.
         const data = payload instanceof ArrayBuffer ? payload : Plist.serialize(payload as {}) as ArrayBuffer;
 

@@ -87,7 +87,7 @@ function registerChannels(): void {
     handle('discovery:list', () => sessions.list());
 
     handle('device:connect', async request => {
-        const snapshot = await sessions.connect(request.deviceId);
+        const snapshot = await sessions.connect(request.deviceId, request.timing);
         await resume.add(request.deviceId);
 
         return snapshot;

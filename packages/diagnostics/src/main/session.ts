@@ -82,7 +82,8 @@ export class DeviceSession {
     }
 
     /** Connects AirPlay and, when credentials exist, Companion Link. Apple TV needs credentials; HomePod pairs transiently. */
-    async connect(storage: JsonStorage): Promise<StateSnapshot> {
+    /** @param timing - What the sessions keep time with; the shared PTP node when omitted. Ignored while connected. */
+    async connect(storage: JsonStorage, timing: PtpNode | TimingServer = this.#ptp): Promise<StateSnapshot> {
         const deviceType = this.#discovered.deviceType;
 
         // The remote control SETUP of the HomePod profile fails on these with 400, and the device
@@ -99,7 +100,7 @@ export class DeviceSession {
             return this.snapshot();
         }
 
-        const operation = this.#connect(storage);
+        const operation = this.#connect(storage, timing);
         this.#connecting = operation;
 
         try {
@@ -111,7 +112,7 @@ export class DeviceSession {
         }
     }
 
-    async #connect(storage: JsonStorage): Promise<StateSnapshot> {
+    async #connect(storage: JsonStorage, timing: PtpNode | TimingServer): Promise<StateSnapshot> {
         const generation = ++this.#generation;
         const previous = this.#device;
         this.#status = 'connecting';
@@ -133,7 +134,7 @@ export class DeviceSession {
         let device: Device;
 
         try {
-            device = this.#create(storage);
+            device = this.#create(storage, timing);
         } catch (error) {
             this.#status = 'failed';
             this.#error = error instanceof Error ? error.message : String(error);
@@ -275,11 +276,11 @@ export class DeviceSession {
         this.#host.emitSnapshot(this.snapshot());
     }
 
-    #create(storage: JsonStorage): Device {
+    #create(storage: JsonStorage, timing: PtpNode | TimingServer): Device {
         const target = targetOf(this.#discovered);
 
         if (this.#discovered.deviceType !== 'appletv') {
-            return new HomePod(target, {timing: this.#ptp});
+            return new HomePod(target, {timing});
         }
 
         const credentials = storage.getCredentials(this.#discovered.services.airplay?.id ?? this.#discovered.id, 'airplay');
@@ -288,7 +289,7 @@ export class DeviceSession {
             throw new Error('No AirPlay credentials stored for this device. Pair first.');
         }
 
-        return new AppleTV(target, {credentials: Credentials.from(credentials), timing: this.#ptp});
+        return new AppleTV(target, {credentials: Credentials.from(credentials), timing});
     }
 
     /** A recovery brings new sessions; the channel and model watchers follow them. */
@@ -457,7 +458,8 @@ export class SessionManager {
         return await this.#timing();
     }
 
-    async connect(deviceId: string): Promise<StateSnapshot> {
+    /** @param timing - `ntp` connects without PTP, to see how a host that cannot bind ports 319 and 320 behaves. */
+    async connect(deviceId: string, timing?: 'ntp'): Promise<StateSnapshot> {
         const discovered = this.#discovered.get(deviceId);
 
         if (!discovered) {
@@ -468,7 +470,7 @@ export class SessionManager {
         this.#sessions.set(deviceId, session);
         session.discovered = discovered;
 
-        const snapshot = await session.connect(this.#storage);
+        const snapshot = await session.connect(this.#storage, timing === 'ntp' ? await this.#timing() : undefined);
         this.#host.emitSnapshot(snapshot);
 
         return snapshot;

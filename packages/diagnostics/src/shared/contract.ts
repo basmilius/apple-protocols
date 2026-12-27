@@ -340,7 +340,7 @@ export type CoreInvokeMap = {
     'discovery:scan': [{ readonly rescan?: boolean }, readonly DiscoveredDeviceInfo[]];
     'discovery:list': [void, readonly DiscoveredDeviceInfo[]];
 
-    'device:connect': [{ readonly deviceId: string }, StateSnapshot];
+    'device:connect': [{ readonly deviceId: string; readonly timing?: 'ntp' }, StateSnapshot];
     'device:disconnect': [{ readonly deviceId: string }, void];
     'device:snapshot': [{ readonly deviceId: string }, StateSnapshot | null];
     'device:call': [CallRequest, CallResult];

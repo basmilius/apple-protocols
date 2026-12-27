@@ -262,8 +262,9 @@ export function deregisterInterests(events: string[]): OPackMessage {
     return event('_interest', { _deregEvents: events });
 }
 
-export function toggleCaptions(): OPackMessage {
-    return request('ToggleCaptions');
+/** Turns the captions of the current video on or off. Despite its name the request carries the new state. */
+export function setCaptions(enabled: boolean): OPackMessage {
+    return request('ToggleCaptions', { CaptionsEnabled: enabled ? 'YES' : 'NO' });
 }
 
 /** Light appearance when `light` is true, dark when false. */

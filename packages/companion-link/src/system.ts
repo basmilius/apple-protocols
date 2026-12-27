@@ -12,8 +12,9 @@ export class System {
         this.#channel = channel;
     }
 
-    async toggleCaptions(): Promise<void> {
-        await this.#channel.exchange(Messages.toggleCaptions());
+    /** Turns the captions of the current video on or off. */
+    async setCaptions(enabled: boolean): Promise<void> {
+        await this.#channel.exchange(Messages.setCaptions(enabled));
     }
 
     /**

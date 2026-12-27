@@ -176,6 +176,8 @@ register('device', 'queue.setEndAction', {args: [oneOf('clear', 'none', 'reset',
 register('device', 'queue.remove', {args: [string], confirm: true});
 register('device', 'queue.clearUpNext', {args: [], confirm: true});
 
+register('device', 'system.setCaptions', {args: [boolean]});
+register('device', 'system.toggleCaptions', {args: []});
 register('device', 'system.getCaptionMode', {args: []});
 register('device', 'system.setCaptionMode', {args: [oneOf('automatic', 'alwaysOn', 'forcedOnly')]});
 

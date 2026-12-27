@@ -11,6 +11,10 @@ const CAPTION_MODES: Record<CaptionMode, CaptionSettingKey> = {
 
 /** System settings and Siri of an Apple TV, over Companion Link. */
 export interface SystemControl {
+    /** Turns the captions of the current video on or off. */
+    setCaptions(enabled: boolean): Promise<void>;
+
+    /** Flips the captions of the current video; turns them on when the device did not report their state. */
     toggleCaptions(): Promise<void>;
 
     /** @throws {InvalidResponseError} When the device answers with a mode this package does not know. */
@@ -34,8 +38,14 @@ export class SystemController implements SystemControl {
         this.#companionLink = companionLink;
     }
 
+    async setCaptions(enabled: boolean): Promise<void> {
+        await this.#system().setCaptions(enabled);
+    }
+
     async toggleCaptions(): Promise<void> {
-        await this.#system().toggleCaptions();
+        const session = requireSession(this.#companionLink(), 'system');
+
+        await session.system.setCaptions(session.media.nowPlayingInfo?.captionsEnabled !== true);
     }
 
     async getCaptionMode(): Promise<CaptionMode> {

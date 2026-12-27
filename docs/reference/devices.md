@@ -351,7 +351,8 @@ Once you called `refresh()`, a new current item refreshes the same range again, 
 
 | Member | Description |
 | --- | --- |
-| `toggleCaptions(): Promise<void>` | |
+| `setCaptions(enabled: boolean): Promise<void>` | Turns the captions of the current video on or off. A player that offers no captions accepts it and does nothing |
+| `toggleCaptions(): Promise<void>` | Flips the captions of the current video; turns them on when the device did not report their state |
 | `getCaptionMode(): Promise<CaptionMode>` | Throws `InvalidResponseError` for a mode this package does not know |
 | `setCaptionMode(mode: CaptionMode): Promise<void>` | |
 | `setAppearance(mode: 'light' \| 'dark'): Promise<void>` | |

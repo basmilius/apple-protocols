@@ -40,7 +40,8 @@ if (other) {
 
 | Method | Meaning |
 | --- | --- |
-| `toggleCaptions()` | Turns subtitles on or off |
+| `setCaptions(enabled)` | Turns the subtitles of the current video on or off |
+| `toggleCaptions()` | Flips the subtitles of the current video |
 | `getCaptionMode()` | `automatic`, `alwaysOn` or `forcedOnly` |
 | `setCaptionMode(mode)` | Sets one of those modes; `forcedOnly` shows only the subtitles a video forces |
 | `setAppearance(mode)` | `light` or `dark` |

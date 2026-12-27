@@ -4,6 +4,9 @@ import { HidCommand, type HidCommandKey } from './const';
 import * as Messages from './messages';
 import type { ButtonPressType, GameControllerState } from './types';
 
+/** How long to wait for a refusal of the screensaver, which arrives within tens of milliseconds. */
+const SCREENSAVER_REFUSAL_MS = 1000;
+
 /** Remote buttons as HID commands, and the experimental game controller. */
 export class Hid {
     readonly #channel: Channel;
@@ -12,8 +15,16 @@ export class Hid {
         this.#channel = channel;
     }
 
-    /** Sends one button edge: down, or up when `down` is false. */
+    /** Sends one button edge: down, or up when `down` is false. Screensaver has no release, so its up edge sends nothing. */
     async command(command: HidCommandKey, down: boolean = false): Promise<void> {
+        if (command === 'Screensaver') {
+            if (down) {
+                await this.#startScreensaver();
+            }
+
+            return;
+        }
+
         await this.#channel.exchange(Messages.hidCommand(HidCommand[command], down));
     }
 
@@ -62,5 +73,15 @@ export class Hid {
     /** Sends the full controller state; every event replaces the previous one. */
     sendGameControllerEvent(state: GameControllerState): void {
         this.#channel.send(Messages.gameControllerEvent(state));
+    }
+
+    /** The device refuses the screensaver at once, but often leaves out the reply when it starts. */
+    async #startScreensaver(): Promise<void> {
+        const reply = this.#channel.exchange(Messages.hidCommand(HidCommand.Screensaver, true));
+
+        // The missing reply still runs into its timeout, long after the race below is over.
+        reply.catch(() => undefined);
+
+        await Promise.race([reply, waitFor(SCREENSAVER_REFUSAL_MS)]);
     }
 }

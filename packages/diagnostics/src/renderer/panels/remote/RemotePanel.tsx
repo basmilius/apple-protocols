@@ -25,10 +25,10 @@ const EXTRA_KEYS: readonly { readonly label: string; readonly path: string; read
     {label: 'Stop', path: 'remote.stop', icon: Square}
 ];
 
-const COMPANION_SHORTCUTS = ['Siri', 'Screensaver', 'Guide', 'Info', 'PageUp', 'PageDown', 'Power'];
+const COMPANION_SHORTCUTS = ['Siri', 'Screensaver', 'Guide', 'PageUp', 'PageDown', 'Power'];
 
 /* The keys `remote.keyDown` and `remote.keyUp` take: those with a Companion Link command. */
-const EDGE_KEYS = ['select', 'up', 'down', 'left', 'right', 'menu', 'home', 'playPause', 'volumeDown', 'mute', 'channelUp', 'channelDown', 'siri', 'screensaver', 'guide', 'pageUp', 'pageDown', 'info', 'back', 'exit', 'skipForward', 'skipBackward'];
+const EDGE_KEYS = ['select', 'up', 'down', 'left', 'right', 'menu', 'home', 'playPause', 'volumeDown', 'mute', 'siri', 'screensaver', 'guide', 'pageUp', 'pageDown'];
 const EDGE_KEY_ITEMS = EDGE_KEYS.map(key => ({value: key, label: key}));
 const TEXT_INPUT_SOURCES = ['state', 'companionLink'] as const;
 const TEXT_INPUT_EVENTS = ['text.change', 'textInputChanged'];

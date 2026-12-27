@@ -26,11 +26,11 @@ AirPlay and Companion Link each know a set of keys. The device picks the route:
 | --- | --- | --- |
 | `up`, `down`, `left`, `right`, `select`, `menu`, `home` | yes | yes |
 | `playPause`, `volumeUp`, `volumeDown`, `mute` | yes | yes |
-| `channelUp`, `channelDown`, `wake`, `suspend` | yes | yes |
-| `play`, `pause`, `stop`, `next`, `previous`, `topMenu` | yes | no |
-| `siri`, `screensaver`, `guide`, `pageUp`, `pageDown`, `info`, `captions` | no | yes |
-| `power`, `back`, `exit`, `skipForward`, `skipBackward` | no | yes |
+| `wake`, `suspend` | yes | yes |
+| `play`, `pause`, `stop`, `next`, `previous`, `topMenu`, `channelUp`, `channelDown` | yes | no |
+| `siri`, `screensaver`, `guide`, `pageUp`, `pageDown`, `power` | no | yes |
 
+The `power` key opens Control Center. Holding it for about two seconds puts the Apple TV to sleep; use `tv.power` to turn it on or off.
 A HomePod has no Companion Link, so only the AirPlay keys work there.
 
 ## Holding a key yourself

@@ -1,4 +1,4 @@
-/** Siri Remote buttons, as the command ids of the `_hidC` request. */
+/** Siri Remote buttons, as the command ids of the `_hidC` request. The device refuses every id above 19. */
 export const HidCommand = {
     Up: 1,
     Down: 2,
@@ -14,21 +14,11 @@ export const HidCommand = {
     Sleep: 12,
     Wake: 13,
     PlayPause: 14,
-    ChannelIncrement: 15,
-    ChannelDecrement: 16,
+    PageUp: 15,
+    PageDown: 16,
     Guide: 17,
-    PageUp: 18,
-    PageDown: 19,
-    SkipForward: 20,
-    SkipBackward: 21,
-    Back: 22,
-    Exit: 23,
-    Info: 24,
-    CaptionsToggle: 25,
-    Accessibility: 26,
-    InputSelect: 27,
-    Mute: 29,
-    Power: 30
+    Mute: 18,
+    Power: 19
 } as const;
 
 /** Playback and caption commands of the `_mcc` request. */

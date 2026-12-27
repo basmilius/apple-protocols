@@ -42,8 +42,6 @@ export const COMPANION_LINK_KEYS: Partial<Record<RemoteKey, HidCommandKey>> = {
     volumeUp: 'VolumeUp',
     volumeDown: 'VolumeDown',
     mute: 'Mute',
-    channelUp: 'ChannelIncrement',
-    channelDown: 'ChannelDecrement',
     wake: 'Wake',
     suspend: 'Sleep',
     siri: 'Siri',
@@ -51,11 +49,5 @@ export const COMPANION_LINK_KEYS: Partial<Record<RemoteKey, HidCommandKey>> = {
     guide: 'Guide',
     pageUp: 'PageUp',
     pageDown: 'PageDown',
-    info: 'Info',
-    captions: 'CaptionsToggle',
-    power: 'Power',
-    back: 'Back',
-    exit: 'Exit',
-    skipForward: 'SkipForward',
-    skipBackward: 'SkipBackward'
+    power: 'Power'
 };

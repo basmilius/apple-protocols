@@ -433,13 +433,7 @@ export type RemoteKey =
     | 'guide'
     | 'pageUp'
     | 'pageDown'
-    | 'info'
-    | 'captions'
-    | 'power'
-    | 'back'
-    | 'exit'
-    | 'skipForward'
-    | 'skipBackward';
+    | 'power';
 
 export type PressMode = 'tap' | 'double' | 'hold';
 

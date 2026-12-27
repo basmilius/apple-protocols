@@ -32,7 +32,8 @@ export type FaceCommand = {
     readonly doubleTap?: boolean;
     /** Whether a quick second tap promotes this command to its double press. */
     readonly promotesToDouble?: boolean;
-    readonly companion: CompanionHidCommand;
+    /** Null when Companion Link has no such key; the command then goes over AirPlay. */
+    readonly companion: CompanionHidCommand | null;
     readonly appleTvOnly?: boolean;
 };
 
@@ -59,9 +60,9 @@ export const FACE_COMMANDS: readonly FaceCommand[] = [
     {id: 'menu', label: 'Menu', tooltip: 'Menu, hold for the home screen', icon: CornerUpLeft, kbd: 'Esc', page: 1, usage: 0x86, path: 'remote.menu', companion: 'Menu', appleTvOnly: true},
     {id: 'home', label: 'Home', tooltip: 'Home, twice for the app switcher', icon: Tv, kbd: 'H', page: 12, usage: 0x40, path: 'remote.home', promotesToDouble: true, companion: 'Home', appleTvOnly: true},
     {id: 'appSwitcher', label: 'App switcher', icon: LayoutGrid, page: 12, usage: 0x40, path: 'remote.home', doubleTap: true, companion: 'Home', appleTvOnly: true},
-    {id: 'previous', label: 'Previous', icon: SkipBack, page: 12, usage: 0xb6, path: 'remote.previous', companion: 'SkipBackward'},
+    {id: 'previous', label: 'Previous', icon: SkipBack, page: 12, usage: 0xb6, path: 'remote.previous', companion: null},
     {id: 'playPause', label: 'Play or pause', icon: ICONS.playPause, kbd: 'Space', page: 12, usage: 0xb0, path: 'remote.playPause', companion: 'PlayPause'},
-    {id: 'next', label: 'Next', icon: SkipForward, page: 12, usage: 0xb5, path: 'remote.next', companion: 'SkipForward'},
+    {id: 'next', label: 'Next', icon: SkipForward, page: 12, usage: 0xb5, path: 'remote.next', companion: null},
     {id: 'volumeDown', label: 'Volume down', icon: Volume1, kbd: '-', page: 12, usage: 0xea, path: 'remote.volumeDown', companion: 'VolumeDown'},
     {id: 'mute', label: 'Mute', icon: VolumeX, kbd: 'M', page: 12, usage: 0xe2, path: 'remote.mute', companion: 'Mute'},
     {id: 'volumeUp', label: 'Volume up', icon: Volume2, kbd: '+', page: 12, usage: 0xe9, path: 'remote.volumeUp', companion: 'VolumeUp'}
@@ -112,7 +113,7 @@ export type CallSpec = {
  * @param heldMs - Actual hold duration in milliseconds.
  */
 export function callFor(command: FaceCommand, gesture: Gesture, transport: Transport, heldMs: number): CallSpec {
-    if (transport === 'companionLink') {
+    if (transport === 'companionLink' && command.companion !== null) {
         const doubled = gesture === 'double' || (gesture === 'tap' && command.doubleTap === true);
         const press = gesture === 'hold' ? 'Hold' : (doubled ? 'DoubleTap' : 'SingleTap');
 

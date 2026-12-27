@@ -26,7 +26,7 @@ function register(root: CallRequest['root'], path: string, action: Action): void
     actions.set(`${root}:${path}`, action);
 }
 
-const REMOTE_KEYS = ['up', 'down', 'left', 'right', 'select', 'menu', 'home', 'topMenu', 'play', 'pause', 'playPause', 'stop', 'next', 'previous', 'channelUp', 'channelDown', 'volumeDown', 'mute', 'wake', 'suspend', 'siri', 'screensaver', 'guide', 'pageUp', 'pageDown', 'info', 'captions', 'back', 'exit', 'skipForward', 'skipBackward'];
+const REMOTE_KEYS = ['up', 'down', 'left', 'right', 'select', 'menu', 'home', 'topMenu', 'play', 'pause', 'playPause', 'stop', 'next', 'previous', 'channelUp', 'channelDown', 'volumeDown', 'mute', 'wake', 'suspend', 'siri', 'screensaver', 'guide', 'pageUp', 'pageDown'];
 
 function pressOptions(value: unknown): boolean {
     if (value === null || typeof value !== 'object') {

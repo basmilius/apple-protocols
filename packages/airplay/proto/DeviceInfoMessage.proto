@@ -2,6 +2,7 @@ syntax = "proto2";
 
 import "ProtocolMessage.proto";
 import "Common.proto";
+import "Dictionary.proto";
 
 extend ProtocolMessage {
     optional DeviceInfoMessage deviceInfoMessage = 20;
@@ -72,4 +73,7 @@ message DeviceInfoMessage {
     optional string activeSystemEndpointUID = 56;
     optional bool isEligibleForHostingGroupSessionExcludingAcknowledgements = 57;
     optional bool parentGroupSupportsGroupCohesion = 58;
+    optional Dictionary airPlayServerConnectionInfo = 59;
+    optional int64 airPlayBidirectionalAudioSessionID = 60;
+    repeated string homeKitUserIdentifiers = 61;
 }

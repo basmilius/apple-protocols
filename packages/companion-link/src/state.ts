@@ -152,7 +152,10 @@ export class CompanionLinkState extends EventEmitter<CompanionLinkStateEventMap>
             const plist = Plist.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer) as any;
             const decoded = NSKeyedArchiver.decode(plist);
 
-            this.#nowPlayingInfo = (decoded && typeof decoded === 'object' && !Array.isArray(decoded)) ? decoded as Record<string, unknown> : null;
+            // The device sends only what changed; an empty field keeps the value it had.
+            this.#nowPlayingInfo = (decoded && typeof decoded === 'object' && !Array.isArray(decoded))
+                ? {...this.#nowPlayingInfo, ...Object.fromEntries(Object.entries(decoded).filter(([key, value]) => value != null || !(key in (this.#nowPlayingInfo ?? {}))))}
+                : null;
         } else {
             this.#nowPlayingInfo = content ?? null;
         }

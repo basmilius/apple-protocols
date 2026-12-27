@@ -37,6 +37,6 @@ One GitHub release publishes every package under the same version. Upgrade them 
 | `@apple-protocols/airplay/raop` | `connect`, `discover`, `RaopSession` and the TXT record helpers |
 | `@apple-protocols/airplay/rtsp` | `RtspClient`, request and response parsing |
 | `@apple-protocols/companion-link` | `connect`, `pair`, `discover`, `CompanionLinkSession` and its groups |
-| `@apple-protocols/audio-source` | `Mp3Source`, `OggSource`, `WavSource`, `PcmSource`, `FileSource`, `UrlSource`, `FfmpegSource`, `LiveSource`, `SineWaveSource` |
+| `@apple-protocols/audio-source` | `Mp3Source`, `Mp3StreamSource`, `OggSource`, `WavSource`, `PcmSource`, `FileSource`, `UrlSource`, `FfmpegSource`, `LiveSource`, `SineWaveSource` |
 | `@apple-protocols/core` | Errors, `Logger`, `reporter` and `waitFor` |
 | `@apple-protocols/core/crypto`, `/discovery`, `/encoding`, `/pairing`, `/transport` | The shared building blocks |

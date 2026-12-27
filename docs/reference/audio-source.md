@@ -14,6 +14,7 @@ Every source implements `AudioSource` from `@apple-protocols/airplay` and produc
 | `class UrlSource extends BufferAudioSource` | `static fromUrl(url: string, options?: UrlSourceOptions): Promise<UrlSource>`. Detects MP3, OGG Vorbis, FLAC, WAV and QOA; raw PCM needs `format: 'pcm'` |
 | `class FileSource extends BufferAudioSource` | `static fromPath(path: string): Promise<FileSource>`. MP3, OGG and WAV; raw PCM otherwise |
 | `class Mp3Source extends BufferAudioSource` | `static fromBuffer(data: Buffer): Promise<Mp3Source>`, `static fromUrl(url: string, options?: FetchOptions): Promise<Mp3Source>` |
+| `class Mp3StreamSource implements AudioSource` | `static fromBuffer(data: Buffer): Promise<Mp3StreamSource>`, `static fromUrl(url: string, options?: FetchOptions): Promise<Mp3StreamSource>`. Keeps the compressed MP3 and decodes it while streaming, so memory does not grow with the length of the audio. `duration` is summed from the MPEG frame headers. `stop()` frees the decoder; the next read decodes from the beginning |
 | `class OggSource extends BufferAudioSource` | `static fromBuffer(data: Buffer): Promise<OggSource>`, `static fromUrl(url: string, options?: FetchOptions): Promise<OggSource>` |
 | `class WavSource extends BufferAudioSource` | `static fromBuffer(data: Buffer): Promise<WavSource>`, `static fromUrl(url: string, options?: FetchOptions): Promise<WavSource>` |
 | `class PcmSource extends BufferAudioSource` | `constructor(pcm: Buffer, options?: PcmSourceOptions)`; resamples to 44100 Hz when needed |
@@ -21,7 +22,7 @@ Every source implements `AudioSource` from `@apple-protocols/airplay` and produc
 | `class FfmpegSource implements AudioSource` | `constructor(options: FfmpegSourceOptions)`. Decodes with `ffmpeg` from the `PATH` while streaming; `stats` reports its buffer (`bufferedBytes`, `peakBufferedBytes`, `bufferLimit`, `paused`). `reset()` makes the next `start()` decode from the beginning |
 | `class LiveSource implements AudioSource` | `constructor(options?: LiveSourceOptions)`. A ring buffer: `write(data: Buffer): number`, `end(): void`, `available`, `capacity`, `ended`. `duration` is `Infinity` |
 
-The classes with a factory have a private constructor. The decoders run in a worker thread (`decode-worker.mjs` in the package). When that file cannot load, decoding runs on the calling thread instead.
+The classes with a factory have a private constructor. The decoders run in a worker thread (`decode-worker.mjs` in the package). When that file cannot load, decoding runs on the calling thread instead. `Mp3StreamSource` always decodes on the calling thread, about half a second of audio per call.
 
 ## Options
 
